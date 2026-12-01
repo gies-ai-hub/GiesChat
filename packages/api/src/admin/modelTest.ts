@@ -7,6 +7,7 @@ import type {
   AdminModelTestRequest,
 } from 'librechat-data-provider';
 import { generateShortLivedToken } from '~/crypto/jwt';
+import { searchRagFiles } from '~/files/rag';
 
 export const MODEL_TEST_ENDPOINT = 'Azure OpenAI';
 export const MODEL_TEST_MAX_QUESTIONS = 5;
@@ -87,16 +88,8 @@ export function parseModelTestBody(raw: unknown, allowedModels: string[]): Model
   };
 }
 
-interface RagHit {
-  content: string;
-  filename: string;
-  distance: number;
-}
-
-type RagQueryResponse = [{ page_content: string; metadata: { source?: string } }, number][];
-
 /**
- * The same `/query` the `file_search` tool makes, scoped to the agent's entity id,
+ * The same search the `file_search` tool makes, scoped to the agent's entity id,
  * so a test sees the passages a student's question would retrieve.
  */
 export async function searchAgentDocuments(params: {
@@ -105,41 +98,22 @@ export async function searchAgentDocuments(params: {
   fileIds: string[];
   query: string;
 }): Promise<string> {
-  const ragUrl = process.env.RAG_API_URL;
-  if (!ragUrl || params.fileIds.length === 0) {
+  if (!process.env.RAG_API_URL || params.fileIds.length === 0) {
     return '';
   }
-  const token = generateShortLivedToken(params.userId);
-  const responses = await Promise.all(
-    params.fileIds.map((fileId) =>
-      fetch(`${ragUrl}/query`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          file_id: fileId,
-          query: params.query,
-          k: 5,
-          entity_id: params.agentId,
-        }),
-      })
-        .then((response) => (response.ok ? (response.json() as Promise<RagQueryResponse>) : []))
-        .catch((error) => {
-          logger.warn('[modelTest] document search failed', error);
-          return [] as RagQueryResponse;
-        }),
-    ),
-  );
-  const hits: RagHit[] = responses.flatMap((rows) =>
-    rows.map(([doc, distance]) => ({
-      content: doc.page_content,
-      filename: doc.metadata.source?.split('/').pop() ?? '',
-      distance,
-    })),
-  );
-  return hits
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, PASSAGES_PER_QUESTION)
-    .map((hit) => `File: ${hit.filename}\nContent: ${hit.content}`)
+  const hits = await searchRagFiles({
+    token: generateShortLivedToken(params.userId),
+    userId: params.userId,
+    entityId: params.agentId,
+    fileIds: params.fileIds,
+    query: params.query,
+    limit: PASSAGES_PER_QUESTION,
+  });
+  return (hits ?? [])
+    .map(
+      ([doc]) =>
+        `File: ${doc.metadata.source?.split('/').pop() ?? ''}\nContent: ${doc.page_content}`,
+    )
     .join('\n---\n');
 }
 

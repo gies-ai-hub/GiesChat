@@ -1,7 +1,5 @@
-const axios = require('axios');
-const { logger } = require('@librechat/data-schemas');
 const { tool } = require('@librechat/agents/langchain/tools');
-const { generateShortLivedToken, logAxiosError } = require('@librechat/api');
+const { generateShortLivedToken, searchRagFiles } = require('@librechat/api');
 const { Tools, EToolResources } = require('librechat-data-provider');
 const { filterFilesByAgentAccess } = require('~/server/services/Files/permissions');
 const { getFiles } = require('~/models');
@@ -97,67 +95,25 @@ const createFileSearchTool = async ({ userId, files, entity_id, fileCitations = 
         return ['There was an error authenticating the file search request.', undefined];
       }
 
-      /**
-       * @param {import('librechat-data-provider').TFile & { fromAgent?: boolean }} file
-       * @returns {{ file_id: string, query: string, k: number, entity_id?: string }}
-       */
-      const createQueryBody = (file) => {
-        const body = {
-          file_id: file.file_id,
-          query,
-          k: 5,
-        };
-        // User-attached files are embedded under the user id (no entity);
-        // only agent knowledge-base files carry the agent's entity_id.
-        // Sending entity_id for user attachments makes the RAG API's entity
-        // filter return no results for them. When files are provided by
-        // primeFiles, fromAgent is always set; for callers that pass files
-        // directly without the flag, the safe default is unscoped (no
-        // entity_id).
-        if (!entity_id || file.fromAgent !== true) {
-          return body;
-        }
-        body.entity_id = entity_id;
-        logger.debug(`[${Tools.file_search}] RAG API /query body`, body);
-        return body;
-      };
+      const hits = await searchRagFiles({
+        token: jwtToken,
+        userId,
+        entityId: entity_id,
+        fileIds: files.map((file) => file.file_id),
+        query,
+      });
 
-      const queryPromises = files.map((file) =>
-        axios
-          .post(`${process.env.RAG_API_URL}/query`, createQueryBody(file), {
-            headers: {
-              Authorization: `Bearer ${jwtToken}`,
-              'Content-Type': 'application/json',
-            },
-          })
-          .catch((error) => {
-            logAxiosError({
-              message: 'Error encountered in `file_search` while querying file',
-              error,
-            });
-            return null;
-          }),
-      );
-
-      const results = await Promise.all(queryPromises);
-      const validResults = results.filter((result) => result !== null);
-
-      if (validResults.length === 0) {
+      if (!hits) {
         return ['No results found or errors occurred while searching the files.', undefined];
       }
 
-      const formattedResults = validResults
-        .flatMap((result, fileIndex) =>
-          result.data.map(([docInfo, distance]) => ({
-            filename: docInfo.metadata.source.split('/').pop(),
-            content: docInfo.page_content,
-            distance,
-            file_id: files[fileIndex]?.file_id,
-            page: docInfo.metadata.page || null,
-          })),
-        )
-        .sort((a, b) => a.distance - b.distance)
-        .slice(0, 10);
+      const formattedResults = hits.map(([docInfo, distance]) => ({
+        filename: docInfo.metadata.source.split('/').pop(),
+        content: docInfo.page_content,
+        distance,
+        file_id: docInfo.metadata.file_id,
+        page: docInfo.metadata.page || null,
+      }));
 
       if (formattedResults.length === 0) {
         return [
