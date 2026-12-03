@@ -1,5 +1,4 @@
 const { PrincipalType, ResourceType, AccessRoleIds } = require('librechat-data-provider');
-const { grantPermission } = require('~/server/services/PermissionService');
 const db = require('~/models');
 
 /** ACL roles per grant: `owner` mirrors `createAgentHandler` (agent + remote agent). */
@@ -20,6 +19,12 @@ const GRANTS = {
  * @returns {Promise<void>}
  */
 const grantAgentAccess = async ({ userId, agentDbId, role, grantedBy }) => {
+  /**
+   * Required here, not at the top: PermissionService → GraphApiService → openidStrategy →
+   * this module is a require cycle, and a top-level destructure captured `undefined`, so every
+   * grant threw "grantPermission is not a function".
+   */
+  const { grantPermission } = require('~/server/services/PermissionService');
   await Promise.all(
     GRANTS[role].map(([resourceType, accessRoleId]) =>
       grantPermission({
