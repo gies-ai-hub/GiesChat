@@ -11,6 +11,8 @@ export type GithubIssueReport = {
   diagnosis: string;
   confidence: 'low' | 'medium' | 'high';
   evidence: DiagnosticLogEntry[];
+  /** Filed from an embedded agent link rather than GiesChat itself */
+  embed?: boolean;
 };
 
 export type FiledIssue = {
@@ -25,6 +27,7 @@ type IssueTarget = {
 
 const API_ROOT = 'https://api.github.com';
 const ISSUE_LABEL = 'user-report';
+const EMBED_LABEL = 'embed';
 const TITLE_LIMIT = 70;
 
 /** Both vars unset means the feature is off, which is how local dev and tests stay quiet. */
@@ -175,7 +178,7 @@ export async function fileIssue(report: GithubIssueReport): Promise<FiledIssue |
       body: JSON.stringify({
         title: buildIssueTitle(report.description),
         body: buildIssueBody(report, includeEvidence),
-        labels: [ISSUE_LABEL],
+        labels: report.embed === true ? [ISSUE_LABEL, EMBED_LABEL] : [ISSUE_LABEL],
       }),
     });
 

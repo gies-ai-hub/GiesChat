@@ -2191,6 +2191,7 @@
   "com_ui_report_diagnosis": "Initial diagnosis ({{confidence}} confidence)",
   "com_ui_report_error": "The report could not be submitted. Please try again.",
   "com_ui_report_issue": "Report an issue",
+  "com_ui_report_min_length": "Write at least 10 characters.",
   "com_ui_report_placeholder": "Tell us what you were trying to do, what you expected, and what went wrong.",
   "com_ui_report_privacy_note": "Only recent server warnings and errors linked to your account were checked. Raw logs are not shown here.",
   "com_ui_report_received": "Report received",

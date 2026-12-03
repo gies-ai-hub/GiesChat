@@ -15,6 +15,7 @@ export type SubmitIssueInput = {
   route?: string;
   userAgent?: string;
   occurredAt?: Date;
+  embed?: boolean;
 };
 
 const submissions = new Map<string, number[]>();
@@ -96,6 +97,7 @@ export async function submitIssue(input: SubmitIssueInput): Promise<{
     diagnosis,
     confidence,
     evidence: logs,
+    embed: input.embed,
   });
   if (filed) {
     try {

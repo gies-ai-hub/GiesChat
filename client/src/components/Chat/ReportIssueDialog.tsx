@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useRecoilValue } from 'recoil';
 import { Bug, LoaderCircle } from 'lucide-react';
 import { OGDialog, OGDialogContent, OGDialogHeader, OGDialogTitle } from '@librechat/client';
 import { useSubmitIssueMutation } from '~/data-provider';
 import { useLocalize } from '~/hooks';
+import { cn } from '~/utils';
+import store from '~/store';
 
-export default function ReportIssueDialog() {
+export default function ReportIssueDialog({ className }: { className?: string }) {
   const localize = useLocalize();
+  const embed = useRecoilValue(store.embed);
+  const receivedRef = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);
   const [description, setDescription] = useState('');
   const [result, setResult] = useState<{
@@ -24,17 +29,25 @@ export default function ReportIssueDialog() {
     }
   }, [open, resetSubmit]);
 
+  useEffect(() => {
+    if (result) {
+      receivedRef.current?.focus();
+    }
+  }, [result]);
+
+  const cannotSubmit = description.trim().length < 10 || submit.isLoading;
+
   const handleSubmit = () => {
-    const value = description.trim();
-    if (value.length < 10 || submit.isLoading) {
+    if (cannotSubmit) {
       return;
     }
     submit.mutate(
       {
-        description: value,
+        description: description.trim(),
         route: `${window.location.pathname}${window.location.search}`,
         userAgent: navigator.userAgent,
         occurredAt: new Date().toISOString(),
+        embed: embed != null ? true : undefined,
       },
       { onSuccess: (data) => setResult(data) },
     );
@@ -48,7 +61,10 @@ export default function ReportIssueDialog() {
         onClick={() => setOpen(true)}
         aria-label={localize('com_ui_report_issue')}
         title={localize('com_ui_report_issue')}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border-medium bg-surface-primary text-text-secondary transition-colors hover:border-[var(--illini-orange)] hover:text-[var(--illini-orange)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--illini-orange)]"
+        className={cn(
+          'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border-medium bg-surface-primary text-text-secondary transition-colors hover:border-[var(--illini-orange)] hover:text-[var(--illini-orange)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--illini-orange)]',
+          className,
+        )}
       >
         <Bug className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -60,7 +76,9 @@ export default function ReportIssueDialog() {
           {result ? (
             <div className="space-y-4 text-sm text-text-primary">
               <div className="rounded-xl border border-green-500/30 bg-green-500/10 p-4">
-                <p className="font-semibold">{localize('com_ui_report_received')}</p>
+                <p ref={receivedRef} tabIndex={-1} className="font-semibold outline-none">
+                  {localize('com_ui_report_received')}
+                </p>
                 <p className="mt-1 text-text-secondary">
                   {localize('com_ui_report_reference', { reportId: result.reportId })}
                 </p>
@@ -96,25 +114,34 @@ export default function ReportIssueDialog() {
                   maxLength={2000}
                   rows={6}
                   placeholder={localize('com_ui_report_placeholder')}
+                  aria-describedby="issue-description-hint"
                   className="mt-2 w-full resize-y rounded-xl border border-border-medium bg-surface-primary p-3 text-sm text-text-primary outline-none placeholder:text-text-tertiary focus:border-[var(--illini-orange)] focus:ring-1 focus:ring-[var(--illini-orange)]"
                 />
-                <div className="mt-1 flex justify-between text-xs text-text-tertiary">
-                  <span>{localize('com_ui_report_activity_note')}</span>
+                <div className="mt-1 flex justify-between gap-3 text-xs text-text-tertiary">
+                  <span id="issue-description-hint">
+                    {localize('com_ui_report_min_length')} {localize('com_ui_report_activity_note')}
+                  </span>
                   <span>{description.length}/2000</span>
                 </div>
               </div>
               {submit.isError && (
-                <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">
+                <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">
                   {localize('com_ui_report_error')}
                 </p>
               )}
               <button
                 type="button"
-                disabled={description.trim().length < 10 || submit.isLoading}
+                aria-disabled={cannotSubmit}
+                aria-busy={submit.isLoading}
                 onClick={handleSubmit}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--illini-orange)] px-4 py-2 font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--illini-orange)] px-4 py-2 font-semibold text-white transition-opacity hover:opacity-90 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
               >
-                {submit.isLoading && <LoaderCircle className="h-4 w-4 animate-spin" />}
+                {submit.isLoading && (
+                  <>
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                    <span className="sr-only">{localize('com_ui_submitting')}</span>
+                  </>
+                )}
                 {localize('com_ui_report_submit')}
               </button>
             </div>

@@ -28,6 +28,10 @@ describe('isEmbedRequestAllowed', () => {
     expect(allowed('POST', '/api/auth/logout')).toBe(true);
   });
 
+  it('lets the guest file a bug report', () => {
+    expect(allowed('POST', '/api/issues')).toBe(true);
+  });
+
   it('blocks everything else', () => {
     expect(allowed('POST', '/api/files')).toBe(false);
     expect(allowed('POST', '/api/agents')).toBe(false);
