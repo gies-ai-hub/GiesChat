@@ -1352,16 +1352,14 @@ describe('createAdminUsageHandlers', () => {
         expect(row?.lastActivity).toBe('2026-07-24T09:30:00.000Z');
       });
 
-      it('orders by conversationCount desc, then name asc', async () => {
+      it('orders by latest activity desc, then name asc', async () => {
         const world = baseWorld({
           conversations: [
-            convo('agent_beta', bobId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_beta', anaId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_beta', zedId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_delta', bobId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_delta', anaId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_alpha', bobId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_alpha', anaId, 1, '2026-07-20T10:00:00.000Z'),
+            convo('agent_beta', bobId, 1, '2026-07-10T10:00:00.000Z'),
+            convo('agent_beta', anaId, 1, '2026-07-10T10:00:00.000Z'),
+            convo('agent_beta', zedId, 1, '2026-07-10T10:00:00.000Z'),
+            convo('agent_delta', bobId, 1, '2026-07-24T10:00:00.000Z'),
+            convo('agent_alpha', anaId, 1, '2026-07-24T10:00:00.000Z'),
           ],
         });
         const deps = createDeps(world);
@@ -1371,9 +1369,9 @@ describe('createAdminUsageHandlers', () => {
         await handlers.listAgentUsage(req, res);
 
         expect(agentBody(json).agents.map((a) => a.agent_id)).toEqual([
-          'agent_beta',
           'agent_alpha',
           'agent_delta',
+          'agent_beta',
         ]);
       });
 

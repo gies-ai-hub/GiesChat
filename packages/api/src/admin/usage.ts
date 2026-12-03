@@ -594,6 +594,14 @@ function resolveSince(raw: unknown): Date {
   return new Date(Date.now() - effective * DAY_MS);
 }
 
+/** Newest activity first; agents never used go last. ISO strings order like the dates they hold. */
+function byLatestActivityThenName<T extends { lastActivity: string | null; name: string }>(
+  a: T,
+  b: T,
+): number {
+  return (b.lastActivity ?? '').localeCompare(a.lastActivity ?? '') || a.name.localeCompare(b.name);
+}
+
 function byUsageThenName<T extends { conversationCount: number; name: string }>(
   a: T,
   b: T,
@@ -924,7 +932,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
           owner: admin ? (owners.get(String(agent.author)) ?? null) : null,
         };
       });
-      items.sort(byUsageThenName);
+      items.sort(byLatestActivityThenName);
 
       return res.status(200).json({ agents: items });
     } catch (error) {
