@@ -669,6 +669,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
   updateWeeklyDigest: (req: ServerRequest, res: Response) => Promise<Response>;
   updateAgentEmbed: (req: ServerRequest, res: Response) => Promise<Response>;
   revokeAgentEmbed: (req: ServerRequest, res: Response) => Promise<Response>;
+  openAgentChat: (req: ServerRequest, res: Response) => Promise<Response>;
   updateAgentCollaborators: (req: ServerRequest, res: Response) => Promise<Response>;
   listAgentDrafts: (req: ServerRequest, res: Response) => Promise<Response>;
   openAgentDraft: (req: ServerRequest, res: Response) => Promise<Response>;
@@ -758,17 +759,18 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
   }
 
   /**
+   * Whether an ACL grant (direct, group, role or public) gives the caller `bits` on the agent.
    * A collaborator is in scope so they can reach their draft, but holds no grant on
    * production; an ACL EDIT share is the only other way to write to the agent itself.
    */
-  async function holdsAgentEdit(user: IUser, agent: IAgent): Promise<boolean> {
-    const editableIds = await findAccessibleResources({
+  async function holdsAgent(user: IUser, agent: IAgent, bits: number): Promise<boolean> {
+    const ids = await findAccessibleResources({
       userId: String(user._id),
       role: user.role,
       resourceType: ResourceType.AGENT,
-      requiredPermissions: PermissionBits.EDIT,
+      requiredPermissions: bits,
     });
-    return editableIds.some((id) => String(id) === String(agent._id));
+    return ids.some((id) => String(id) === String(agent._id));
   }
 
   /** Every draft of the given production agents; callers narrow to the ones the caller may see. */
@@ -1252,6 +1254,44 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     } catch (error) {
       logger.error('[adminUsage] revokeAgentEmbed error:', error);
       return res.status(500).json({ error: 'Failed to revoke embed' });
+    }
+  }
+
+  /**
+   * The chat lists only agents the caller holds VIEW on; `manage:agents` passes every
+   * per-request check but never adds to that list. So an admin opening someone else's agent
+   * gets an ordinary viewer grant, and only when they hold no access at all:
+   * `grantPermission` replaces a user's entry, so granting over a higher role would demote it.
+   */
+  async function openAgentChat(req: ServerRequest, res: Response): Promise<Response> {
+    const rawAgentId = (req.params as AgentUsageParams).agent_id;
+    if (typeof rawAgentId !== 'string') {
+      return res.status(400).json({ error: 'agent_id is required' });
+    }
+    const caller = req.user;
+    if (caller == null) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    try {
+      const { agent, admin } = await findAgentForCaller(caller, rawAgentId);
+      if (!agent) {
+        return res.status(404).json({ error: 'Agent not found' });
+      }
+      if (!admin) {
+        return res.status(403).json({ error: 'Forbidden' });
+      }
+      const granted = !(await holdsAgent(caller, agent, PermissionBits.VIEW));
+      if (granted) {
+        await grantAgentAccess({
+          userId: String(caller._id),
+          agentDbId: agent._id,
+          role: 'viewer',
+        });
+      }
+      return res.status(200).json({ granted });
+    } catch (error) {
+      logger.error('[adminUsage] openAgentChat error:', error);
+      return res.status(500).json({ error: 'Failed to open the agent' });
     }
   }
 
@@ -1921,7 +1961,11 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
       if (!agent) {
         return res.status(404).json({ error: 'Agent not found' });
       }
-      if (!admin && isCollaborator(caller, agent) && !(await holdsAgentEdit(caller, agent))) {
+      if (
+        !admin &&
+        isCollaborator(caller, agent) &&
+        !(await holdsAgent(caller, agent, PermissionBits.EDIT))
+      ) {
         return res.status(403).json({ error: 'forbidden' });
       }
       const crawl = await crawlWebsite(url);
@@ -1954,6 +1998,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     listAgentUsage: listAgentUsageHandler,
     updateAgentEmbed,
     revokeAgentEmbed,
+    openAgentChat,
     updateAgentCollaborators,
     listAgentDrafts,
     openAgentDraft,

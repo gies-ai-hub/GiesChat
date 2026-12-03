@@ -141,6 +141,7 @@ export enum MutationKeys {
   updateAdminWeeklyDigest = 'updateAdminWeeklyDigest',
   sendAdminWeeklyDigestTest = 'sendAdminWeeklyDigestTest',
   updateAdminAgentEmbed = 'updateAdminAgentEmbed',
+  openAdminAgentChat = 'openAdminAgentChat',
   createAdminApiKey = 'createAdminApiKey',
   revokeAdminApiKey = 'revokeAdminApiKey',
   updateAdminAgentCollaborators = 'updateAdminAgentCollaborators',

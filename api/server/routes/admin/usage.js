@@ -108,6 +108,9 @@ router.get('/agents/:agent_id/students', requireClassAccess, handlers.listAgentS
 router.put('/agents/:agent_id/embed', handlers.updateAgentEmbed);
 router.delete('/agents/:agent_id/embed', handlers.revokeAgentEmbed);
 
+/** Admin only: a viewer grant so someone else's agent appears in the admin's chat. */
+router.post('/agents/:agent_id/chat-access', handlers.openAgentChat);
+
 /**
  * Agent API keys: an author/co-admin decision about an agent; no roster is read.
  */

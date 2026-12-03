@@ -324,6 +324,11 @@ export type AdminAgentEmbedResponse = {
   embed: AgentEmbed | null;
 };
 
+/** `granted` is true when the admin had no access and was just given viewer access. */
+export type AdminAgentChatAccessResponse = {
+  granted: boolean;
+};
+
 export type AdminUserRef = { id: string; name: string; email: string };
 
 export type AdminAgentDraft = {

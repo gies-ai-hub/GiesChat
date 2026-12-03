@@ -1330,6 +1330,10 @@ export function revokeAdminAgentEmbed(agentId: string): Promise<q.AdminAgentEmbe
   return request.delete(endpoints.adminAgentEmbed(agentId));
 }
 
+export function openAdminAgentChat(agentId: string): Promise<q.AdminAgentChatAccessResponse> {
+  return request.post(endpoints.adminAgentChatAccess(agentId));
+}
+
 export function getAdminApiKeys(
   params?: Pick<q.AdminUsageParams, 'view'>,
 ): Promise<q.AdminApiKeysResponse> {

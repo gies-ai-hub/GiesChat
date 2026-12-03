@@ -15,6 +15,7 @@ import type {
   AdminModelTestResponse,
   AdminAgentEmbedResponse,
   AdminCollaboratorsResponse,
+  AdminAgentChatAccessResponse,
   AdminDashboardLayoutResponse,
   AdminWeeklyDigest,
   AdminWeeklyDigestTestResponse,
@@ -94,6 +95,23 @@ export const useUpdateAdminAgentEmbedMutation = (): UseMutationResult<
       },
     },
   );
+};
+
+/** Ensures an admin can see someone else's agent in chat; a new grant refreshes the chat's agent list. */
+export const useOpenAdminAgentChatMutation = (): UseMutationResult<
+  AdminAgentChatAccessResponse,
+  unknown,
+  string
+> => {
+  const queryClient = useQueryClient();
+  return useMutation((agentId: string) => dataService.openAdminAgentChat(agentId), {
+    mutationKey: [MutationKeys.openAdminAgentChat],
+    onSuccess: ({ granted }) => {
+      if (granted) {
+        return queryClient.invalidateQueries({ queryKey: [QueryKeys.agents], refetchType: 'all' });
+      }
+    },
+  });
 };
 
 export const useRevokeAdminAgentEmbedMutation = (): UseMutationResult<

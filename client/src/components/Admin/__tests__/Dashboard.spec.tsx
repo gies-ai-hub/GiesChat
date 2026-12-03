@@ -24,6 +24,7 @@ const mockGetAgentById = jest.fn();
 const mockDeleteAgent = jest.fn();
 const mockGetAdminAgentDrafts = jest.fn();
 const mockOpenAdminAgentDraft = jest.fn();
+const mockOpenAdminAgentChat = jest.fn();
 
 jest.mock('librechat-data-provider', () => {
   const actual = jest.requireActual('librechat-data-provider');
@@ -43,6 +44,7 @@ jest.mock('librechat-data-provider', () => {
       deleteAgent: (body: unknown) => mockDeleteAgent(body),
       getAdminAgentDrafts: (id: string) => mockGetAdminAgentDrafts(id),
       openAdminAgentDraft: (id: string) => mockOpenAdminAgentDraft(id),
+      openAdminAgentChat: (id: string) => mockOpenAdminAgentChat(id),
       getAdminWeeklyDigest: () => Promise.resolve({ agentIds: [], emails: [] }),
     },
   };
@@ -469,6 +471,24 @@ describe('AdminDashboard', () => {
       );
     });
 
+    it('opens someone else’s agent in chat after asking the server for viewer access', async () => {
+      mockGetAdminEffectiveCapabilities.mockResolvedValue({
+        capabilities: [...professorCapabilities, 'manage:agents'],
+      });
+      mockOpenAdminAgentChat.mockResolvedValue({ granted: true });
+      renderDashboard();
+
+      await userEvent.click(await screen.findByRole('tab', { name: /admin/i }));
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Open ACCY 502A Audit Tutor in chat' }),
+      );
+
+      expect(mockOpenAdminAgentChat).toHaveBeenCalledWith('agent_dana');
+      expect(await screen.findByTestId('chat-location')).toHaveTextContent(
+        '/c/new?agent_id=agent_dana',
+      );
+    });
+
     it('is not offered without manage:agents', async () => {
       renderDashboard();
 
@@ -497,10 +517,9 @@ describe('AdminDashboard', () => {
       expect(screen.getByRole('tab', { name: /admin/i })).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByRole('columnheader', { name: 'Owner' })).toBeInTheDocument();
       expect(screen.queryByRole('columnheader', { name: 'Status' })).not.toBeInTheDocument();
-      /** Chat lists only agents shared with the viewer, so it is not offered on someone else's. */
       expect(
-        screen.queryByRole('button', { name: 'Open ACCY 502A Audit Tutor in chat' }),
-      ).not.toBeInTheDocument();
+        screen.getByRole('button', { name: 'Open ACCY 502A Audit Tutor in chat' }),
+      ).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Edit ACCY 502A Audit Tutor' }));
 

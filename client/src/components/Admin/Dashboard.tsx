@@ -10,6 +10,7 @@ import {
   OGDialogTitle,
   OGDialogContent,
   OGDialogDescription,
+  useToastContext,
 } from '@librechat/client';
 import { QueryKeys, Permissions, PermissionTypes } from 'librechat-data-provider';
 import type { AdminAgentUsage, AdminAgentDraft, AdminDashboardView } from 'librechat-data-provider';
@@ -24,6 +25,7 @@ import {
   useAdminGroupsQuery,
   useAdminApiKeysQuery,
   useAdminAgentUsageQuery,
+  useOpenAdminAgentChatMutation,
   useOpenAdminAgentDraftMutation,
 } from '~/data-provider';
 import { useHasAccess, useLocalize } from '~/hooks';
@@ -36,6 +38,7 @@ import EmbedDialog from './EmbedDialog';
 import ApiAccessDialog from './ApiAccessDialog';
 import AgentCards from './AgentCards';
 import AnalyticsSection from './Analytics';
+import { NotificationSeverity } from '~/common';
 import store from '~/store';
 
 const DAY_WINDOWS = [7, 30, 90] as const;
@@ -272,14 +275,27 @@ export default function AdminDashboard() {
     [handleBuilderOpenChange, openAgentChat],
   );
 
-  const handleOpenAgent = useCallback(
-    (agent: AdminAgentUsage) => openAgentChat(agent.agent_id),
-    [openAgentChat],
-  );
-
   /** `owner` is set in the Admin view only; anyone else's agent is reached as an admin. */
   const ownedByOther = (agent: AdminAgentUsage | null) =>
     agent?.owner != null && agent.owner.id !== user?.id;
+
+  const { showToast } = useToastContext();
+  const chatAccess = useOpenAdminAgentChatMutation();
+  /** The chat lists only agents shared with the caller, so an admin is given viewer access first. */
+  const handleOpenAgent = (agent: AdminAgentUsage) => {
+    if (!ownedByOther(agent)) {
+      openAgentChat(agent.agent_id);
+      return;
+    }
+    chatAccess.mutate(agent.agent_id, {
+      onSuccess: () => openAgentChat(agent.agent_id),
+      onError: () =>
+        showToast({
+          message: localize('com_ui_admin_open_chat_error'),
+          severity: NotificationSeverity.ERROR,
+        }),
+    });
+  };
 
   /** A draft is an ordinary agent, so the existing edit dialog opens on its id; only the title changes. */
   const handleEditDraft = useCallback((draftId: string, agent: AdminAgentUsage) => {
@@ -446,7 +462,7 @@ export default function AdminDashboard() {
             />
             <div className="ml-auto flex items-center gap-2">
               {view == null && <WeeklyDigest agents={usageData?.agents ?? []} />}
-              {selectedAgent != null && !ownedByOther(selectedAgent) && (
+              {selectedAgent != null && (
                 <Button variant="outline" onClick={() => handleOpenAgent(selectedAgent)}>
                   <MessageSquare className="mr-2 size-4" aria-hidden="true" />
                   {localize('com_ui_admin_open_in_chat')}
@@ -520,7 +536,6 @@ export default function AdminDashboard() {
                   groupId={groupFilter}
                   days={days}
                   view={view}
-                  userId={user?.id}
                   onSelectAgent={handleSelectAgent}
                   expandedId={draftsOpenFor}
                   {...agentActions}

@@ -512,6 +512,9 @@ export const adminWeeklyDigestTest = () => `${BASE_URL}/api/admin/usage/digest/t
 export const adminAgentEmbed = (agentId: string) =>
   `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/embed`;
 
+export const adminAgentChatAccess = (agentId: string) =>
+  `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/chat-access`;
+
 export const adminApiKeys = (params: Pick<q.AdminUsageParams, 'view'> = {}) =>
   `${BASE_URL}/api/admin/usage/api-keys${buildQuery(params)}`;
 

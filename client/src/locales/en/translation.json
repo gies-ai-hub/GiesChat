@@ -949,6 +949,7 @@
   "com_ui_admin_source_key": "API: {{name}}",
   "com_ui_admin_tip_drafts": "Drafts and people",
   "com_ui_admin_tip_drafts_hide": "Hide drafts and people",
+  "com_ui_admin_open_chat_error": "Couldn't open this agent in chat. Please try again.",
   "com_ui_admin_open_in_chat": "Open in chat",
   "com_ui_admin_embed_title": "Embed “{{name}}”",
   "com_ui_admin_embed_intro": "Visitors chat with this agent inside your page. Each visitor gets private conversations and can only use this agent — no uploads, no other models.",

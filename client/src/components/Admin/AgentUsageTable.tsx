@@ -23,8 +23,6 @@ interface AgentUsageTableProps extends AgentActionHandlers {
   days: number;
   /** `admin` lists every owner's agents, with an Owner column in place of Status. */
   view?: AdminDashboardView;
-  /** The signed-in user, so the Admin view can tell their own agents from others'. */
-  userId?: string;
   /** The agent whose drafts row is open; the dashboard owns it so a card can open it too. */
   expandedId: string | null;
   onSelectAgent: (agent: AdminAgentUsage) => void;
@@ -38,7 +36,6 @@ export default function AgentUsageTable({
   groupId,
   days,
   view,
-  userId,
   expandedId,
   onSelectAgent,
   onEditDraft,
@@ -190,7 +187,6 @@ export default function AgentUsageTable({
                       className="gap-0 [&_button]:px-1.5"
                       agent={agent}
                       draftsExpanded={expandedId === agent.agent_id}
-                      userId={userId}
                       {...actions}
                     />
                   </TableCell>
