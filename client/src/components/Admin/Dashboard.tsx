@@ -39,6 +39,7 @@ import WeeklyDigest from './WeeklyDigest';
 import EmbedDialog from './EmbedDialog';
 import ApiAccessDialog from './ApiAccessDialog';
 import AgentCards from './AgentCards';
+import AgentLink from './AgentLink';
 import AnalyticsSection from './Analytics';
 import { NotificationSeverity } from '~/common';
 import store from '~/store';
@@ -668,6 +669,17 @@ export default function AdminDashboard() {
                   name: editingAgent?.owner?.name || localize('com_ui_admin_owner_unknown'),
                 })}
               </p>
+            )}
+            {editingAgent != null && editingDraftOf == null && (
+              <AgentLink
+                agentId={editingAgent.agent_id}
+                name={editingAgent.name}
+                prepareOpen={
+                  ownedByOther(editingAgent)
+                    ? () => chatAccess.mutateAsync(editingAgent.agent_id)
+                    : undefined
+                }
+              />
             )}
             {editingAgent != null && editingDraftOf != null && (
               <DraftUpdate
