@@ -210,7 +210,12 @@ export default function WeeklyDigest({ agents }: WeeklyDigestProps) {
 
   return (
     <OGDialog open={open} onOpenChange={handleOpenChange}>
-      <Button variant="outline" disabled={isLoading} onClick={() => handleOpenChange(true)}>
+      <Button
+        variant="outline"
+        data-tour="admin-weekly-email"
+        disabled={isLoading}
+        onClick={() => handleOpenChange(true)}
+      >
         <Mail className="mr-2 size-4" aria-hidden="true" />
         {localize('com_ui_admin_digest_button')}
         {isOn && (

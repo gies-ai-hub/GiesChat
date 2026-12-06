@@ -52,6 +52,7 @@ export default function AgentCards({
 
   return (
     <ul
+      data-tour="admin-agent-cards"
       aria-label={localize('com_ui_admin_agents_grid_label')}
       className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
     >

@@ -75,7 +75,7 @@ export default function AgentUsageTable({
       {/* Tight cells and buttons so a row fits the dashboard column on a laptop. ponytail: the
           chat's wide-table class gives a visible scrollbar for narrower windows, since the
           app-wide one is 0.1em tall. */}
-      <div className="markdown-table-wrapper">
+      <div data-tour="admin-agent-table" className="markdown-table-wrapper">
         <Table unwrapped className="[&_td]:px-2 [&_th]:px-2">
           <TableCaption className="sr-only">
             {localize(view ? 'com_ui_admin_all_agents_caption' : 'com_ui_admin_agents_caption')}

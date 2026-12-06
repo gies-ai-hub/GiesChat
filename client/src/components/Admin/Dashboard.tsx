@@ -20,6 +20,8 @@ import type { AgentPeopleLists } from './Drafts/CollaboratorsDialog';
 import type { AgentActionHandlers } from './AgentActions';
 import AgentPanelSwitch from '~/components/SidePanel/Agents/AgentPanelSwitch';
 import { CollaboratorsDialog, DraftUpdate } from './Drafts';
+import { ADMIN_TOUR_STEPS, ADMIN_TOUR_OPTIONS } from './tour';
+import { useTourOnReplay } from '~/components/Tour';
 import {
   useAdminAccess,
   useAdminGroupsQuery,
@@ -76,6 +78,7 @@ interface PendingDiscard {
 
 export default function AdminDashboard() {
   const localize = useLocalize();
+  useTourOnReplay(ADMIN_TOUR_STEPS, ADMIN_TOUR_OPTIONS);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   /** The dashboard is open to every signed-in user; only the class list needs `read:groups`. */
@@ -416,7 +419,11 @@ export default function AdminDashboard() {
       <div className="mx-auto w-full max-w-5xl px-4 py-8">
         <header className="mb-6 flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold text-text-primary">
+            <h1
+              id="admin-dashboard-heading"
+              tabIndex={-1}
+              className="text-2xl font-semibold text-text-primary"
+            >
               {localize('com_ui_admin_dashboard')}
             </h1>
             <p className="mt-1 text-text-secondary">
@@ -439,31 +446,37 @@ export default function AdminDashboard() {
             className="mb-6 flex flex-wrap items-center gap-3"
             aria-label={localize('com_ui_admin_filters')}
           >
-            <Dropdown
-              value={groupId}
-              options={classOptions}
-              onChange={setGroupId}
-              ariaLabel={localize('com_ui_admin_class')}
-              testId="admin-class-select"
-            />
-            <Dropdown
-              value={String(days)}
-              options={dayOptions}
-              onChange={handleDaysChange}
-              ariaLabel={localize('com_ui_admin_time_window')}
-              testId="admin-days-select"
-            />
-            <Dropdown
-              value={sourceValue}
-              options={sourceOptions}
-              onChange={setSource}
-              ariaLabel={localize('com_ui_admin_source')}
-              testId="admin-source-select"
-            />
+            <div data-tour="admin-filters" className="flex flex-wrap items-center gap-3">
+              <Dropdown
+                value={groupId}
+                options={classOptions}
+                onChange={setGroupId}
+                ariaLabel={localize('com_ui_admin_class')}
+                testId="admin-class-select"
+              />
+              <Dropdown
+                value={String(days)}
+                options={dayOptions}
+                onChange={handleDaysChange}
+                ariaLabel={localize('com_ui_admin_time_window')}
+                testId="admin-days-select"
+              />
+              <Dropdown
+                value={sourceValue}
+                options={sourceOptions}
+                onChange={setSource}
+                ariaLabel={localize('com_ui_admin_source')}
+                testId="admin-source-select"
+              />
+            </div>
             <div className="ml-auto flex items-center gap-2">
               {view == null && <WeeklyDigest agents={usageData?.agents ?? []} />}
               {selectedAgent != null && (
-                <Button variant="outline" onClick={() => handleOpenAgent(selectedAgent)}>
+                <Button
+                  variant="outline"
+                  data-tour="admin-open-in-chat"
+                  onClick={() => handleOpenAgent(selectedAgent)}
+                >
                   <MessageSquare className="mr-2 size-4" aria-hidden="true" />
                   {localize('com_ui_admin_open_in_chat')}
                 </Button>
@@ -477,7 +490,11 @@ export default function AdminDashboard() {
                 />
               )}
               {canCreateAgents && (
-                <Button variant="outline" onClick={() => handleBuilderOpenChange(true)}>
+                <Button
+                  variant="outline"
+                  data-tour="admin-build-agent"
+                  onClick={() => handleBuilderOpenChange(true)}
+                >
                   <Bot className="mr-2 size-4" aria-hidden="true" />
                   {localize('com_ui_admin_build_agent')}
                 </Button>
@@ -549,7 +566,11 @@ export default function AdminDashboard() {
           )}
 
           {selectedAgent != null && (
-            <section aria-labelledby="admin-students-heading" className="mt-6">
+            <section
+              aria-labelledby="admin-students-heading"
+              data-tour="admin-students"
+              className="mt-6"
+            >
               <Button variant="ghost" onClick={handleBack} className="mb-3 px-2">
                 <ArrowLeft className="mr-2 size-4" aria-hidden="true" />
                 {localize('com_ui_admin_back_to_agents')}

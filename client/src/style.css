@@ -3111,7 +3111,16 @@ html:not([data-input-modality='pointer']) .select-item[data-active-item],
   background: var(--surface-primary);
   color: var(--text-primary);
   border-radius: 12px;
-  max-width: 380px;
+  max-width: min(380px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  overflow-y: auto;
+}
+.driver-popover.gieschat-tour .driver-popover-navigation-btns {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.driver-popover.gieschat-tour .driver-popover-close-btn {
+  color: var(--text-secondary);
 }
 .driver-popover.gieschat-tour .driver-popover-title {
   color: #13294b;
@@ -3120,19 +3129,22 @@ html:not([data-input-modality='pointer']) .select-item[data-active-item],
 .dark .driver-popover.gieschat-tour .driver-popover-title {
   color: #ff8b57;
 }
+.dark .driver-popover.gieschat-tour .gc-tour-hint {
+  color: #ff5f05;
+}
 .driver-popover.gieschat-tour .driver-popover-description,
 .driver-popover.gieschat-tour .driver-popover-progress-text {
   color: var(--text-secondary);
 }
 .driver-popover.gieschat-tour .driver-popover-next-btn {
-  background: #ff5f05;
+  background: var(--illini-orange-deep);
   color: #fff;
   border: none;
   border-radius: 6px;
   text-shadow: none;
 }
 .driver-popover.gieschat-tour .gc-tour-hint {
-  color: #ff5f05;
+  color: var(--illini-orange-deep);
   font-size: 12px;
   font-weight: 600;
   margin-top: 8px;
@@ -3160,8 +3172,8 @@ html:not([data-input-modality='pointer']) .select-item[data-active-item],
 }
 .driver-popover.gieschat-tour button.gc-tour-secondary:hover,
 .driver-popover.gieschat-tour .driver-popover-prev-btn:hover {
-  background: #ff5f05;
-  border-color: #ff5f05;
+  background: var(--illini-orange-deep);
+  border-color: var(--illini-orange-deep);
   color: #fff;
 }
 .driver-popover.gieschat-tour button.gc-tour-secondary:focus-visible,

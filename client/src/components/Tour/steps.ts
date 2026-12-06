@@ -4,16 +4,7 @@ export const TOUR_REPLAY_KEY = 'gieschat:tour-replay';
 export const TOUR_REPLAY_EVENT = 'gieschat:tour-replay';
 
 export interface TourStepDef {
-  id:
-    | 'welcome'
-    | 'new-chat'
-    | 'chats'
-    | 'rooms'
-    | 'composer'
-    | 'model-picker'
-    | 'model-menu'
-    | 'report-issue'
-    | 'course-tutors';
+  id: string;
   selector?: string;
   fallbackSelector?: string;
   titleKey: TranslationKeys;
@@ -21,8 +12,12 @@ export interface TourStepDef {
   nextKey: TranslationKeys;
   hintKey?: TranslationKeys;
   centered?: boolean;
+  /** Where the popover sits; defaults to above the control. */
+  side?: 'top' | 'bottom' | 'left' | 'right';
   centeredWhenMissing?: boolean;
   advanceOnClick?: boolean;
+  /** With advanceOnClick: the click opens a dialog, so the tour steps aside until it closes. */
+  pauseForDialog?: boolean;
   /** Keep the step when this selector is visible, resolving `selector` at highlight
    *  time instead — for targets that only appear mid-tour (e.g. an opened menu) */
   visibleWhen?: string;

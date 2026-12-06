@@ -43,7 +43,7 @@ export default function AgentActions({
 }: AgentActionsProps) {
   const localize = useLocalize();
   return (
-    <span className={cn('flex justify-end gap-1', className)}>
+    <span data-tour="admin-agent-actions" className={cn('flex justify-end gap-1', className)}>
       <TooltipAnchor
         description={localize('com_ui_admin_tip_open')}
         render={
@@ -85,6 +85,7 @@ export default function AgentActions({
             size="sm"
             variant="ghost"
             type="button"
+            data-tour="admin-embed"
             onClick={() => onEmbedAgent(agent)}
             aria-label={localize('com_ui_admin_embed_agent', { name: agent.name })}
             className={agent.embed ? 'text-[#d94f04] dark:text-[#ff5f05]' : undefined}
