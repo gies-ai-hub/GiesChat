@@ -37,13 +37,29 @@ beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
   models = createModels(mongoose);
-  const { User, SystemGrant } = models;
-  const [prof, , , , tester] = await User.create([
+  const { User, SystemGrant, Agent } = models;
+  const [prof, , ortiz, visitor, tester, lee, park, kim] = await User.create([
     { email: 'mchen@illinois.edu', name: 'Maria Chen', provider: 'openid', role: 'USER' },
     { email: 'admin@illinois.edu', name: 'Admin', provider: 'openid', role: 'ADMIN' },
     { email: 'sortiz2@illinois.edu', name: 'Sam Ortiz', provider: 'openid', role: 'USER' },
     { email: 'visitor@illinois.edu', name: 'Embed guest', provider: 'guest', role: 'USER' },
     { email: 'prof-embed@example.com', name: 'Prof Embed', provider: 'local', role: 'USER' },
+    { email: 'jlee@illinois.edu', name: 'June Lee', provider: 'openid', role: 'USER' },
+    { email: 'apark@illinois.edu', name: 'Ana Park', provider: 'openid', role: 'USER' },
+    { email: 'rkim@illinois.edu', name: 'Ray Kim', provider: 'openid', role: 'USER' },
+  ]);
+  const agent = { provider: 'Azure OpenAI', model: 'gpt-6-luna' };
+  await Agent.create([
+    {
+      ...agent,
+      id: 'agent_dash',
+      name: 'Case Coach',
+      author: lee._id,
+      createdVia: 'dashboard',
+      coAdmins: [park._id],
+      collaborators: [ortiz._id, visitor._id],
+    },
+    { ...agent, id: 'agent_side', name: 'Side panel agent', author: kim._id },
   ]);
   await SystemGrant.create([
     { principalType: 'user', principalId: prof._id, capability: 'access:admin' },
@@ -58,11 +74,14 @@ afterAll(async () => {
 });
 
 describe('findRecipients', () => {
-  it('reaches faculty by direct grant or by role, and never guests or non-Illinois accounts', async () => {
+  it('reaches faculty by grant, by role, or on a dashboard agent, and never guests or non-Illinois accounts', async () => {
     const faculty = await findRecipients(models, 'faculty');
     expect(faculty.map((user) => user.email).sort()).toEqual([
       'admin@illinois.edu',
+      'apark@illinois.edu',
+      'jlee@illinois.edu',
       'mchen@illinois.edu',
+      'sortiz2@illinois.edu',
     ]);
   });
 
@@ -70,7 +89,10 @@ describe('findRecipients', () => {
     const all = await findRecipients(models, 'all');
     expect(all.map((user) => user.email).sort()).toEqual([
       'admin@illinois.edu',
+      'apark@illinois.edu',
+      'jlee@illinois.edu',
       'mchen@illinois.edu',
+      'rkim@illinois.edu',
       'sortiz2@illinois.edu',
     ]);
   });

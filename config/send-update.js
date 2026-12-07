@@ -22,13 +22,15 @@ const SEND_GAP_MS = 6.5 * 60 * 1000;
 const USAGE = `Usage:
   npm run send-update -- <update.json>                                  dry run: counts and preview, sends nothing
   npm run send-update -- <update.json> --to <you@illinois.edu> [--audience faculty|all]   one test email, not recorded
-  npm run send-update -- <update.json> --audience faculty|all --send --confirm <count>    the real send`;
+  npm run send-update -- <update.json> --audience faculty|all --send --confirm <count>    the real send
+      [--already-sent <a@illinois.edu,b@illinois.edu>]   resume a stopped send: skip these, count them as sent`;
 
 /**
- * Who an update reaches. Faculty hold `access:admin`, granted to them directly (the
- * production pattern) or through their role. Guests and non-Illinois accounts never do.
+ * Who an update reaches. Faculty are the dashboard's people: anyone who holds `access:admin`
+ * (directly, the production pattern, or through their role) plus the owners, co-admins and
+ * collaborators of dashboard agents. Guests and non-Illinois accounts never are.
  */
-async function findRecipients({ User, SystemGrant }, audience) {
+async function findRecipients({ User, SystemGrant, Agent }, audience) {
   const base = { email: ILLINOIS, provider: { $ne: 'guest' } };
   if (audience === 'all') {
     return User.find(base, 'email name').lean();
@@ -46,6 +48,13 @@ async function findRecipients({ User, SystemGrant }, audience) {
   const roles = grants
     .filter((grant) => grant.principalType === 'role')
     .map((grant) => String(grant.principalId));
+  const agents = await Agent.find(
+    { createdVia: 'dashboard' },
+    'author coAdmins collaborators',
+  ).lean();
+  for (const agent of agents) {
+    userIds.push(agent.author, ...(agent.coAdmins ?? []), ...(agent.collaborators ?? []));
+  }
   return User.find(
     { ...base, $or: [{ _id: { $in: userIds } }, { role: { $in: roles } }] },
     'email name',
@@ -152,7 +161,7 @@ function assertSendable(update, { audience, confirm, count }) {
 }
 
 function parseArgs(argv) {
-  const args = { file: null, audience: null, send: false, confirm: null, to: null };
+  const args = { file: null, audience: null, send: false, confirm: null, to: null, sent: [] };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--send') {
@@ -163,6 +172,8 @@ function parseArgs(argv) {
       args.confirm = Number(argv[++i]);
     } else if (arg === '--to') {
       args.to = argv[++i];
+    } else if (arg === '--already-sent') {
+      args.sent = (argv[++i] ?? '').split(',').filter(Boolean);
     } else if (!arg.startsWith('--')) {
       args.file = arg;
     }
@@ -217,7 +228,7 @@ async function main(argv) {
   }
   console.log(`Platform update "${update.id}" (${update.edition})`);
   console.log(`  Covers   ${update.commits}`);
-  console.log(`  Faculty  ${counts.faculty} people with Agent dashboard access`);
+  console.log(`  Faculty  ${counts.faculty} people with dashboard access or a dashboard agent`);
   console.log(`  All      ${counts.all} Illinois accounts (guest and test accounts skipped)`);
   console.log(
     `  Sent     ${update.sent ? `${update.sent.at} to ${update.sent.count} (${update.sent.audience})` : 'not yet'}`,
@@ -260,7 +271,14 @@ async function main(argv) {
   const payload = buildPayload(update, args.audience, baseUrl, { inline: true });
   const attachments = inlineImages(update);
   await assertClipLive(payload);
-  const recipients = await findRecipients(models, args.audience);
+  const done = new Set(args.sent.map((email) => email.toLowerCase()));
+  const recipients = (await findRecipients(models, args.audience)).filter(
+    (user) => !done.has(user.email.toLowerCase()),
+  );
+  const resumed = counts[args.audience] - recipients.length;
+  if (resumed > 0) {
+    console.log(`  Skipping ${resumed} who already have it`);
+  }
   const failed = [];
   for (const [index, recipient] of recipients.entries()) {
     try {
@@ -287,11 +305,11 @@ async function main(argv) {
   update.sent = {
     at: new Date().toISOString(),
     audience: args.audience,
-    count: recipients.length - failed.length,
+    count: resumed + recipients.length - failed.length,
     failed: failed.length,
   };
   fs.writeFileSync(updatePath, `${JSON.stringify(update, null, 2)}\n`);
-  console.log(`Sent ${update.sent.count} of ${recipients.length}. Recorded in ${args.file}.`);
+  console.log(`Sent ${update.sent.count} of ${counts[args.audience]}. Recorded in ${args.file}.`);
   if (failed.length > 0) {
     console.log(`Not delivered, retry each with --to: ${failed.join(', ')}`);
   }

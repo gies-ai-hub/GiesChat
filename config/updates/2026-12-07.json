@@ -65,5 +65,11 @@
       "body": "Your agents are now listed by latest activity, so the ones students are using come first. You can add all 100 documents to a new agent in one go, and the Build and Edit windows are wider. People you add as co-admins or collaborators now get the access they need; if someone you added before December 2 still can't open the agent, tell us with the bug button.",
       "faculty": true
     }
-  ]
+  ],
+  "sent": {
+    "at": "2026-12-07T23:06:42.434Z",
+    "audience": "faculty",
+    "count": 19,
+    "failed": 0
+  }
 }
