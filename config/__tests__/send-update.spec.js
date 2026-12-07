@@ -97,6 +97,10 @@ describe('buildPayload', () => {
       'https://gieschat.azurewebsites.net',
     );
     expect(odd.changes.map((change) => change.wide)).toEqual([false, false, true]);
+    expect(faculty.opening).toBeUndefined();
+    expect(buildPayload({ ...update, opening: 'Stay warm.' }, 'all', 'https://x').opening).toBe(
+      'Stay warm.',
+    );
   });
 });
 

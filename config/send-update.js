@@ -67,6 +67,7 @@ function buildPayload(update, audience, baseUrl, { inline = false } = {}) {
     preheader: update.preheader,
     edition: update.edition,
     headline: update.headline,
+    opening: update.opening,
     intro: everyone ? update.intro.all : update.intro.faculty,
     clip: update.clip
       ? {
