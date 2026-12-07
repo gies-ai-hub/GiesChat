@@ -56,6 +56,7 @@ export const getDefaultAgentFormValues = (defaultModel?: AgentModelDefault) => (
   provider: createProviderOption(
     defaultModel?.provider ?? localStorage.getItem(LocalStorageKeys.LAST_AGENT_PROVIDER) ?? '',
   ),
+  conversation_starters: [] as string[],
   avatar_file: null,
   avatar_preview: '',
   avatar_action: null,

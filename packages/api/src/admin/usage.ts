@@ -9,6 +9,7 @@ import type {
   AdminModelTestAnswer,
   AdminDraftUpdatePreview,
   AdminCollaboratorsResponse,
+  AdminSuggestQuestionsRequest,
   WebsitePage,
 } from 'librechat-data-provider';
 import type {
@@ -28,8 +29,9 @@ import type { DraftDocument, DraftUpdatePlan } from './merge';
 import type { ModelTestEndpoint } from './modelTest';
 import type { TopicsModel, TopicsResult } from './topics';
 import type { CrawlResult } from '~/sites/crawl';
+import { askJsonModel, summarizeTopics, TOPIC_SAMPLE_LIMIT } from './topics';
+import { QUESTIONS_SYSTEM_PROMPT, buildQuestionsPrompt, parseQuestions } from './questions';
 import { parseModelTestBody, runModelTest } from './modelTest';
-import { summarizeTopics, TOPIC_SAMPLE_LIMIT } from './topics';
 import { resolveSourceMatch } from './source';
 import { planDraftUpdate } from './merge';
 import { splitAgentDocuments } from '~/agents/resources';
@@ -677,6 +679,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
   previewDraftUpdate: (req: ServerRequest, res: Response) => Promise<Response>;
   updateAgentDraft: (req: ServerRequest, res: Response) => Promise<Response>;
   testAgentModels: (req: ServerRequest, res: Response) => Promise<Response>;
+  suggestQuestions: (req: ServerRequest, res: Response) => Promise<Response>;
   previewWebsite: (req: ServerRequest, res: Response) => Promise<Response>;
   saveAgentWebsite: (req: ServerRequest, res: Response) => Promise<Response>;
 } {
@@ -1910,6 +1913,55 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     }
   }
 
+  /**
+   * Drafts suggested questions from the form's instructions (saved or not) and the
+   * agent's saved documents. Writes nothing: they only fill the builder until Save.
+   */
+  async function suggestQuestions(req: ServerRequest, res: Response): Promise<Response> {
+    const caller = req.user;
+    if (caller == null) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    const body = (req.body ?? {}) as Partial<AdminSuggestQuestionsRequest>;
+    const text = (value: unknown) => (typeof value === 'string' ? value : '');
+    try {
+      const llm = await resolveTopicsModel();
+      if (llm == null) {
+        return res.status(503).json({ error: 'No model is configured for suggesting questions' });
+      }
+      let files: IMongoFile[] = [];
+      const agentId = text(body.agent_id);
+      if (agentId) {
+        const { agent: scoped } = await findAgentForCaller(caller, agentId);
+        const agent = scoped ? await getAgent({ id: scoped.id }) : null;
+        if (!agent) {
+          return res.status(404).json({ error: 'Agent not found' });
+        }
+        const fileIds = agent.tool_resources?.context?.file_ids ?? [];
+        files =
+          fileIds.length > 0
+            ? ((await getFiles({ file_id: { $in: fileIds } }, null, { filename: 1, text: 1 })) ??
+              [])
+            : [];
+      }
+      const instructions = text(body.instructions);
+      const { prompt, documents } = buildQuestionsPrompt({
+        name: text(body.name),
+        description: text(body.description),
+        instructions,
+        documents: files,
+      });
+      if (!instructions.trim() && documents === 0) {
+        return res.status(400).json({ error: 'Add instructions or documents first' });
+      }
+      const questions = parseQuestions(await askJsonModel(llm, QUESTIONS_SYSTEM_PROMPT, prompt));
+      return res.status(200).json({ questions, documents });
+    } catch (error) {
+      logger.error('[adminUsage] suggestQuestions error:', error);
+      return res.status(502).json({ error: 'Could not generate questions' });
+    }
+  }
+
   const readUrl = (body: unknown): string | null => {
     const url = (body as { url?: unknown } | null)?.url;
     return typeof url === 'string' && url.trim() ? url : null;
@@ -1993,6 +2045,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
 
   return {
     testAgentModels,
+    suggestQuestions,
     previewWebsite,
     saveAgentWebsite,
     listAgentUsage: listAgentUsageHandler,

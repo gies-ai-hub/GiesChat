@@ -8,6 +8,8 @@ import type {
   AdminApiKeyCreateResponse,
   AdminDashboardPanel,
   AdminModelTestRequest,
+  AdminSuggestQuestionsRequest,
+  AdminSuggestQuestionsResponse,
   AdminOpenDraftResponse,
   AdminPostDraftResponse,
   AdminDraftUpdateRequest,
@@ -187,6 +189,17 @@ export const useRunAdminModelTestMutation = (): UseMutationResult<
   useMutation((payload: AdminModelTestRequest) => dataService.runAdminModelTest(payload), {
     mutationKey: [MutationKeys.runAdminModelTest],
   });
+
+/** Nothing is cached or invalidated: the drafted questions only fill the builder form. */
+export const useSuggestAdminQuestionsMutation = (): UseMutationResult<
+  AdminSuggestQuestionsResponse,
+  unknown,
+  AdminSuggestQuestionsRequest
+> =>
+  useMutation(
+    (payload: AdminSuggestQuestionsRequest) => dataService.suggestAdminQuestions(payload),
+    { mutationKey: [MutationKeys.suggestAdminQuestions] },
+  );
 
 export const useOpenAdminAgentDraftMutation = (): UseMutationResult<
   AdminOpenDraftResponse,

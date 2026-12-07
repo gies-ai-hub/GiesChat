@@ -142,6 +142,7 @@ router.post('/agents/:agent_id/drafts/:draft_id/update', handlers.updateAgentDra
  * instructions. Reads no class data and writes nothing.
  */
 router.post('/model-test', handlers.testAgentModels);
+router.post('/suggested-questions', handlers.suggestQuestions);
 
 router.get('/layout', handlers.getDashboardLayout);
 router.put('/layout', handlers.updateDashboardLayout);

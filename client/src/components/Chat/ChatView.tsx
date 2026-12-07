@@ -48,6 +48,7 @@ function ChatView({ index = 0, project }: { index?: number; project?: TChatProje
   const rootSubmission = useRecoilValue(store.submissionByIndex(index));
   const isSubmitting = useRecoilValue(store.isSubmittingFamily(index));
   const centerFormOnLanding = useRecoilValue(store.centerFormOnLanding);
+  const embed = useRecoilValue(store.embed);
 
   const methods = useForm<ChatFormValues>({
     defaultValues: { text: '' },
@@ -118,7 +119,12 @@ function ChatView({ index = 0, project }: { index?: number; project?: TChatProje
                   className={cn(
                     'flex flex-col',
                     isLandingPage
-                      ? 'flex-1 items-center justify-end sm:justify-center'
+                      ? cn(
+                          'flex-1 items-center justify-end',
+                          /* a 600px embed frame has no room to centre the landing, pills and
+                           * composer under its absolute header; anchor them to the bottom */
+                          embed == null && 'sm:justify-center',
+                        )
                       : 'h-full overflow-y-auto',
                   )}
                 >

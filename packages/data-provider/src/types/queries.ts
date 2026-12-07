@@ -521,6 +521,22 @@ export type AdminModelTestResult = {
 
 export type AdminModelTestResponse = { results: AdminModelTestResult[] };
 
+/** Drafts suggested questions from the agent's instructions and documents; saves nothing. */
+export type AdminSuggestQuestionsRequest = {
+  /** Omitted for an agent not created yet: instructions only, no documents. */
+  agent_id?: string;
+  /** The form's current instructions, so unsaved edits count. */
+  instructions: string;
+  name?: string;
+  description?: string;
+};
+
+export type AdminSuggestQuestionsResponse = {
+  questions: string[];
+  /** How many of the agent's documents the model read. */
+  documents: number;
+};
+
 /** Why the website crawler left a link out; the Test panel lists it. */
 export type WebsiteSkipReason =
   | 'robots'

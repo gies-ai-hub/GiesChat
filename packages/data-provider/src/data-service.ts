@@ -1368,6 +1368,12 @@ export function runAdminModelTest(
   return request.post(endpoints.adminModelTest(), payload);
 }
 
+export function suggestAdminQuestions(
+  payload: q.AdminSuggestQuestionsRequest,
+): Promise<q.AdminSuggestQuestionsResponse> {
+  return request.post(endpoints.adminSuggestQuestions(), payload);
+}
+
 export function previewAdminWebsite(url: string): Promise<q.AdminWebsitePreviewResponse> {
   return request.post(endpoints.adminWebsitePreview(), { url });
 }

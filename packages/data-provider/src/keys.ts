@@ -147,6 +147,7 @@ export enum MutationKeys {
   updateAdminAgentCollaborators = 'updateAdminAgentCollaborators',
   openAdminAgentDraft = 'openAdminAgentDraft',
   runAdminModelTest = 'runAdminModelTest',
+  suggestAdminQuestions = 'suggestAdminQuestions',
   previewAdminWebsite = 'previewAdminWebsite',
   saveAdminAgentWebsite = 'saveAdminAgentWebsite',
   postAdminAgentDraft = 'postAdminAgentDraft',
