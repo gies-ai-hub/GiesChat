@@ -28,6 +28,8 @@ export interface ModelTestInput {
   instructions: string;
   models: [string, string];
   questions: string[];
+  /** One prompt per side; when set, `instructions` is unused and the models may match. */
+  prompts?: [string, string];
 }
 
 /** Reads the one endpoint the builder's model cards offer; `null` when it is not usable. */
@@ -52,8 +54,20 @@ export function modelTestEndpointFromConfig(appConfig: AppConfig): ModelTestEndp
 export function parseModelTestBody(raw: unknown, allowedModels: string[]): ModelTestInput | string {
   const body =
     raw != null && typeof raw === 'object' ? (raw as Partial<AdminModelTestRequest>) : undefined;
+  const rawPrompts: unknown[] | undefined = Array.isArray(body?.prompts) ? body.prompts : undefined;
+  let prompts: [string, string] | undefined;
+  if (rawPrompts != null) {
+    const [left, right] = rawPrompts;
+    if (rawPrompts.length !== 2 || typeof left !== 'string' || typeof right !== 'string') {
+      return 'Send two prompts';
+    }
+    if (left.trim() === right.trim()) {
+      return 'Pick two different prompts';
+    }
+    prompts = [left.slice(0, INSTRUCTIONS_MAX), right.slice(0, INSTRUCTIONS_MAX)];
+  }
   const models: unknown[] | undefined = Array.isArray(body?.models) ? body.models : undefined;
-  if (models == null || models.length !== 2 || models[0] === models[1]) {
+  if (models == null || models.length !== 2 || (prompts == null && models[0] === models[1])) {
     return 'Pick two different models';
   }
   const [first, second] = models;
@@ -85,6 +99,7 @@ export function parseModelTestBody(raw: unknown, allowedModels: string[]): Model
     instructions: instructions.slice(0, INSTRUCTIONS_MAX),
     models: [first, second],
     questions,
+    prompts,
   };
 }
 
@@ -179,12 +194,20 @@ export async function runModelTest(params: {
   const { input, inlineContext, passagesFor, ask } = params;
   return Promise.all(
     input.questions.map(async (question) => {
-      const system = buildTestSystemPrompt(
-        input.instructions,
-        inlineContext,
-        formatPassages(await passagesFor(question)),
+      const passages = formatPassages(await passagesFor(question));
+      const answers = await Promise.all(
+        input.models.map((model, side) =>
+          ask(
+            model,
+            buildTestSystemPrompt(
+              input.prompts?.[side] ?? input.instructions,
+              inlineContext,
+              passages,
+            ),
+            question,
+          ),
+        ),
       );
-      const answers = await Promise.all(input.models.map((model) => ask(model, system, question)));
       return { question, answers };
     }),
   );

@@ -29,6 +29,15 @@ import type { DraftDocument, DraftUpdatePlan } from './merge';
 import type { ModelTestEndpoint } from './modelTest';
 import type { TopicsModel, TopicsResult } from './topics';
 import type { CrawlResult } from '~/sites/crawl';
+import type { BuilderStep } from './prompt';
+import {
+  buildBuilderPrompt,
+  parseBuilderBody,
+  parseBuilderQuestions,
+  parseBuilderInstructions,
+  BUILDER_WRITE_SYSTEM_PROMPT,
+  BUILDER_QUESTIONS_SYSTEM_PROMPT,
+} from './prompt';
 import { askJsonModel, summarizeTopics, TOPIC_SAMPLE_LIMIT } from './topics';
 import { QUESTIONS_SYSTEM_PROMPT, buildQuestionsPrompt, parseQuestions } from './questions';
 import { parseModelTestBody, runModelTest } from './modelTest';
@@ -680,6 +689,8 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
   updateAgentDraft: (req: ServerRequest, res: Response) => Promise<Response>;
   testAgentModels: (req: ServerRequest, res: Response) => Promise<Response>;
   suggestQuestions: (req: ServerRequest, res: Response) => Promise<Response>;
+  builderQuestions: (req: ServerRequest, res: Response) => Promise<Response>;
+  builderWrite: (req: ServerRequest, res: Response) => Promise<Response>;
   previewWebsite: (req: ServerRequest, res: Response) => Promise<Response>;
   saveAgentWebsite: (req: ServerRequest, res: Response) => Promise<Response>;
 } {
@@ -1913,6 +1924,58 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     }
   }
 
+  /** The text of an agent's documents and website copies; `null` when it is outside scope. */
+  async function loadAgentDocuments(caller: IUser, agentId: string): Promise<IMongoFile[] | null> {
+    const { agent: scoped } = await findAgentForCaller(caller, agentId);
+    const agent = scoped ? await getAgent({ id: scoped.id }) : null;
+    if (!agent) {
+      return null;
+    }
+    const fileIds = agent.tool_resources?.context?.file_ids ?? [];
+    return fileIds.length > 0
+      ? ((await getFiles({ file_id: { $in: fileIds } }, null, { filename: 1, text: 1 })) ?? [])
+      : [];
+  }
+
+  /**
+   * The prompt builder: `questions` asks what the description leaves open, `write` writes or
+   * revises the instructions. Both read the agent's documents and write nothing.
+   */
+  async function promptBuilder(
+    step: BuilderStep,
+    req: ServerRequest,
+    res: Response,
+  ): Promise<Response> {
+    const caller = req.user;
+    if (caller == null) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    const input = parseBuilderBody(req.body, step);
+    if (typeof input === 'string') {
+      return res.status(400).json({ error: input });
+    }
+    try {
+      const llm = await resolveTopicsModel();
+      if (llm == null) {
+        return res.status(503).json({ error: 'No model is configured for the prompt builder' });
+      }
+      const files = input.agentId ? await loadAgentDocuments(caller, input.agentId) : [];
+      if (files == null) {
+        return res.status(404).json({ error: 'Agent not found' });
+      }
+      const { prompt, documents } = buildBuilderPrompt(input, files);
+      if (step === 'questions') {
+        const raw = await askJsonModel(llm, BUILDER_QUESTIONS_SYSTEM_PROMPT, prompt);
+        return res.status(200).json({ questions: parseBuilderQuestions(raw), documents });
+      }
+      const raw = await askJsonModel(llm, BUILDER_WRITE_SYSTEM_PROMPT, prompt);
+      return res.status(200).json({ instructions: parseBuilderInstructions(raw), documents });
+    } catch (error) {
+      logger.error(`[adminUsage] promptBuilder ${step} error:`, error);
+      return res.status(502).json({ error: 'The prompt builder could not reach the model' });
+    }
+  }
+
   /**
    * Drafts suggested questions from the form's instructions (saved or not) and the
    * agent's saved documents. Writes nothing: they only fill the builder until Save.
@@ -1929,20 +1992,10 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
       if (llm == null) {
         return res.status(503).json({ error: 'No model is configured for suggesting questions' });
       }
-      let files: IMongoFile[] = [];
       const agentId = text(body.agent_id);
-      if (agentId) {
-        const { agent: scoped } = await findAgentForCaller(caller, agentId);
-        const agent = scoped ? await getAgent({ id: scoped.id }) : null;
-        if (!agent) {
-          return res.status(404).json({ error: 'Agent not found' });
-        }
-        const fileIds = agent.tool_resources?.context?.file_ids ?? [];
-        files =
-          fileIds.length > 0
-            ? ((await getFiles({ file_id: { $in: fileIds } }, null, { filename: 1, text: 1 })) ??
-              [])
-            : [];
+      const files = agentId ? await loadAgentDocuments(caller, agentId) : [];
+      if (files == null) {
+        return res.status(404).json({ error: 'Agent not found' });
       }
       const instructions = text(body.instructions);
       const { prompt, documents } = buildQuestionsPrompt({
@@ -2046,6 +2099,8 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
   return {
     testAgentModels,
     suggestQuestions,
+    builderQuestions: (req: ServerRequest, res: Response) => promptBuilder('questions', req, res),
+    builderWrite: (req: ServerRequest, res: Response) => promptBuilder('write', req, res),
     previewWebsite,
     saveAgentWebsite,
     listAgentUsage: listAgentUsageHandler,

@@ -143,6 +143,8 @@ router.post('/agents/:agent_id/drafts/:draft_id/update', handlers.updateAgentDra
  */
 router.post('/model-test', handlers.testAgentModels);
 router.post('/suggested-questions', handlers.suggestQuestions);
+router.post('/prompt-builder/questions', handlers.builderQuestions);
+router.post('/prompt-builder/write', handlers.builderWrite);
 
 router.get('/layout', handlers.getDashboardLayout);
 router.put('/layout', handlers.updateDashboardLayout);

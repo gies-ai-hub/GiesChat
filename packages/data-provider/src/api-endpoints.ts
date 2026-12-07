@@ -528,6 +528,11 @@ export const adminAgentCollaborators = (agentId: string) =>
 
 export const adminModelTest = () => `${BASE_URL}/api/admin/usage/model-test`;
 
+export const adminPromptBuilderQuestions = () =>
+  `${BASE_URL}/api/admin/usage/prompt-builder/questions`;
+
+export const adminPromptBuilderWrite = () => `${BASE_URL}/api/admin/usage/prompt-builder/write`;
+
 export const adminSuggestQuestions = () => `${BASE_URL}/api/admin/usage/suggested-questions`;
 
 export const adminWebsitePreview = () => `${BASE_URL}/api/admin/usage/websites/preview`;

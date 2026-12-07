@@ -1368,6 +1368,18 @@ export function runAdminModelTest(
   return request.post(endpoints.adminModelTest(), payload);
 }
 
+export function askPromptBuilderQuestions(
+  payload: q.AdminPromptBuilderRequest,
+): Promise<q.AdminPromptBuilderQuestionsResponse> {
+  return request.post(endpoints.adminPromptBuilderQuestions(), payload);
+}
+
+export function writePromptBuilderPrompt(
+  payload: q.AdminPromptBuilderRequest,
+): Promise<q.AdminPromptBuilderWriteResponse> {
+  return request.post(endpoints.adminPromptBuilderWrite(), payload);
+}
+
 export function suggestAdminQuestions(
   payload: q.AdminSuggestQuestionsRequest,
 ): Promise<q.AdminSuggestQuestionsResponse> {

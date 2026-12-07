@@ -504,6 +504,8 @@ export type AdminModelTestRequest = {
   instructions: string;
   models: [string, string];
   questions: string[];
+  /** Two prompts to compare, one per side; replaces `instructions`, and the models may match. */
+  prompts?: [string, string];
 };
 
 export type AdminModelTestAnswer = {
@@ -520,6 +522,42 @@ export type AdminModelTestResult = {
 };
 
 export type AdminModelTestResponse = { results: AdminModelTestResult[] };
+
+export type AdminPromptBuilderQuestion = {
+  question: string;
+  options: string[];
+};
+
+export type AdminPromptBuilderAnswer = {
+  question: string;
+  answer: string;
+};
+
+/** The prompt builder's input; it reads the agent's documents and saves nothing. */
+export type AdminPromptBuilderRequest = {
+  /** Omitted for an agent not created yet: no documents. */
+  agent_id?: string;
+  /** What the professor wants the agent to do, in their own words. */
+  request: string;
+  /** The prompt to improve; omitted when starting a new one. */
+  current?: string;
+  name?: string;
+  description?: string;
+  answers?: AdminPromptBuilderAnswer[];
+  /** A draft to revise, sent with `changes` by Write again. */
+  draft?: string;
+  changes?: string;
+};
+
+export type AdminPromptBuilderQuestionsResponse = {
+  questions: AdminPromptBuilderQuestion[];
+  documents: number;
+};
+
+export type AdminPromptBuilderWriteResponse = {
+  instructions: string;
+  documents: number;
+};
 
 /** Drafts suggested questions from the agent's instructions and documents; saves nothing. */
 export type AdminSuggestQuestionsRequest = {

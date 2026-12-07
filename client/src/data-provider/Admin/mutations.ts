@@ -9,6 +9,9 @@ import type {
   AdminDashboardPanel,
   AdminModelTestRequest,
   AdminSuggestQuestionsRequest,
+  AdminPromptBuilderRequest,
+  AdminPromptBuilderWriteResponse,
+  AdminPromptBuilderQuestionsResponse,
   AdminSuggestQuestionsResponse,
   AdminOpenDraftResponse,
   AdminPostDraftResponse,
@@ -189,6 +192,27 @@ export const useRunAdminModelTestMutation = (): UseMutationResult<
   useMutation((payload: AdminModelTestRequest) => dataService.runAdminModelTest(payload), {
     mutationKey: [MutationKeys.runAdminModelTest],
   });
+
+/** The prompt builder's two calls; nothing is cached, and only "Use" ever touches the form. */
+export const useAskPromptBuilderQuestionsMutation = (): UseMutationResult<
+  AdminPromptBuilderQuestionsResponse,
+  unknown,
+  AdminPromptBuilderRequest
+> =>
+  useMutation(
+    (payload: AdminPromptBuilderRequest) => dataService.askPromptBuilderQuestions(payload),
+    { mutationKey: [MutationKeys.askPromptBuilderQuestions] },
+  );
+
+export const useWritePromptBuilderMutation = (): UseMutationResult<
+  AdminPromptBuilderWriteResponse,
+  unknown,
+  AdminPromptBuilderRequest
+> =>
+  useMutation(
+    (payload: AdminPromptBuilderRequest) => dataService.writePromptBuilderPrompt(payload),
+    { mutationKey: [MutationKeys.writePromptBuilderPrompt] },
+  );
 
 /** Nothing is cached or invalidated: the drafted questions only fill the builder form. */
 export const useSuggestAdminQuestionsMutation = (): UseMutationResult<
