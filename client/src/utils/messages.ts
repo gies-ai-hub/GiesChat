@@ -281,6 +281,13 @@ export const getTextKey = (message?: TMessage | null, convoId?: string | null) =
   return `${(message.messageId as string | null) ?? ''}${TEXT_KEY_DIVIDER}${contentKey}${TEXT_KEY_DIVIDER}${message.conversationId ?? convoId}`;
 };
 
+/**
+ * False inside a frame the visitor has not clicked into yet (an embedded chat link on a Canvas
+ * page). Focusing there makes the browser scroll the host page down to the frame and moves
+ * keyboard focus off it, so automatic focus waits until the visitor is in the chat.
+ */
+export const canAutoFocus = (): boolean => window.parent === window || document.hasFocus();
+
 export function getMainScrollContainer(): Element | null {
   const end = document.getElementById('messages-end');
   let node: HTMLElement | null = end?.parentElement ?? null;

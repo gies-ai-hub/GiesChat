@@ -17,7 +17,7 @@ import type {
 import type { AssistantListItem } from '~/common';
 import type { SetterOrUpdater } from 'recoil';
 import useAssistantListMap from '~/hooks/Assistants/useAssistantListMap';
-import { buildDefaultConvo, getDefaultEndpoint, logger } from '~/utils';
+import { buildDefaultConvo, getDefaultEndpoint, canAutoFocus, logger } from '~/utils';
 import { useGetEndpointsQuery } from '~/data-provider';
 import { mainTextareaId } from '~/common';
 import store from '~/store';
@@ -142,7 +142,7 @@ const useGenerateConvo = ({
       clearTimeout(timeoutIdRef.current);
       timeoutIdRef.current = setTimeout(() => {
         const textarea = document.getElementById(mainTextareaId);
-        if (textarea) {
+        if (textarea && canAutoFocus()) {
           textarea.focus();
         }
       }, 150);
