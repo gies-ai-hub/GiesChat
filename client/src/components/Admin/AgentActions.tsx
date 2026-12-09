@@ -22,8 +22,6 @@ interface AgentActionsProps extends AgentActionHandlers {
   agent: AdminAgentUsage;
   draftsExpanded: boolean;
   className?: string;
-  /** The signed-in user; in the Admin view, chat is offered on their own agents only. */
-  userId?: string;
 }
 
 /**
@@ -35,7 +33,6 @@ export default function AgentActions({
   agent,
   draftsExpanded,
   className,
-  userId,
   onOpenAgent,
   onEditAgent,
   onEditOwnDraft,
@@ -46,24 +43,21 @@ export default function AgentActions({
 }: AgentActionsProps) {
   const localize = useLocalize();
   return (
-    <span className={cn('flex justify-end gap-1', className)}>
-      {/* Chat lists only agents shared with you, so the Admin view offers it on your own only. */}
-      {(agent.owner == null || agent.owner.id === userId) && (
-        <TooltipAnchor
-          description={localize('com_ui_admin_tip_open')}
-          render={
-            <Button
-              size="sm"
-              variant="ghost"
-              type="button"
-              onClick={() => onOpenAgent(agent)}
-              aria-label={localize('com_ui_admin_open_agent', { name: agent.name })}
-            >
-              <MessageSquare className="size-4" aria-hidden="true" />
-            </Button>
-          }
-        />
-      )}
+    <span data-tour="admin-agent-actions" className={cn('flex justify-end gap-1', className)}>
+      <TooltipAnchor
+        description={localize('com_ui_admin_tip_open')}
+        render={
+          <Button
+            size="sm"
+            variant="ghost"
+            type="button"
+            onClick={() => onOpenAgent(agent)}
+            aria-label={localize('com_ui_admin_open_agent', { name: agent.name })}
+          >
+            <MessageSquare className="size-4" aria-hidden="true" />
+          </Button>
+        }
+      />
       {/* A collaborator's pencil edits their own draft; production changes only when it is posted. */}
       <TooltipAnchor
         description={localize(
@@ -91,6 +85,7 @@ export default function AgentActions({
             size="sm"
             variant="ghost"
             type="button"
+            data-tour="admin-embed"
             onClick={() => onEmbedAgent(agent)}
             aria-label={localize('com_ui_admin_embed_agent', { name: agent.name })}
             className={agent.embed ? 'text-[#d94f04] dark:text-[#ff5f05]' : undefined}

@@ -15,6 +15,7 @@ import Websites, { isWebsiteFile } from './Websites';
 import { useGetAgentFiles } from '~/data-provider';
 import Instructions from './Instructions';
 import FileContext from './FileContext';
+import SuggestedQuestions from './SuggestedQuestions';
 import SupportContact from './SupportContact';
 import AgentAvatar from './AgentAvatar';
 import { Panel } from '~/common';
@@ -204,7 +205,10 @@ export default function AgentConfig({
       </div>
 
       {/* INSTRUCTIONS */}
-      <Instructions />
+      <Instructions promptBuilder={showWebsites} />
+
+      {/* SUGGESTED QUESTIONS — dashboard dialogs only; generation is dashboard-scoped */}
+      {showWebsites && <SuggestedQuestions labelClass={labelClass} />}
 
       {/* TOOLS — unified built-ins / tools / actions / mcp / skills */}
       {TOOLS_ENABLED && <ToolsSection agentId={agent_id} />}

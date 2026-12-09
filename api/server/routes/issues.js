@@ -1,12 +1,26 @@
 const express = require('express');
-const { canSubmitIssue, submitIssue } = require('@librechat/api');
+const rateLimit = require('express-rate-limit');
 const { logger } = require('@librechat/data-schemas');
+const { canSubmitIssue, submitIssue, limiterCache, removePorts } = require('@librechat/api');
 const requireJwtAuth = require('~/server/middleware/requireJwtAuth');
+
+/**
+ * An anonymous embed visitor can mint a fresh guest per visit, so the per-user limit
+ * below does not bound them; this caps their reports per network instead.
+ */
+const guestReportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  keyGenerator: removePorts,
+  store: limiterCache('embed_issue_limiter'),
+  skip: (req) => req.user?.embedAgentId == null,
+  handler: (req, res) => res.status(429).json({ error: 'rate_limited' }),
+});
 
 const router = express.Router();
 router.use(requireJwtAuth);
 
-router.post('/', async (req, res) => {
+router.post('/', guestReportLimiter, async (req, res) => {
   const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
   if (description.length < 10 || description.length > 2000) {
     return res.status(400).json({ error: 'invalid_description' });
@@ -24,6 +38,7 @@ router.post('/', async (req, res) => {
       userAgent:
         typeof req.body?.userAgent === 'string' ? req.body.userAgent.slice(0, 500) : undefined,
       occurredAt: Number.isNaN(occurredAt.getTime()) ? new Date() : occurredAt,
+      embed: req.body?.embed === true || req.user.embedAgentId != null,
     });
     logger.warn('[issues] User submitted an issue report', { reportId: result.reportId });
     return res.status(201).json(result);

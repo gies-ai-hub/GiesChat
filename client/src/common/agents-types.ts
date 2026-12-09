@@ -52,6 +52,8 @@ export type AgentForm = {
   [AgentCapabilities.artifacts]?: ArtifactModes | string;
   recursion_limit?: number;
   support_contact?: SupportContact;
+  /** Up to four questions shown as clickable pills on the chat landing page */
+  conversation_starters?: string[];
   category: string;
   /** Free-text course label. Display only — nothing matches on it. */
   course?: string;

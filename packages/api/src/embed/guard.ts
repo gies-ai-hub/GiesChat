@@ -1,8 +1,9 @@
 /**
  * What an anonymous embed guest may call. Everything not listed answers 403 — the
  * guest token is otherwise a free GiesChat account. Reads are prefix-allowed so the
- * chat shell boots; writes are limited to the chat itself and the guest's own
- * conversations and messages, which are already scoped per user downstream.
+ * chat shell boots; writes are limited to the chat itself, the guest's own
+ * conversations and messages (already scoped per user downstream), and bug reports
+ * (rate limited per network in the issues route).
  */
 const READ_PREFIXES = [
   '/api/user',
@@ -21,7 +22,7 @@ const READ_PREFIXES = [
   '/api/balance',
   '/api/keys',
 ];
-const WRITE_PREFIXES = ['/api/convos', '/api/messages', '/api/auth/logout'];
+const WRITE_PREFIXES = ['/api/convos', '/api/messages', '/api/auth/logout', '/api/issues'];
 const CHAT_PREFIX = '/api/agents/chat';
 /** Stream subscription, abort, and resume carry no `agent_id`; they act on the guest's own run. */
 const CHAT_RUN_CONTROL = [`${CHAT_PREFIX}/abort`, `${CHAT_PREFIX}/resume`, `${CHAT_PREFIX}/stream`];

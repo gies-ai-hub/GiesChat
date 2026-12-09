@@ -8,6 +8,11 @@ import type {
   AdminApiKeyCreateResponse,
   AdminDashboardPanel,
   AdminModelTestRequest,
+  AdminSuggestQuestionsRequest,
+  AdminPromptBuilderRequest,
+  AdminPromptBuilderWriteResponse,
+  AdminPromptBuilderQuestionsResponse,
+  AdminSuggestQuestionsResponse,
   AdminOpenDraftResponse,
   AdminPostDraftResponse,
   AdminDraftUpdateRequest,
@@ -15,6 +20,7 @@ import type {
   AdminModelTestResponse,
   AdminAgentEmbedResponse,
   AdminCollaboratorsResponse,
+  AdminAgentChatAccessResponse,
   AdminDashboardLayoutResponse,
   AdminWeeklyDigest,
   AdminWeeklyDigestTestResponse,
@@ -96,6 +102,23 @@ export const useUpdateAdminAgentEmbedMutation = (): UseMutationResult<
   );
 };
 
+/** Ensures an admin can see someone else's agent in chat; a new grant refreshes the chat's agent list. */
+export const useOpenAdminAgentChatMutation = (): UseMutationResult<
+  AdminAgentChatAccessResponse,
+  unknown,
+  string
+> => {
+  const queryClient = useQueryClient();
+  return useMutation((agentId: string) => dataService.openAdminAgentChat(agentId), {
+    mutationKey: [MutationKeys.openAdminAgentChat],
+    onSuccess: ({ granted }) => {
+      if (granted) {
+        return queryClient.invalidateQueries({ queryKey: [QueryKeys.agents], refetchType: 'all' });
+      }
+    },
+  });
+};
+
 export const useRevokeAdminAgentEmbedMutation = (): UseMutationResult<
   AdminAgentEmbedResponse,
   unknown,
@@ -169,6 +192,38 @@ export const useRunAdminModelTestMutation = (): UseMutationResult<
   useMutation((payload: AdminModelTestRequest) => dataService.runAdminModelTest(payload), {
     mutationKey: [MutationKeys.runAdminModelTest],
   });
+
+/** The prompt builder's two calls; nothing is cached, and only "Use" ever touches the form. */
+export const useAskPromptBuilderQuestionsMutation = (): UseMutationResult<
+  AdminPromptBuilderQuestionsResponse,
+  unknown,
+  AdminPromptBuilderRequest
+> =>
+  useMutation(
+    (payload: AdminPromptBuilderRequest) => dataService.askPromptBuilderQuestions(payload),
+    { mutationKey: [MutationKeys.askPromptBuilderQuestions] },
+  );
+
+export const useWritePromptBuilderMutation = (): UseMutationResult<
+  AdminPromptBuilderWriteResponse,
+  unknown,
+  AdminPromptBuilderRequest
+> =>
+  useMutation(
+    (payload: AdminPromptBuilderRequest) => dataService.writePromptBuilderPrompt(payload),
+    { mutationKey: [MutationKeys.writePromptBuilderPrompt] },
+  );
+
+/** Nothing is cached or invalidated: the drafted questions only fill the builder form. */
+export const useSuggestAdminQuestionsMutation = (): UseMutationResult<
+  AdminSuggestQuestionsResponse,
+  unknown,
+  AdminSuggestQuestionsRequest
+> =>
+  useMutation(
+    (payload: AdminSuggestQuestionsRequest) => dataService.suggestAdminQuestions(payload),
+    { mutationKey: [MutationKeys.suggestAdminQuestions] },
+  );
 
 export const useOpenAdminAgentDraftMutation = (): UseMutationResult<
   AdminOpenDraftResponse,

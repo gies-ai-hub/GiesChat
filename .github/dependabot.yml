@@ -1,0 +1,37 @@
+# Dependabot for GiesChat.
+#
+# Only Gies-owned pieces (infra MCP servers, the otel sidecar, GitHub Actions) get monthly
+# version PRs. They are small and not shared with upstream.
+# The main app's npm dependencies aren't listed: bumping them would collide with LibreChat
+# upstream syncs. The weekly Security watch workflow reports npm vulnerabilities instead.
+#
+# Every update arrives as a pull request. Nothing merges by itself.
+# Merging to main deploys, so review each PR like any other change.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: docker
+    directories:
+      - /infra/ms365-mcp
+      - /infra/pptx-mcp
+      - /otel/langfuse-fanout
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: pip
+    directory: /infra/pptx-mcp
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: gomod
+    directory: /otel/langfuse-fanout
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3

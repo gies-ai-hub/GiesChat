@@ -1,0 +1,75 @@
+{
+  "id": "2026-12-07",
+  "edition": "December 7, 2026",
+  "opening": "Hope you all had a good weekend and are keeping warm in this less than snowy winter 😉",
+  "commits": "c7f287068..40649cf76 (Nov 18 to Dec 7)",
+  "subject": "What's new in GiesChat: a prompt builder and suggested questions",
+  "preheader": "GiesChat now helps you write and test your agent's instructions, and students can start a chat with one click.",
+  "headline": "A prompt builder and suggested questions",
+  "intro": {
+    "faculty": "Here is what changed in GiesChat since our last email on November 18 and what it means for the agents you run for your classes.",
+    "all": "Here is what changed in GiesChat since our last email on November 18. Items marked Faculty are for people who build agents for their classes."
+  },
+  "clip": {
+    "gif": "updates/2026-12-07/main.gif",
+    "mp4": "updates/2026-12-07/main.mp4",
+    "alt": "Before and after: you used to write an agent's instructions on your own; now Prompt builder asks what the agent should do and a few questions, writes the instructions from your answers and the agent's documents, and shows your old and new instructions answering the same student question side by side.",
+    "caption": "Before: you wrote the instructions on your own. After: GiesChat drafts them with you, and you can test old and new on the same question before students see them."
+  },
+  "changes": [
+    {
+      "title": "How the prompt builder works",
+      "body": "On the Agent dashboard, open Build agent, or the pencil on an agent's row, and click Prompt builder above Instructions. Describe what the agent should do and answer two or three quick questions. GiesChat then writes the instructions from your answers and the agent's documents. If something isn't right, click Write again and say what should change. Then click Compare prompts: ask your current instructions and the new draft the same questions, such as a student asking for a finished memo, and read the answers side by side. Nothing changes until you choose Use this prompt and save the agent, and Undo brings your old instructions back.",
+      "faculty": true
+    },
+    {
+      "title": "Suggested questions for your students",
+      "body": "Students can now start a chat with one click. In the same window, under Suggested questions, type up to four questions, or click Generate from instructions and documents and AI writes them from what the agent already knows. Edit any of them, then Save. Students see them as buttons above the message box, in GiesChat and in chat links you have put in Canvas.",
+      "faculty": true,
+      "image": {
+        "src": "updates/2026-12-07/suggested.gif",
+        "alt": "Before and after: students used to see an empty message box; now you add up to four questions under Suggested questions in the agent window, or have AI write them, and students see the same questions as buttons above the message box.",
+        "width": 1200
+      }
+    },
+    {
+      "title": "Faster answers from agents with many documents",
+      "body": "Agents with lots of course documents now search them all at once instead of one at a time. That was most of the wait on slow answers."
+    },
+    {
+      "title": "Copy your agent's link",
+      "body": "The Edit window now shows the agent's chat link at the top, with Copy link and Open. The link works only for people who can see the agent, so use Share with class first.",
+      "faculty": true
+    },
+    {
+      "title": "A tour of the Agent dashboard",
+      "body": "New to the dashboard, or showing it to a TA? On the dashboard, open More in the sidebar and choose Take the tour. It walks through your agents, the charts, the weekly email, building an agent and putting it in Canvas.",
+      "faculty": true
+    },
+    {
+      "title": "Students can report a problem from Canvas",
+      "body": "Chat links you have put in Canvas now have the bug button too, so students can tell us when something goes wrong without leaving your page.",
+      "faculty": true
+    },
+    {
+      "title": "Newer models for class agents",
+      "body": "Class agents can now use GPT-6.2 Sol and GPT-6.1 Terra. GPT-6.1 Sol is retired: agents already on it keep working, and the builder asks you to pick another model.",
+      "faculty": true
+    },
+    {
+      "title": "Easier to use with a keyboard or screen reader",
+      "body": "We fixed the 32 most serious problems an accessibility review found. Keyboard focus lands in the right place when windows open and close, notices stay on screen longer, orange text is easier to read, and every dashboard chart has a Show data table."
+    },
+    {
+      "title": "Smaller fixes",
+      "body": "Your agents are now listed by latest activity, so the ones students are using come first. You can add all 100 documents to a new agent in one go, and the Build and Edit windows are wider. People you add as co-admins or collaborators now get the access they need; if someone you added before December 2 still can't open the agent, tell us with the bug button.",
+      "faculty": true
+    }
+  ],
+  "sent": {
+    "at": "2026-12-07T23:06:42.434Z",
+    "audience": "faculty",
+    "count": 19,
+    "failed": 0
+  }
+}

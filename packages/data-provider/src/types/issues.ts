@@ -3,6 +3,8 @@ export type TSubmitIssueRequest = {
   route?: string;
   userAgent?: string;
   occurredAt?: string;
+  /** Sent from an embedded agent link */
+  embed?: boolean;
 };
 
 export type TSubmitIssueResponse = {

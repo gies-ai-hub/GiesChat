@@ -289,9 +289,8 @@ export const primeResources = async ({
       documentSearch = searchable.length > 0;
 
       if (documentSearch) {
-        /* Listed under `file_ids`, not `files`: that is what marks them as the agent's
-         * own documents (`fromAgent`), so `file_search` queries the RAG API with the
-         * agent's entity id they were indexed under. */
+        /* Listed under `file_ids`, not `files`: `primeFiles` checks those against the
+         * caller's access to the agent and lists them as the agent's own documents. */
         const fileSearch = tool_resources[EToolResources.file_search] ?? {};
         const fileIds = new Set([
           ...(fileSearch.file_ids ?? []),

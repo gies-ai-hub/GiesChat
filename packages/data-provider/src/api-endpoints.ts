@@ -337,6 +337,9 @@ export const fileDownload = (userId: string, fileId: string) =>
  * poll while background HTML extraction is in flight. See PR #12957. */
 export const filePreview = (fileId: string) =>
   `${BASE_URL}/api/files/${encodeURIComponent(fileId)}/preview`;
+/** An agent document as uploaded, before text extraction (author, co-admins and admins only). */
+export const agentFileOriginal = (agentId: string, fileId: string) =>
+  `${BASE_URL}/api/files/agent/${encodeURIComponent(agentId)}/original/${encodeURIComponent(fileId)}`;
 export const fileConfig = () => `${BASE_URL}/api/files/config`;
 /** Owner-scoped usage touch so queued attachments outlive the upload-window TTL. */
 export const fileUsage = () => `${BASE_URL}/api/files/usage`;
@@ -512,6 +515,9 @@ export const adminWeeklyDigestTest = () => `${BASE_URL}/api/admin/usage/digest/t
 export const adminAgentEmbed = (agentId: string) =>
   `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/embed`;
 
+export const adminAgentChatAccess = (agentId: string) =>
+  `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/chat-access`;
+
 export const adminApiKeys = (params: Pick<q.AdminUsageParams, 'view'> = {}) =>
   `${BASE_URL}/api/admin/usage/api-keys${buildQuery(params)}`;
 
@@ -524,6 +530,13 @@ export const adminAgentCollaborators = (agentId: string) =>
   `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/collaborators`;
 
 export const adminModelTest = () => `${BASE_URL}/api/admin/usage/model-test`;
+
+export const adminPromptBuilderQuestions = () =>
+  `${BASE_URL}/api/admin/usage/prompt-builder/questions`;
+
+export const adminPromptBuilderWrite = () => `${BASE_URL}/api/admin/usage/prompt-builder/write`;
+
+export const adminSuggestQuestions = () => `${BASE_URL}/api/admin/usage/suggested-questions`;
 
 export const adminWebsitePreview = () => `${BASE_URL}/api/admin/usage/websites/preview`;
 

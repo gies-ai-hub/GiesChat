@@ -121,6 +121,11 @@ function AgentSelect({
           return;
         }
 
+        if (name === 'conversation_starters' && Array.isArray(value)) {
+          formValues[name] = value.filter((item): item is string => typeof item === 'string');
+          return;
+        }
+
         if (name === 'skills_enabled' && typeof value === 'boolean') {
           formValues[name] = value;
           return;

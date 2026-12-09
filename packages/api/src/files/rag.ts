@@ -1,6 +1,87 @@
 import axios from 'axios';
 import { logger } from '@librechat/data-schemas';
 import { generateShortLivedToken } from '~/crypto/jwt';
+import { logAxiosError } from '~/utils/axios';
+
+/** A RAG API search hit: the passage and its distance from the query (lower is closer) */
+export type RagSearchHit = [
+  {
+    page_content: string;
+    metadata: { file_id?: string; user_id?: string; source?: string; page?: number };
+  },
+  number,
+];
+
+interface SearchRagFilesParams {
+  /** Short-lived JWT for the RAG API */
+  token: string;
+  /** The caller; passages embedded under this id are theirs */
+  userId: string;
+  /** The agent whose documents are searched; passages embedded under it are allowed too */
+  entityId?: string;
+  fileIds: string[];
+  query: string;
+  limit?: number;
+  /** Most passages any one file may contribute */
+  perFile?: number;
+}
+
+/**
+ * Searches many embedded files with one `/query_multiple` request, which embeds the query once.
+ * One `/query` per file meant 48 requests per search on a 48-document agent, and the RAG API
+ * stalled for seconds under those bursts. Capping each file at `perFile` passages reproduces
+ * what per-file `/query` calls with `k: perFile` returned. `/query_multiple` skips the ownership
+ * check `/query` makes, so passages embedded under anyone but the caller or `entityId` are
+ * dropped here. Resolves `null` when the request fails.
+ */
+export async function searchRagFiles({
+  token,
+  userId,
+  entityId,
+  fileIds,
+  query,
+  limit = 10,
+  perFile = 5,
+}: SearchRagFilesParams): Promise<RagSearchHit[] | null> {
+  if (fileIds.length === 0) {
+    return [];
+  }
+
+  let data: RagSearchHit[];
+  try {
+    const response = await axios.post<RagSearchHit[]>(
+      `${process.env.RAG_API_URL}/query_multiple`,
+      { query, file_ids: fileIds, k: limit * perFile },
+      { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } },
+    );
+    data = response.data;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 404) {
+      return [];
+    }
+    logAxiosError({ message: '[searchRagFiles] RAG API search failed', error });
+    return null;
+  }
+
+  const owners = new Set([userId, entityId]);
+  const perFileCount = new Map<string, number>();
+  const hits: RagSearchHit[] = [];
+  for (const hit of data) {
+    if (hits.length === limit) {
+      break;
+    }
+    const { file_id = '', user_id } = hit[0].metadata;
+    if (user_id != null && !owners.has(user_id)) {
+      continue;
+    }
+    const count = (perFileCount.get(file_id) ?? 0) + 1;
+    perFileCount.set(file_id, count);
+    if (count <= perFile) {
+      hits.push(hit);
+    }
+  }
+  return hits;
+}
 
 interface DeleteRagFileParams {
   /** The user ID. Required for authentication. If not provided, the function returns false and logs an error. */

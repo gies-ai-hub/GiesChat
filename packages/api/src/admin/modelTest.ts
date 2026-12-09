@@ -7,6 +7,7 @@ import type {
   AdminModelTestRequest,
 } from 'librechat-data-provider';
 import { generateShortLivedToken } from '~/crypto/jwt';
+import { searchRagFiles } from '~/files/rag';
 
 export const MODEL_TEST_ENDPOINT = 'Azure OpenAI';
 export const MODEL_TEST_MAX_QUESTIONS = 5;
@@ -27,6 +28,8 @@ export interface ModelTestInput {
   instructions: string;
   models: [string, string];
   questions: string[];
+  /** One prompt per side; when set, `instructions` is unused and the models may match. */
+  prompts?: [string, string];
 }
 
 /** Reads the one endpoint the builder's model cards offer; `null` when it is not usable. */
@@ -51,8 +54,20 @@ export function modelTestEndpointFromConfig(appConfig: AppConfig): ModelTestEndp
 export function parseModelTestBody(raw: unknown, allowedModels: string[]): ModelTestInput | string {
   const body =
     raw != null && typeof raw === 'object' ? (raw as Partial<AdminModelTestRequest>) : undefined;
+  const rawPrompts: unknown[] | undefined = Array.isArray(body?.prompts) ? body.prompts : undefined;
+  let prompts: [string, string] | undefined;
+  if (rawPrompts != null) {
+    const [left, right] = rawPrompts;
+    if (rawPrompts.length !== 2 || typeof left !== 'string' || typeof right !== 'string') {
+      return 'Send two prompts';
+    }
+    if (left.trim() === right.trim()) {
+      return 'Pick two different prompts';
+    }
+    prompts = [left.slice(0, INSTRUCTIONS_MAX), right.slice(0, INSTRUCTIONS_MAX)];
+  }
   const models: unknown[] | undefined = Array.isArray(body?.models) ? body.models : undefined;
-  if (models == null || models.length !== 2 || models[0] === models[1]) {
+  if (models == null || models.length !== 2 || (prompts == null && models[0] === models[1])) {
     return 'Pick two different models';
   }
   const [first, second] = models;
@@ -84,19 +99,12 @@ export function parseModelTestBody(raw: unknown, allowedModels: string[]): Model
     instructions: instructions.slice(0, INSTRUCTIONS_MAX),
     models: [first, second],
     questions,
+    prompts,
   };
 }
 
-interface RagHit {
-  content: string;
-  filename: string;
-  distance: number;
-}
-
-type RagQueryResponse = [{ page_content: string; metadata: { source?: string } }, number][];
-
 /**
- * The same `/query` the `file_search` tool makes, scoped to the agent's entity id,
+ * The same search the `file_search` tool makes, scoped to the agent's entity id,
  * so a test sees the passages a student's question would retrieve.
  */
 export async function searchAgentDocuments(params: {
@@ -105,41 +113,22 @@ export async function searchAgentDocuments(params: {
   fileIds: string[];
   query: string;
 }): Promise<string> {
-  const ragUrl = process.env.RAG_API_URL;
-  if (!ragUrl || params.fileIds.length === 0) {
+  if (!process.env.RAG_API_URL || params.fileIds.length === 0) {
     return '';
   }
-  const token = generateShortLivedToken(params.userId);
-  const responses = await Promise.all(
-    params.fileIds.map((fileId) =>
-      fetch(`${ragUrl}/query`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          file_id: fileId,
-          query: params.query,
-          k: 5,
-          entity_id: params.agentId,
-        }),
-      })
-        .then((response) => (response.ok ? (response.json() as Promise<RagQueryResponse>) : []))
-        .catch((error) => {
-          logger.warn('[modelTest] document search failed', error);
-          return [] as RagQueryResponse;
-        }),
-    ),
-  );
-  const hits: RagHit[] = responses.flatMap((rows) =>
-    rows.map(([doc, distance]) => ({
-      content: doc.page_content,
-      filename: doc.metadata.source?.split('/').pop() ?? '',
-      distance,
-    })),
-  );
-  return hits
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, PASSAGES_PER_QUESTION)
-    .map((hit) => `File: ${hit.filename}\nContent: ${hit.content}`)
+  const hits = await searchRagFiles({
+    token: generateShortLivedToken(params.userId),
+    userId: params.userId,
+    entityId: params.agentId,
+    fileIds: params.fileIds,
+    query: params.query,
+    limit: PASSAGES_PER_QUESTION,
+  });
+  return (hits ?? [])
+    .map(
+      ([doc]) =>
+        `File: ${doc.metadata.source?.split('/').pop() ?? ''}\nContent: ${doc.page_content}`,
+    )
     .join('\n---\n');
 }
 
@@ -205,12 +194,20 @@ export async function runModelTest(params: {
   const { input, inlineContext, passagesFor, ask } = params;
   return Promise.all(
     input.questions.map(async (question) => {
-      const system = buildTestSystemPrompt(
-        input.instructions,
-        inlineContext,
-        formatPassages(await passagesFor(question)),
+      const passages = formatPassages(await passagesFor(question));
+      const answers = await Promise.all(
+        input.models.map((model, side) =>
+          ask(
+            model,
+            buildTestSystemPrompt(
+              input.prompts?.[side] ?? input.instructions,
+              inlineContext,
+              passages,
+            ),
+            question,
+          ),
+        ),
       );
-      const answers = await Promise.all(input.models.map((model) => ask(model, system, question)));
       return { question, answers };
     }),
   );

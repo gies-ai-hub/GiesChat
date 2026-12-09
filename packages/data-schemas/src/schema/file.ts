@@ -135,6 +135,14 @@ const file: Schema<IMongoFile> = new Schema(
         ),
         default: undefined,
       },
+      /** Agent document as uploaded, before text extraction; its editors can download it. */
+      original: {
+        type: new Schema(
+          { source: { type: String, required: true }, filepath: { type: String, required: true } },
+          { _id: false },
+        ),
+        default: undefined,
+      },
       /** Saved website copy: the address it was read from; drives the Websites list. */
       sourceUrl: { type: String },
       pages: { type: Number },

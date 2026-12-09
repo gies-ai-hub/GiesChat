@@ -108,6 +108,9 @@ router.get('/agents/:agent_id/students', requireClassAccess, handlers.listAgentS
 router.put('/agents/:agent_id/embed', handlers.updateAgentEmbed);
 router.delete('/agents/:agent_id/embed', handlers.revokeAgentEmbed);
 
+/** Admin only: a viewer grant so someone else's agent appears in the admin's chat. */
+router.post('/agents/:agent_id/chat-access', handlers.openAgentChat);
+
 /**
  * Agent API keys: an author/co-admin decision about an agent; no roster is read.
  */
@@ -139,6 +142,9 @@ router.post('/agents/:agent_id/drafts/:draft_id/update', handlers.updateAgentDra
  * instructions. Reads no class data and writes nothing.
  */
 router.post('/model-test', handlers.testAgentModels);
+router.post('/suggested-questions', handlers.suggestQuestions);
+router.post('/prompt-builder/questions', handlers.builderQuestions);
+router.post('/prompt-builder/write', handlers.builderWrite);
 
 router.get('/layout', handlers.getDashboardLayout);
 router.put('/layout', handlers.updateDashboardLayout);

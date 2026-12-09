@@ -23,8 +23,6 @@ interface AgentUsageTableProps extends AgentActionHandlers {
   days: number;
   /** `admin` lists every owner's agents, with an Owner column in place of Status. */
   view?: AdminDashboardView;
-  /** The signed-in user, so the Admin view can tell their own agents from others'. */
-  userId?: string;
   /** The agent whose drafts row is open; the dashboard owns it so a card can open it too. */
   expandedId: string | null;
   onSelectAgent: (agent: AdminAgentUsage) => void;
@@ -38,7 +36,6 @@ export default function AgentUsageTable({
   groupId,
   days,
   view,
-  userId,
   expandedId,
   onSelectAgent,
   onEditDraft,
@@ -78,7 +75,7 @@ export default function AgentUsageTable({
       {/* Tight cells and buttons so a row fits the dashboard column on a laptop. ponytail: the
           chat's wide-table class gives a visible scrollbar for narrower windows, since the
           app-wide one is 0.1em tall. */}
-      <div className="markdown-table-wrapper">
+      <div data-tour="admin-agent-table" className="markdown-table-wrapper">
         <Table unwrapped className="[&_td]:px-2 [&_th]:px-2">
           <TableCaption className="sr-only">
             {localize(view ? 'com_ui_admin_all_agents_caption' : 'com_ui_admin_agents_caption')}
@@ -190,7 +187,6 @@ export default function AgentUsageTable({
                       className="gap-0 [&_button]:px-1.5"
                       agent={agent}
                       draftsExpanded={expandedId === agent.agent_id}
-                      userId={userId}
                       {...actions}
                     />
                   </TableCell>

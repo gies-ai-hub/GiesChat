@@ -13,7 +13,8 @@ function More({ onCollapse }: { onCollapse?: () => void }) {
   const isSmallScreen = useMediaQuery('(max-width: 768px)');
 
   const startTour = useCallback(() => {
-    if (location.pathname.startsWith('/c/')) {
+    /** Chat and the dashboard each run their own tour; other pages go to a new chat for the chat tour. */
+    if (location.pathname.startsWith('/c/') || location.pathname.startsWith('/admin')) {
       window.dispatchEvent(new Event(TOUR_REPLAY_EVENT));
     } else {
       sessionStorage.setItem(TOUR_REPLAY_KEY, '1');

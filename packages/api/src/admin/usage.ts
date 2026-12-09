@@ -9,6 +9,7 @@ import type {
   AdminModelTestAnswer,
   AdminDraftUpdatePreview,
   AdminCollaboratorsResponse,
+  AdminSuggestQuestionsRequest,
   WebsitePage,
 } from 'librechat-data-provider';
 import type {
@@ -28,8 +29,18 @@ import type { DraftDocument, DraftUpdatePlan } from './merge';
 import type { ModelTestEndpoint } from './modelTest';
 import type { TopicsModel, TopicsResult } from './topics';
 import type { CrawlResult } from '~/sites/crawl';
+import type { BuilderStep } from './prompt';
+import {
+  buildBuilderPrompt,
+  parseBuilderBody,
+  parseBuilderQuestions,
+  parseBuilderInstructions,
+  BUILDER_WRITE_SYSTEM_PROMPT,
+  BUILDER_QUESTIONS_SYSTEM_PROMPT,
+} from './prompt';
+import { askJsonModel, summarizeTopics, TOPIC_SAMPLE_LIMIT } from './topics';
+import { QUESTIONS_SYSTEM_PROMPT, buildQuestionsPrompt, parseQuestions } from './questions';
 import { parseModelTestBody, runModelTest } from './modelTest';
-import { summarizeTopics, TOPIC_SAMPLE_LIMIT } from './topics';
 import { resolveSourceMatch } from './source';
 import { planDraftUpdate } from './merge';
 import { splitAgentDocuments } from '~/agents/resources';
@@ -594,6 +605,14 @@ function resolveSince(raw: unknown): Date {
   return new Date(Date.now() - effective * DAY_MS);
 }
 
+/** Newest activity first; agents never used go last. ISO strings order like the dates they hold. */
+function byLatestActivityThenName<T extends { lastActivity: string | null; name: string }>(
+  a: T,
+  b: T,
+): number {
+  return (b.lastActivity ?? '').localeCompare(a.lastActivity ?? '') || a.name.localeCompare(b.name);
+}
+
 function byUsageThenName<T extends { conversationCount: number; name: string }>(
   a: T,
   b: T,
@@ -661,6 +680,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
   updateWeeklyDigest: (req: ServerRequest, res: Response) => Promise<Response>;
   updateAgentEmbed: (req: ServerRequest, res: Response) => Promise<Response>;
   revokeAgentEmbed: (req: ServerRequest, res: Response) => Promise<Response>;
+  openAgentChat: (req: ServerRequest, res: Response) => Promise<Response>;
   updateAgentCollaborators: (req: ServerRequest, res: Response) => Promise<Response>;
   listAgentDrafts: (req: ServerRequest, res: Response) => Promise<Response>;
   openAgentDraft: (req: ServerRequest, res: Response) => Promise<Response>;
@@ -668,6 +688,9 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
   previewDraftUpdate: (req: ServerRequest, res: Response) => Promise<Response>;
   updateAgentDraft: (req: ServerRequest, res: Response) => Promise<Response>;
   testAgentModels: (req: ServerRequest, res: Response) => Promise<Response>;
+  suggestQuestions: (req: ServerRequest, res: Response) => Promise<Response>;
+  builderQuestions: (req: ServerRequest, res: Response) => Promise<Response>;
+  builderWrite: (req: ServerRequest, res: Response) => Promise<Response>;
   previewWebsite: (req: ServerRequest, res: Response) => Promise<Response>;
   saveAgentWebsite: (req: ServerRequest, res: Response) => Promise<Response>;
 } {
@@ -750,17 +773,18 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
   }
 
   /**
+   * Whether an ACL grant (direct, group, role or public) gives the caller `bits` on the agent.
    * A collaborator is in scope so they can reach their draft, but holds no grant on
    * production; an ACL EDIT share is the only other way to write to the agent itself.
    */
-  async function holdsAgentEdit(user: IUser, agent: IAgent): Promise<boolean> {
-    const editableIds = await findAccessibleResources({
+  async function holdsAgent(user: IUser, agent: IAgent, bits: number): Promise<boolean> {
+    const ids = await findAccessibleResources({
       userId: String(user._id),
       role: user.role,
       resourceType: ResourceType.AGENT,
-      requiredPermissions: PermissionBits.EDIT,
+      requiredPermissions: bits,
     });
-    return editableIds.some((id) => String(id) === String(agent._id));
+    return ids.some((id) => String(id) === String(agent._id));
   }
 
   /** Every draft of the given production agents; callers narrow to the ones the caller may see. */
@@ -924,7 +948,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
           owner: admin ? (owners.get(String(agent.author)) ?? null) : null,
         };
       });
-      items.sort(byUsageThenName);
+      items.sort(byLatestActivityThenName);
 
       return res.status(200).json({ agents: items });
     } catch (error) {
@@ -1244,6 +1268,44 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     } catch (error) {
       logger.error('[adminUsage] revokeAgentEmbed error:', error);
       return res.status(500).json({ error: 'Failed to revoke embed' });
+    }
+  }
+
+  /**
+   * The chat lists only agents the caller holds VIEW on; `manage:agents` passes every
+   * per-request check but never adds to that list. So an admin opening someone else's agent
+   * gets an ordinary viewer grant, and only when they hold no access at all:
+   * `grantPermission` replaces a user's entry, so granting over a higher role would demote it.
+   */
+  async function openAgentChat(req: ServerRequest, res: Response): Promise<Response> {
+    const rawAgentId = (req.params as AgentUsageParams).agent_id;
+    if (typeof rawAgentId !== 'string') {
+      return res.status(400).json({ error: 'agent_id is required' });
+    }
+    const caller = req.user;
+    if (caller == null) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    try {
+      const { agent, admin } = await findAgentForCaller(caller, rawAgentId);
+      if (!agent) {
+        return res.status(404).json({ error: 'Agent not found' });
+      }
+      if (!admin) {
+        return res.status(403).json({ error: 'Forbidden' });
+      }
+      const granted = !(await holdsAgent(caller, agent, PermissionBits.VIEW));
+      if (granted) {
+        await grantAgentAccess({
+          userId: String(caller._id),
+          agentDbId: agent._id,
+          role: 'viewer',
+        });
+      }
+      return res.status(200).json({ granted });
+    } catch (error) {
+      logger.error('[adminUsage] openAgentChat error:', error);
+      return res.status(500).json({ error: 'Failed to open the agent' });
     }
   }
 
@@ -1862,6 +1924,97 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     }
   }
 
+  /** The text of an agent's documents and website copies; `null` when it is outside scope. */
+  async function loadAgentDocuments(caller: IUser, agentId: string): Promise<IMongoFile[] | null> {
+    const { agent: scoped } = await findAgentForCaller(caller, agentId);
+    const agent = scoped ? await getAgent({ id: scoped.id }) : null;
+    if (!agent) {
+      return null;
+    }
+    const fileIds = agent.tool_resources?.context?.file_ids ?? [];
+    return fileIds.length > 0
+      ? ((await getFiles({ file_id: { $in: fileIds } }, null, { filename: 1, text: 1 })) ?? [])
+      : [];
+  }
+
+  /**
+   * The prompt builder: `questions` asks what the description leaves open, `write` writes or
+   * revises the instructions. Both read the agent's documents and write nothing.
+   */
+  async function promptBuilder(
+    step: BuilderStep,
+    req: ServerRequest,
+    res: Response,
+  ): Promise<Response> {
+    const caller = req.user;
+    if (caller == null) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    const input = parseBuilderBody(req.body, step);
+    if (typeof input === 'string') {
+      return res.status(400).json({ error: input });
+    }
+    try {
+      const llm = await resolveTopicsModel();
+      if (llm == null) {
+        return res.status(503).json({ error: 'No model is configured for the prompt builder' });
+      }
+      const files = input.agentId ? await loadAgentDocuments(caller, input.agentId) : [];
+      if (files == null) {
+        return res.status(404).json({ error: 'Agent not found' });
+      }
+      const { prompt, documents } = buildBuilderPrompt(input, files);
+      if (step === 'questions') {
+        const raw = await askJsonModel(llm, BUILDER_QUESTIONS_SYSTEM_PROMPT, prompt);
+        return res.status(200).json({ questions: parseBuilderQuestions(raw), documents });
+      }
+      const raw = await askJsonModel(llm, BUILDER_WRITE_SYSTEM_PROMPT, prompt);
+      return res.status(200).json({ instructions: parseBuilderInstructions(raw), documents });
+    } catch (error) {
+      logger.error(`[adminUsage] promptBuilder ${step} error:`, error);
+      return res.status(502).json({ error: 'The prompt builder could not reach the model' });
+    }
+  }
+
+  /**
+   * Drafts suggested questions from the form's instructions (saved or not) and the
+   * agent's saved documents. Writes nothing: they only fill the builder until Save.
+   */
+  async function suggestQuestions(req: ServerRequest, res: Response): Promise<Response> {
+    const caller = req.user;
+    if (caller == null) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    const body = (req.body ?? {}) as Partial<AdminSuggestQuestionsRequest>;
+    const text = (value: unknown) => (typeof value === 'string' ? value : '');
+    try {
+      const llm = await resolveTopicsModel();
+      if (llm == null) {
+        return res.status(503).json({ error: 'No model is configured for suggesting questions' });
+      }
+      const agentId = text(body.agent_id);
+      const files = agentId ? await loadAgentDocuments(caller, agentId) : [];
+      if (files == null) {
+        return res.status(404).json({ error: 'Agent not found' });
+      }
+      const instructions = text(body.instructions);
+      const { prompt, documents } = buildQuestionsPrompt({
+        name: text(body.name),
+        description: text(body.description),
+        instructions,
+        documents: files,
+      });
+      if (!instructions.trim() && documents === 0) {
+        return res.status(400).json({ error: 'Add instructions or documents first' });
+      }
+      const questions = parseQuestions(await askJsonModel(llm, QUESTIONS_SYSTEM_PROMPT, prompt));
+      return res.status(200).json({ questions, documents });
+    } catch (error) {
+      logger.error('[adminUsage] suggestQuestions error:', error);
+      return res.status(502).json({ error: 'Could not generate questions' });
+    }
+  }
+
   const readUrl = (body: unknown): string | null => {
     const url = (body as { url?: unknown } | null)?.url;
     return typeof url === 'string' && url.trim() ? url : null;
@@ -1913,7 +2066,11 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
       if (!agent) {
         return res.status(404).json({ error: 'Agent not found' });
       }
-      if (!admin && isCollaborator(caller, agent) && !(await holdsAgentEdit(caller, agent))) {
+      if (
+        !admin &&
+        isCollaborator(caller, agent) &&
+        !(await holdsAgent(caller, agent, PermissionBits.EDIT))
+      ) {
         return res.status(403).json({ error: 'forbidden' });
       }
       const crawl = await crawlWebsite(url);
@@ -1941,11 +2098,15 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
 
   return {
     testAgentModels,
+    suggestQuestions,
+    builderQuestions: (req: ServerRequest, res: Response) => promptBuilder('questions', req, res),
+    builderWrite: (req: ServerRequest, res: Response) => promptBuilder('write', req, res),
     previewWebsite,
     saveAgentWebsite,
     listAgentUsage: listAgentUsageHandler,
     updateAgentEmbed,
     revokeAgentEmbed,
+    openAgentChat,
     updateAgentCollaborators,
     listAgentDrafts,
     openAgentDraft,

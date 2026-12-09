@@ -85,6 +85,7 @@ export function composeAgentUpdatePayload(data: AgentForm, agent_id?: string | n
     category,
     course,
     support_contact,
+    conversation_starters,
     tool_options,
     skills,
     skills_enabled,
@@ -122,6 +123,9 @@ export function composeAgentUpdatePayload(data: AgentForm, agent_id?: string | n
       category,
       course,
       support_contact,
+      conversation_starters: conversation_starters
+        ?.map((question) => question.trim())
+        .filter(Boolean),
       tool_options,
       skills,
       skills_enabled,

@@ -836,6 +836,16 @@ export const getFileDownload = async (userId: string, file_id: string): Promise<
   });
 };
 
+export const getAgentFileOriginal = async (
+  agentId: string,
+  fileId: string,
+): Promise<AxiosResponse<Blob>> => {
+  return request.getResponse(endpoints.agentFileOriginal(agentId, fileId), {
+    responseType: 'blob',
+    headers: { Accept: 'application/octet-stream' },
+  });
+};
+
 export const getFileDownloadURL = async (
   userId: string,
   file_id: string,
@@ -1330,6 +1340,10 @@ export function revokeAdminAgentEmbed(agentId: string): Promise<q.AdminAgentEmbe
   return request.delete(endpoints.adminAgentEmbed(agentId));
 }
 
+export function openAdminAgentChat(agentId: string): Promise<q.AdminAgentChatAccessResponse> {
+  return request.post(endpoints.adminAgentChatAccess(agentId));
+}
+
 export function getAdminApiKeys(
   params?: Pick<q.AdminUsageParams, 'view'>,
 ): Promise<q.AdminApiKeysResponse> {
@@ -1362,6 +1376,24 @@ export function runAdminModelTest(
   payload: q.AdminModelTestRequest,
 ): Promise<q.AdminModelTestResponse> {
   return request.post(endpoints.adminModelTest(), payload);
+}
+
+export function askPromptBuilderQuestions(
+  payload: q.AdminPromptBuilderRequest,
+): Promise<q.AdminPromptBuilderQuestionsResponse> {
+  return request.post(endpoints.adminPromptBuilderQuestions(), payload);
+}
+
+export function writePromptBuilderPrompt(
+  payload: q.AdminPromptBuilderRequest,
+): Promise<q.AdminPromptBuilderWriteResponse> {
+  return request.post(endpoints.adminPromptBuilderWrite(), payload);
+}
+
+export function suggestAdminQuestions(
+  payload: q.AdminSuggestQuestionsRequest,
+): Promise<q.AdminSuggestQuestionsResponse> {
+  return request.post(endpoints.adminSuggestQuestions(), payload);
 }
 
 export function previewAdminWebsite(url: string): Promise<q.AdminWebsitePreviewResponse> {

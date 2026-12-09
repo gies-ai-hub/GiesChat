@@ -1,9 +1,6 @@
-const axios = require('axios');
-
-jest.mock('axios');
 jest.mock('@librechat/api', () => ({
   generateShortLivedToken: jest.fn(),
-  logAxiosError: jest.fn(),
+  searchRagFiles: jest.fn(),
 }));
 
 jest.mock('@librechat/data-schemas', () => ({
@@ -23,7 +20,12 @@ jest.mock('~/server/services/Files/permissions', () => ({
 }));
 
 const { createFileSearchTool } = require('~/app/clients/tools/util/fileSearch');
-const { generateShortLivedToken } = require('@librechat/api');
+const { generateShortLivedToken, searchRagFiles } = require('@librechat/api');
+
+const hit = (file_id, content, distance, page) => [
+  { page_content: content, metadata: { file_id, source: `/path/to/${file_id}.pdf`, page } },
+  distance,
+];
 
 describe('fileSearch.js - tuple return validation', () => {
   beforeEach(() => {
@@ -62,9 +64,9 @@ describe('fileSearch.js - tuple return validation', () => {
       expect(result[1]).toBeUndefined();
     });
 
-    it('should return tuple when no valid results found', async () => {
+    it('should return tuple when the search fails', async () => {
       generateShortLivedToken.mockReturnValue('mock-jwt-token');
-      axios.post.mockRejectedValue(new Error('API Error'));
+      searchRagFiles.mockResolvedValue(null);
 
       const fileSearchTool = await createFileSearchTool({
         userId: 'user1',
@@ -78,32 +80,30 @@ describe('fileSearch.js - tuple return validation', () => {
       expect(result[0]).toBe('No results found or errors occurred while searching the files.');
       expect(result[1]).toBeUndefined();
     });
+
+    it('should return tuple when the search finds nothing', async () => {
+      generateShortLivedToken.mockReturnValue('mock-jwt-token');
+      searchRagFiles.mockResolvedValue([]);
+
+      const fileSearchTool = await createFileSearchTool({
+        userId: 'user1',
+        files: [{ file_id: 'file-1', filename: 'test.pdf' }],
+      });
+
+      const [message, artifact] = await fileSearchTool.func({ query: 'test query' });
+
+      expect(message).toMatch(/^No content found in the files/);
+      expect(artifact).toBeUndefined();
+    });
   });
 
   describe('success cases should return tuple with artifact object', () => {
     it('should return tuple with formatted results and sources artifact', async () => {
       generateShortLivedToken.mockReturnValue('mock-jwt-token');
-
-      const mockApiResponse = {
-        data: [
-          [
-            {
-              page_content: 'This is test content from the document',
-              metadata: { source: '/path/to/test.pdf', page: 1 },
-            },
-            0.2,
-          ],
-          [
-            {
-              page_content: 'Additional relevant content',
-              metadata: { source: '/path/to/test.pdf', page: 2 },
-            },
-            0.35,
-          ],
-        ],
-      };
-
-      axios.post.mockResolvedValue(mockApiResponse);
+      searchRagFiles.mockResolvedValue([
+        hit('file-123', 'This is test content from the document', 0.2, 1),
+        hit('file-123', 'Additional relevant content', 0.35, 2),
+      ]);
 
       const fileSearchTool = await createFileSearchTool({
         userId: 'user1',
@@ -119,7 +119,7 @@ describe('fileSearch.js - tuple return validation', () => {
       const [formattedString, artifact] = result;
 
       expect(typeof formattedString).toBe('string');
-      expect(formattedString).toContain('File: test.pdf');
+      expect(formattedString).toContain('File: file-123.pdf');
       expect(formattedString).toContain('Relevance:');
       expect(formattedString).toContain('This is test content from the document');
       expect(formattedString).toContain('Additional relevant content');
@@ -135,7 +135,7 @@ describe('fileSearch.js - tuple return validation', () => {
       expect(source).toMatchObject({
         type: 'file',
         fileId: 'file-123',
-        fileName: 'test.pdf',
+        fileName: 'file-123.pdf',
         content: expect.any(String),
         relevance: expect.any(Number),
         pages: [1],
@@ -145,20 +145,7 @@ describe('fileSearch.js - tuple return validation', () => {
 
     it('should include file citations in description when enabled', async () => {
       generateShortLivedToken.mockReturnValue('mock-jwt-token');
-
-      const mockApiResponse = {
-        data: [
-          [
-            {
-              page_content: 'Content with citations',
-              metadata: { source: '/path/to/doc.pdf', page: 3 },
-            },
-            0.15,
-          ],
-        ],
-      };
-
-      axios.post.mockResolvedValue(mockApiResponse);
+      searchRagFiles.mockResolvedValue([hit('file-789', 'Content with citations', 0.15, 3)]);
 
       const fileSearchTool = await createFileSearchTool({
         userId: 'user1',
@@ -178,116 +165,35 @@ describe('fileSearch.js - tuple return validation', () => {
       expect(artifact.file_search.fileCitations).toBe(true);
     });
 
-    it('should handle multiple files correctly', async () => {
+    it('should search every file in one call and keep the ranked order', async () => {
       generateShortLivedToken.mockReturnValue('mock-jwt-token');
-
-      const mockResponse1 = {
-        data: [
-          [
-            {
-              page_content: 'Content from file 1',
-              metadata: { source: '/path/to/file1.pdf', page: 1 },
-            },
-            0.25,
-          ],
-        ],
-      };
-
-      const mockResponse2 = {
-        data: [
-          [
-            {
-              page_content: 'Content from file 2',
-              metadata: { source: '/path/to/file2.pdf', page: 1 },
-            },
-            0.15,
-          ],
-        ],
-      };
-
-      axios.post.mockResolvedValueOnce(mockResponse1).mockResolvedValueOnce(mockResponse2);
+      searchRagFiles.mockResolvedValue([
+        hit('file-2', 'Content from file 2', 0.15, 1),
+        hit('file-1', 'Content from file 1', 0.25, 1),
+      ]);
 
       const fileSearchTool = await createFileSearchTool({
         userId: 'user1',
+        entity_id: 'agent_123',
         files: [
-          { file_id: 'file-1', filename: 'file1.pdf' },
+          { file_id: 'file-1', filename: 'file1.pdf', fromAgent: true },
           { file_id: 'file-2', filename: 'file2.pdf' },
         ],
       });
 
-      const result = await fileSearchTool.func({ query: 'test query' });
+      const [formattedString, artifact] = await fileSearchTool.func({ query: 'test query' });
 
-      expect(Array.isArray(result)).toBe(true);
-      expect(result).toHaveLength(2);
-
-      const [formattedString, artifact] = result;
-
-      expect(formattedString).toContain('file1.pdf');
-      expect(formattedString).toContain('file2.pdf');
-      expect(artifact.file_search.sources).toHaveLength(2);
-      // Results are sorted by distance (ascending), so file-2 (0.15) comes before file-1 (0.25)
-      expect(artifact.file_search.sources[0].fileId).toBe('file-2');
-      expect(artifact.file_search.sources[1].fileId).toBe('file-1');
+      expect(searchRagFiles).toHaveBeenCalledTimes(1);
+      expect(searchRagFiles).toHaveBeenCalledWith({
+        token: 'mock-jwt-token',
+        userId: 'user1',
+        entityId: 'agent_123',
+        fileIds: ['file-1', 'file-2'],
+        query: 'test query',
+      });
+      expect(formattedString).toContain('file-1.pdf');
+      expect(formattedString).toContain('file-2.pdf');
+      expect(artifact.file_search.sources.map((s) => s.fileId)).toEqual(['file-2', 'file-1']);
     });
-  });
-});
-
-describe('entity_id scoping by file origin', () => {
-  const ORIGINAL_RAG_API_URL = process.env.RAG_API_URL;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    process.env.RAG_API_URL = 'http://localhost:8000';
-    generateShortLivedToken.mockReturnValue('mock-jwt-token');
-    axios.post.mockResolvedValue({ data: [] });
-  });
-
-  afterEach(() => {
-    if (ORIGINAL_RAG_API_URL === undefined) {
-      delete process.env.RAG_API_URL;
-    } else {
-      process.env.RAG_API_URL = ORIGINAL_RAG_API_URL;
-    }
-  });
-
-  function bodiesSent() {
-    return axios.post.mock.calls
-      .filter(([url]) => String(url).endsWith('/query'))
-      .map(([, body]) => body);
-  }
-
-  it('sends entity_id only for agent knowledge-base files', async () => {
-    const tool = await createFileSearchTool({
-      userId: 'user1',
-      entity_id: 'agent_123',
-      files: [
-        { file_id: 'kb-1', filename: 'kb.pdf', fromAgent: true },
-        { file_id: 'user-1', filename: 'attachment.txt', fromAgent: false },
-      ],
-    });
-    await tool.func({ query: 'q' });
-
-    const bodies = bodiesSent();
-    expect(bodies.find((b) => b.file_id === 'kb-1').entity_id).toBe('agent_123');
-    expect(bodies.find((b) => b.file_id === 'user-1').entity_id).toBeUndefined();
-  });
-
-  it('omits entity_id when fromAgent is not set (safe default)', async () => {
-    const tool = await createFileSearchTool({
-      userId: 'user1',
-      entity_id: 'agent_123',
-      files: [{ file_id: 'legacy-1', filename: 'legacy.pdf' }],
-    });
-    await tool.func({ query: 'q' });
-    expect(bodiesSent()[0].entity_id).toBeUndefined();
-  });
-
-  it('sends no entity_id when none is provided', async () => {
-    const tool = await createFileSearchTool({
-      userId: 'user1',
-      files: [{ file_id: 'f1', filename: 'a.txt', fromAgent: true }],
-    });
-    await tool.func({ query: 'q' });
-    expect(bodiesSent()[0].entity_id).toBeUndefined();
   });
 });

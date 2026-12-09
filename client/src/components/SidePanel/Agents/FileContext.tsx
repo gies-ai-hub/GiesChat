@@ -2,8 +2,13 @@ import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { v4 } from 'uuid';
 import * as Ariakit from '@ariakit/react';
 import { Folder, Plus, Info, X } from 'lucide-react';
-import { EModelEndpoint, EToolResources, mergeFileConfig } from 'librechat-data-provider';
 import { DropdownPopup, SharePointIcon, TooltipAnchor, useToastContext } from '@librechat/client';
+import {
+  dataService,
+  EModelEndpoint,
+  EToolResources,
+  mergeFileConfig,
+} from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { ExtendedFile } from '~/common';
 import { useSharePointFileHandlingNoChatContext } from '~/hooks/Files/useSharePointFileHandling';
@@ -14,12 +19,17 @@ import { SharePointPickerDialog } from '~/components/SharePoint';
 import FileRow from '~/components/Chat/Input/Files/FileRow';
 import { useAgentPanelContext } from '~/Providers';
 import { isEphemeralAgent } from '~/common';
-import { validateFiles, cn } from '~/utils';
+import { validateFiles, triggerDownload, cn } from '~/utils';
 
 const addButtonClassName = cn(
   'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-text-secondary transition-colors',
   'hover:bg-surface-secondary hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring-primary',
   'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-text-secondary',
+);
+
+/** Module scope, so chips keep their identity (and focus) across renders. */
+const FileRowWrapper = ({ children }: { children: React.ReactNode }) => (
+  <div className="flex flex-wrap gap-2">{children}</div>
 );
 
 function FileContext({
@@ -83,6 +93,18 @@ function FileContext({
     },
     [_files],
     750,
+  );
+
+  const downloadOriginal = useCallback(
+    async (file: ExtendedFile) => {
+      try {
+        const { data } = await dataService.getAgentFileOriginal(agent_id, file.file_id);
+        triggerDownload(URL.createObjectURL(data), file.filename ?? file.file_id);
+      } catch {
+        showToast({ message: localize('com_ui_download_error'), status: 'error' });
+      }
+    },
+    [agent_id, localize, showToast],
   );
 
   const stageFiles = useCallback(
@@ -247,7 +269,8 @@ function FileContext({
           setFiles={setFiles}
           agent_id={agent_id}
           tool_resource={EToolResources.context}
-          Wrapper={({ children }) => <div className="flex flex-wrap gap-2">{children}</div>}
+          onDownload={downloadOriginal}
+          Wrapper={FileRowWrapper}
         />
       )}
       {pendingFiles.length > 0 && (

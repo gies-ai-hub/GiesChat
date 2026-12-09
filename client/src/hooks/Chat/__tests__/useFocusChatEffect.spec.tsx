@@ -335,4 +335,34 @@ describe('useFocusChatEffect', () => {
       );
     });
   });
+
+  describe('Inside a frame (an embedded chat link)', () => {
+    let parentSpy: jest.SpyInstance;
+    let hasFocusSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      parentSpy = jest.spyOn(window, 'parent', 'get').mockReturnValue({} as Window);
+      hasFocusSpy = jest.spyOn(document, 'hasFocus');
+    });
+
+    afterEach(() => {
+      parentSpy.mockRestore();
+      hasFocusSpy.mockRestore();
+    });
+
+    test('does not focus before the visitor clicks into the frame, so the host page stays put', () => {
+      hasFocusSpy.mockReturnValue(false);
+      renderHook(() => useFocusChatEffect(mockTextAreaRef as any));
+
+      expect(mockTextAreaRef.current.focus).not.toHaveBeenCalled();
+      expect(mockNavigate).toHaveBeenCalledWith('/c/new', { replace: true, state: {} });
+    });
+
+    test('focuses once the visitor is using the frame', () => {
+      hasFocusSpy.mockReturnValue(true);
+      renderHook(() => useFocusChatEffect(mockTextAreaRef as any));
+
+      expect(mockTextAreaRef.current.focus).toHaveBeenCalled();
+    });
+  });
 });

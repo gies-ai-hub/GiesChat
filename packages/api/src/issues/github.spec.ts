@@ -166,6 +166,20 @@ describe('fileIssue', () => {
     expect(sent.body).toContain('create_presentation failed');
   });
 
+  it('adds the embed label to a report filed from an embedded link', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(okResponse({ private: false }))
+      .mockResolvedValueOnce(okResponse({ number: 8, html_url: 'https://example.test/8' }));
+
+    await fileIssue({ ...report, embed: true });
+
+    const sent = JSON.parse((fetchSpy.mock.calls[1][1] as RequestInit).body as string) as {
+      labels: string[];
+    };
+    expect(sent.labels).toEqual(['user-report', 'embed']);
+  });
+
   it('redacts the body when the repository reads public', async () => {
     const fetchSpy = jest
       .spyOn(global, 'fetch')

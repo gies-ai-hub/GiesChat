@@ -1,4 +1,4 @@
-import { useState, useId } from 'react';
+import { useRef, useState, useId } from 'react';
 import * as Menu from '@ariakit/react/menu';
 import { PlusCircle, Maximize2 } from 'lucide-react';
 import { specialVariables } from 'librechat-data-provider';
@@ -14,6 +14,7 @@ import {
 } from '@librechat/client';
 import type { TSpecialVarLabel } from 'librechat-data-provider';
 import type { AgentForm } from '~/common';
+import PromptBuilder from './PromptBuilder';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -30,7 +31,8 @@ const variableOptions: VariableOption[] = Object.keys(specialVariables).map((key
   value: `{{${key}}}`,
 }));
 
-export default function Instructions() {
+/** `promptBuilder` adds the AI prompt builder; only the dashboard's dialogs reach its endpoints. */
+export default function Instructions({ promptBuilder = false }: { promptBuilder?: boolean }) {
   const menuId = useId();
   const dialogMenuId = useId();
   const localize = useLocalize();
@@ -40,6 +42,22 @@ export default function Instructions() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDialogMenuOpen, setIsDialogMenuOpen] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const builderRef = useRef<HTMLButtonElement>(null);
+  /** The instructions before the builder's last Use, for Undo. */
+  const [previous, setPrevious] = useState<string | null>(null);
+  const [builderStatus, setBuilderStatus] = useState('');
+
+  const useBuilderPrompt = (text: string) => {
+    setPrevious(getValues('instructions') ?? '');
+    setValue('instructions', text, { shouldDirty: true });
+  };
+
+  const undoBuilderPrompt = () => {
+    builderRef.current?.focus();
+    setValue('instructions', previous ?? '', { shouldDirty: true });
+    setPrevious(null);
+    setBuilderStatus(localize('com_ui_prompt_builder_restored'));
+  };
 
   const handleAddVariable = (label: TSpecialVarLabel, value: string) => {
     const currentInstructions = getValues('instructions') || '';
@@ -65,6 +83,13 @@ export default function Instructions() {
           {localize('com_ui_instructions')}
         </label>
         <div className="flex items-center gap-0.5">
+          {promptBuilder && (
+            <PromptBuilder
+              triggerRef={builderRef}
+              onUse={useBuilderPrompt}
+              onAnnounce={setBuilderStatus}
+            />
+          )}
           <DropdownPopup
             portal={true}
             mountByState={true}
@@ -124,6 +149,22 @@ export default function Instructions() {
           </>
         )}
       />
+      {promptBuilder && (
+        <div className="mt-1 flex min-h-5 flex-wrap items-center gap-2">
+          <p role="status" className="text-xs text-text-secondary">
+            {builderStatus}
+          </p>
+          {previous != null && (
+            <button
+              type="button"
+              onClick={undoBuilderPrompt}
+              className="rounded px-1 text-xs text-text-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-primary"
+            >
+              {localize('com_ui_undo')}
+            </button>
+          )}
+        </div>
+      )}
 
       <OGDialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <OGDialogContent

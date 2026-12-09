@@ -585,7 +585,8 @@ describe('createAdminUsageHandlers', () => {
 
   describe('Admin view (manage:agents)', () => {
     const owner = mockUser({ _id: otherAuthorId, name: 'Dana Owner', email: 'dana@illinois.edu' });
-    const adminWorld = () => baseWorld({ users: [bob, ana, zed, owner] });
+    const adminWorld = (overrides: Partial<WorldFixture> = {}) =>
+      baseWorld({ users: [bob, ana, zed, owner], ...overrides });
     const asAdmin = (deps: TestDeps) => deps.isAgentAdmin.mockResolvedValue(true);
 
     it('lists every owner’s dashboard agents with their owner, acting as author on each', async () => {
@@ -623,6 +624,61 @@ describe('createAdminUsageHandlers', () => {
 
       expect(status).toHaveBeenCalledWith(403);
       expect(deps.findAgents).not.toHaveBeenCalled();
+    });
+
+    describe('openAgentChat', () => {
+      const open = (deps: TestDeps, agentId: string) => {
+        const ctx = createReqRes({ params: { agent_id: agentId } });
+        return createAdminUsageHandlers(deps)
+          .openAgentChat(ctx.req, ctx.res)
+          .then(() => ctx);
+      };
+
+      it('grants an admin viewer access to an agent they cannot see in chat', async () => {
+        const deps = createDeps(adminWorld());
+        asAdmin(deps);
+
+        const { status, json } = await open(deps, 'agent_gamma');
+
+        expect(status).toHaveBeenCalledWith(200);
+        expect(json).toHaveBeenCalledWith({ granted: true });
+        expect(deps.grantAgentAccess).toHaveBeenCalledWith({
+          userId: callerId.toString(),
+          agentDbId: gamma._id,
+          role: 'viewer',
+        });
+      });
+
+      it('leaves an existing grant alone, so a higher role is never demoted', async () => {
+        const deps = createDeps(
+          adminWorld({ editableAgentObjectIds: [gamma._id as Types.ObjectId] }),
+        );
+        asAdmin(deps);
+
+        const { json } = await open(deps, 'agent_gamma');
+
+        expect(json).toHaveBeenCalledWith({ granted: false });
+        expect(deps.grantAgentAccess).not.toHaveBeenCalled();
+      });
+
+      it('answers 403 to anyone without manage:agents and grants nothing', async () => {
+        const deps = createDeps(adminWorld());
+
+        const { status } = await open(deps, 'agent_alpha');
+
+        expect(status).toHaveBeenCalledWith(403);
+        expect(deps.grantAgentAccess).not.toHaveBeenCalled();
+      });
+
+      it('answers 404 for an unknown agent', async () => {
+        const deps = createDeps(adminWorld());
+        asAdmin(deps);
+
+        const { status } = await open(deps, 'agent_missing');
+
+        expect(status).toHaveBeenCalledWith(404);
+        expect(deps.grantAgentAccess).not.toHaveBeenCalled();
+      });
     });
 
     it('leaves My agents unchanged for an admin: own scope, no owner, no capability check', async () => {
@@ -1352,16 +1408,14 @@ describe('createAdminUsageHandlers', () => {
         expect(row?.lastActivity).toBe('2026-07-24T09:30:00.000Z');
       });
 
-      it('orders by conversationCount desc, then name asc', async () => {
+      it('orders by latest activity desc, then name asc', async () => {
         const world = baseWorld({
           conversations: [
-            convo('agent_beta', bobId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_beta', anaId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_beta', zedId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_delta', bobId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_delta', anaId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_alpha', bobId, 1, '2026-07-20T10:00:00.000Z'),
-            convo('agent_alpha', anaId, 1, '2026-07-20T10:00:00.000Z'),
+            convo('agent_beta', bobId, 1, '2026-07-10T10:00:00.000Z'),
+            convo('agent_beta', anaId, 1, '2026-07-10T10:00:00.000Z'),
+            convo('agent_beta', zedId, 1, '2026-07-10T10:00:00.000Z'),
+            convo('agent_delta', bobId, 1, '2026-07-24T10:00:00.000Z'),
+            convo('agent_alpha', anaId, 1, '2026-07-24T10:00:00.000Z'),
           ],
         });
         const deps = createDeps(world);
@@ -1371,9 +1425,9 @@ describe('createAdminUsageHandlers', () => {
         await handlers.listAgentUsage(req, res);
 
         expect(agentBody(json).agents.map((a) => a.agent_id)).toEqual([
-          'agent_beta',
           'agent_alpha',
           'agent_delta',
+          'agent_beta',
         ]);
       });
 

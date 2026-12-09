@@ -378,6 +378,158 @@ describe('File Routes - Agent Files Endpoint', () => {
     });
   });
 
+  describe('agent documents for admins, and their originals', () => {
+    const { Readable } = require('stream');
+    const { getStrategyFunctions } = require('~/server/services/Files/strategies');
+    const { grantPermission } = require('~/server/services/PermissionService');
+
+    const appAs = (userId, role) => {
+      const testApp = express();
+      testApp.use((req, res, next) => {
+        req.user = { id: userId.toString(), role };
+        req.app = { locals: {} };
+        next();
+      });
+      testApp.use('/files', router);
+      return testApp;
+    };
+
+    const binary = (res, cb) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => cb(null, Buffer.concat(chunks).toString()));
+    };
+
+    let agent;
+    let originalId;
+    let streamOriginal;
+
+    beforeEach(async () => {
+      await SystemGrant.deleteMany({});
+      originalId = uuidv4();
+      await createFile({
+        user: authorId,
+        file_id: originalId,
+        filename: 'Assignments_ Due Dates.pdf',
+        filepath: 'document_parser',
+        source: 'text',
+        bytes: 400,
+        type: 'text/plain',
+        metadata: { original: { source: 'azure_blob', filepath: 'https://blob/files/due.pdf' } },
+      });
+      agent = await createAgent({
+        id: agentId,
+        name: 'Course Agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        author: authorId,
+        tool_resources: { context: { file_ids: [originalId, fileId1] } },
+      });
+      streamOriginal = jest.fn(async () => Readable.from([Buffer.from('%PDF original')]));
+      getStrategyFunctions.mockImplementation((source) =>
+        source === 'azure_blob' ? { getDownloadStream: streamOriginal } : {},
+      );
+    });
+
+    afterEach(async () => {
+      getStrategyFunctions.mockImplementation(() => ({}));
+      await SystemGrant.deleteMany({});
+    });
+
+    it('lists the documents of any agent for an admin holding manage:agents', async () => {
+      await SystemGrant.create({
+        principalType: PrincipalType.ROLE,
+        principalId: SystemRoles.ADMIN,
+        capability: SystemCapabilities.MANAGE_AGENTS,
+        grantedAt: new Date(),
+      });
+
+      const response = await request(appAs(otherUserId, SystemRoles.ADMIN)).get(
+        `/files/agent/${agentId}`,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body.map((f) => f.filename).sort()).toEqual([
+        'Assignments_ Due Dates.pdf',
+        'file1.txt',
+      ]);
+    });
+
+    it('still lists nothing for an admin role without the capability', async () => {
+      const response = await request(appAs(otherUserId, SystemRoles.ADMIN)).get(
+        `/files/agent/${agentId}`,
+      );
+
+      expect(response.body).toEqual([]);
+    });
+
+    it('streams the original to the author under its uploaded name', async () => {
+      const response = await request(appAs(authorId))
+        .get(`/files/agent/${agentId}/original/${originalId}`)
+        .buffer(true)
+        .parse(binary);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toBe('%PDF original');
+      expect(response.headers['content-disposition']).toContain('Assignments_');
+      expect(streamOriginal).toHaveBeenCalledWith(expect.anything(), 'https://blob/files/due.pdf');
+    });
+
+    it('streams the original to a co-admin holding EDIT', async () => {
+      await grantPermission({
+        principalType: PrincipalType.USER,
+        principalId: otherUserId,
+        resourceType: ResourceType.AGENT,
+        resourceId: agent._id,
+        accessRoleId: AccessRoleIds.AGENT_EDITOR,
+        grantedBy: authorId,
+      });
+
+      const response = await request(appAs(otherUserId))
+        .get(`/files/agent/${agentId}/original/${originalId}`)
+        .buffer(true)
+        .parse(binary);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toBe('%PDF original');
+    });
+
+    it('refuses a viewer without opening storage', async () => {
+      await grantPermission({
+        principalType: PrincipalType.USER,
+        principalId: otherUserId,
+        resourceType: ResourceType.AGENT,
+        resourceId: agent._id,
+        accessRoleId: AccessRoleIds.AGENT_VIEWER,
+        grantedBy: authorId,
+      });
+
+      const response = await request(appAs(otherUserId)).get(
+        `/files/agent/${agentId}/original/${originalId}`,
+      );
+
+      expect(response.status).toBe(404);
+      expect(streamOriginal).not.toHaveBeenCalled();
+    });
+
+    it('refuses a file that is not attached to the agent', async () => {
+      const response = await request(appAs(authorId)).get(
+        `/files/agent/${agentId}/original/${fileId2}`,
+      );
+
+      expect(response.status).toBe(404);
+      expect(streamOriginal).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 for a document uploaded before originals were kept', async () => {
+      const response = await request(appAs(authorId)).get(
+        `/files/agent/${agentId}/original/${fileId1}`,
+      );
+
+      expect(response.status).toBe(404);
+    });
+  });
+
   describe('POST /files - Agent File Upload Permission Check', () => {
     let agentCustomId;
 

@@ -73,6 +73,15 @@ describe('composeAgentUpdatePayload', () => {
     expect(payload.avatar).toBeUndefined();
   });
 
+  it('trims suggested questions and drops blank ones', () => {
+    const form = createForm();
+    form.conversation_starters = ['  How is the case graded? ', '', '   ', "What's due?"];
+
+    const { payload } = composeAgentUpdatePayload(form, 'agent_123');
+
+    expect(payload.conversation_starters).toEqual(['How is the case graded?', "What's due?"]);
+  });
+
   it('forces stateful_code_sessions off when execute_code is disabled', () => {
     const form = createForm();
     form.execute_code = false;

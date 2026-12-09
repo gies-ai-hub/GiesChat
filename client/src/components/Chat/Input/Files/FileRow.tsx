@@ -20,6 +20,7 @@ export default function FileRow({
   fileFilter,
   isRTL = false,
   Wrapper,
+  onDownload,
 }: {
   files: Map<string, ExtendedFile> | undefined;
   abortUpload?: () => void;
@@ -31,6 +32,8 @@ export default function FileRow({
   tool_resource?: EToolResources;
   isRTL?: boolean;
   Wrapper?: React.FC<{ children: React.ReactNode }>;
+  /** Offered only on uploaded files whose original was kept. */
+  onDownload?: (file: ExtendedFile) => Promise<void>;
 }) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
@@ -142,7 +145,15 @@ export default function FileRow({
                     source={file.source}
                   />
                 ) : (
-                  <FileContainer file={file} onDelete={handleDelete} />
+                  <FileContainer
+                    file={file}
+                    onDelete={handleDelete}
+                    onDownload={
+                      onDownload && file.progress >= 1 && file.metadata?.original
+                        ? () => onDownload(file)
+                        : undefined
+                    }
+                  />
                 )}
               </div>
             );

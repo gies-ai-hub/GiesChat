@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { logger } from '~/utils';
+import { canAutoFocus, logger } from '~/utils';
 
 export default function useFocusChatEffect(textAreaRef: React.RefObject<HTMLTextAreaElement>) {
   const location = useLocation();
@@ -16,8 +16,8 @@ export default function useFocusChatEffect(textAreaRef: React.RefObject<HTMLText
       const hasHover = window.matchMedia?.('(hover: hover)').matches;
 
       const path = `${location.pathname}${window.location.search ?? ''}`;
-      /* Early return if mobile-like: has coarse pointer OR lacks hover */
-      if (hasCoarsePointer || !hasHover) {
+      /* Skip on mobile-like devices and in a frame the visitor is not using; still clear the state */
+      if (hasCoarsePointer || !hasHover || !canAutoFocus()) {
         navigate(path, {
           replace: true,
           state: {},

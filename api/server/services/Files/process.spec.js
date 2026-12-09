@@ -269,6 +269,71 @@ describe('processAgentFileUpload', () => {
     });
   });
 
+  describe('keeping the original', () => {
+    const { createFile } = require('~/models');
+
+    const keepWith = (store) =>
+      getStrategyFunctions.mockImplementation((source) =>
+        source === FileSources.document_parser
+          ? {
+              handleFileUpload: jest.fn().mockResolvedValue({
+                text: 'extracted text',
+                bytes: 42,
+                filepath: 'document_parser',
+              }),
+            }
+          : { handleFileUpload: store },
+      );
+
+    test('stores the uploaded document and records where it lives', async () => {
+      const store = jest
+        .fn()
+        .mockResolvedValue({ filepath: '/uploads/user-123/due.pdf', bytes: 9 });
+      keepWith(store);
+
+      await processAgentFileUpload({ req: makeReq(), res: mockRes, metadata: makeMetadata() });
+
+      expect(store).toHaveBeenCalledWith(
+        expect.objectContaining({
+          file_id: 'file-uuid-123',
+          basePath: 'uploads',
+          file: expect.objectContaining({ path: '/tmp/upload.bin' }),
+        }),
+      );
+      expect(createFile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: 'extracted text',
+          metadata: { original: { source: 'local', filepath: '/uploads/user-123/due.pdf' } },
+        }),
+        true,
+      );
+    });
+
+    test('still saves the document when its original cannot be stored', async () => {
+      keepWith(jest.fn().mockRejectedValue(new Error('blob down')));
+
+      await processAgentFileUpload({ req: makeReq(), res: mockRes, metadata: makeMetadata() });
+
+      const [saved] = createFile.mock.calls[0];
+      expect(saved.text).toBe('extracted text');
+      expect(saved.metadata).toBeUndefined();
+    });
+
+    test('keeps no original for chat attachments', async () => {
+      const store = jest.fn();
+      keepWith(store);
+
+      await processAgentFileUpload({
+        req: makeReq(),
+        res: mockRes,
+        metadata: { ...makeMetadata(), message_file: true },
+      });
+
+      expect(store).not.toHaveBeenCalled();
+      expect(createFile.mock.calls[0][0].metadata).toBeUndefined();
+    });
+  });
+
   describe('OCR strategy selection', () => {
     test.each([
       ['PDF', PDF_MIME],

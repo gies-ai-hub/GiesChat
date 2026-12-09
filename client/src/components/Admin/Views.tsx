@@ -39,6 +39,7 @@ export default function Views({
   return (
     <div
       role="tablist"
+      data-tour="admin-views"
       aria-label={localize('com_ui_admin_view_tabs')}
       className="mb-6 flex gap-1 border-b border-border-light"
     >

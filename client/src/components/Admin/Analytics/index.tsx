@@ -53,7 +53,7 @@ export default function AnalyticsSection({ groupId, days, source, view }: Analyt
 
   return (
     <section aria-labelledby="admin-analytics-heading" className="mb-8">
-      <div className="mb-3 flex items-center justify-between gap-3">
+      <div data-tour="admin-analytics" className="mb-3 flex items-center justify-between gap-3">
         <h2 id="admin-analytics-heading" className="text-lg font-medium text-text-primary">
           {localize(view ? 'com_ui_admin_analytics_heading_all' : 'com_ui_admin_analytics_heading')}
         </h2>

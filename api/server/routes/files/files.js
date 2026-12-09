@@ -79,6 +79,34 @@ router.get('/', async (req, res) => {
 });
 
 /**
+ * Whether the caller may see and download an agent's documents: its author, anyone holding
+ * EDIT on it (co-admins), or an admin with `manage:agents`, the capability that already
+ * lets them upload to any agent.
+ */
+const canEditAgentFiles = async (req, agent) => {
+  const userId = req.user.id;
+  if (agent.author.toString() === userId) {
+    return true;
+  }
+  const hasEditPermission = await checkPermission({
+    userId,
+    role: req.user.role,
+    resourceType: ResourceType.AGENT,
+    resourceId: agent._id,
+    requiredPermission: PermissionBits.EDIT,
+  });
+  if (hasEditPermission) {
+    return true;
+  }
+  try {
+    return await hasCapability(req.user, SystemCapabilities.MANAGE_AGENTS);
+  } catch (err) {
+    logger.warn(`[/files/agent] capability check failed, denying: ${err.message}`);
+    return false;
+  }
+};
+
+/**
  * Get files specific to an agent
  * @route GET /files/agent/:agent_id
  * @param {string} agent_id - The agent ID to get files for
@@ -87,7 +115,6 @@ router.get('/', async (req, res) => {
 router.get('/agent/:agent_id', async (req, res) => {
   try {
     const { agent_id } = req.params;
-    const userId = req.user.id;
 
     if (!agent_id) {
       return res.status(400).json({ error: 'Agent ID is required' });
@@ -98,18 +125,8 @@ router.get('/agent/:agent_id', async (req, res) => {
       return res.status(200).json([]);
     }
 
-    if (agent.author.toString() !== userId) {
-      const hasEditPermission = await checkPermission({
-        userId,
-        role: req.user.role,
-        resourceType: ResourceType.AGENT,
-        resourceId: agent._id,
-        requiredPermission: PermissionBits.EDIT,
-      });
-
-      if (!hasEditPermission) {
-        return res.status(200).json([]);
-      }
+    if (!(await canEditAgentFiles(req, agent))) {
+      return res.status(200).json([]);
     }
 
     const agentFileIds = new Set();
@@ -133,6 +150,43 @@ router.get('/agent/:agent_id', async (req, res) => {
   } catch (error) {
     logger.error('[/files/agent/:agent_id] Error fetching agent files:', error);
     res.status(500).json({ error: 'Failed to fetch agent files' });
+  }
+});
+
+/**
+ * Streams an agent document as it was uploaded, before text extraction.
+ * @route GET /files/agent/:agent_id/original/:file_id
+ */
+router.get('/agent/:agent_id/original/:file_id', async (req, res) => {
+  try {
+    const { agent_id, file_id } = req.params;
+    const agent = await db.getAgent({ id: agent_id });
+    const attached = Object.values(agent?.tool_resources ?? {}).some((resource) =>
+      resource?.file_ids?.includes(file_id),
+    );
+    if (!agent || !attached || !(await canEditAgentFiles(req, agent))) {
+      return res.status(404).send('Not Found');
+    }
+
+    const [file] = await db.getFiles({ file_id }, null, { text: 0 });
+    const original = file?.metadata?.original;
+    const { getDownloadStream } = original ? getStrategyFunctions(original.source) : {};
+    if (!getDownloadStream) {
+      return res.status(404).send('Not Found');
+    }
+
+    const stream = await getDownloadStream(req, original.filepath);
+    res.setHeader('Content-Disposition', getContentDisposition(file.filename));
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Cache-Control', 'no-store');
+    stream.on('error', (error) => {
+      logger.error('[/files/agent/original] Error streaming original:', error);
+      res.destroy(error);
+    });
+    stream.pipe(res);
+  } catch (error) {
+    logger.error('[/files/agent/original] Error downloading original:', error);
+    res.status(500).send('Error downloading file');
   }
 });
 

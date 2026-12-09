@@ -768,6 +768,40 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
   } else if (tool_resource === EToolResources.context) {
     const { file_id, temp_file_id = null } = metadata;
 
+    /** The upload as received, before an image becomes Markdown below. */
+    const received = { path: file.path, size: file.size };
+
+    /* The original stays downloadable by the agent's editors; the run only ever reads `text`.
+     * ponytail: never deleted on Remove, because draft copies share it (`copyAgentDocuments`);
+     * add reference-counted cleanup if the storage ever matters. */
+    const keepOriginal = async () => {
+      if (messageAttachment) {
+        return undefined;
+      }
+      try {
+        const source = getFileStrategy(appConfig, { isImage: false });
+        const { handleFileUpload } = getStrategyFunctions(source);
+        const { filepath } = await createSanitizedUploadWrapper(handleFileUpload)({
+          req,
+          file: { ...file, ...received },
+          file_id,
+          basePath: 'uploads',
+          entity_id,
+        });
+        return { source, filepath };
+      } catch (err) {
+        logger.warn(
+          `[processAgentFileUpload] Could not keep the original of "${file.originalname}"; it stays usable but cannot be downloaded:`,
+          err,
+        );
+        return undefined;
+      } finally {
+        if (received.path !== file.path) {
+          await fs.promises.unlink(received.path).catch(() => undefined);
+        }
+      }
+    };
+
     /* Agent documents are also indexed for `file_search`, so the run can switch to
      * search once the agent holds several of them (see `splitAgentDocuments`).
      * ponytail: best-effort — a document that fails to index simply stays inline-only. */
@@ -803,7 +837,7 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
           `Extracted text from "${file.originalname}" exceeds the 15MB storage limit (${Math.round(textBytes / megabyte)}MB). Try a shorter document.`,
         );
       }
-      const embedded = await embedForSearch();
+      const [embedded, original] = await Promise.all([embedForSearch(), keepOriginal()]);
       const retentionExpiry = await getAgentFileRetentionExpiry({
         req,
         messageAttachment,
@@ -821,6 +855,7 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
           source: FileSources.text,
           embedded,
           filename: file.originalname,
+          metadata: original ? { original } : undefined,
           model: messageAttachment ? undefined : req.body.model,
           context: messageAttachment ? FileContext.message_attachment : FileContext.agents,
           tenantId: req.user.tenantId,
@@ -853,7 +888,6 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
       });
       const markdownPath = `${file.path}.md`;
       await fs.promises.writeFile(markdownPath, markdown, 'utf8');
-      await fs.promises.unlink(file.path).catch(() => undefined);
       file.path = markdownPath;
       file.mimetype = 'text/markdown';
       file.size = Buffer.byteLength(markdown, 'utf8');

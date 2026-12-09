@@ -70,6 +70,8 @@ export interface IMongoFile extends Omit<Document, 'model'> {
      * derive the sessionKey explicitly.
      */
     codeEnvRef?: CodeEnvRef;
+    /** Agent document as uploaded, before text extraction; its editors can download it. */
+    original?: { source: string; filepath: string };
     /** Saved website copy (dashboard Websites section). */
     sourceUrl?: string;
     pages?: number;
