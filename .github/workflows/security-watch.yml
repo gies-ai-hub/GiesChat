@@ -1,0 +1,89 @@
+name: Security watch
+
+# Weekly check for two things:
+# 1. LibreChat (upstream) security advisories we have not reviewed yet. The reviewed list is
+#    .github/security/reviewed-advisories.txt. After you triage a new advisory, add its GHSA id.
+# 2. Known vulnerabilities in our production npm dependencies (npm audit, high and critical).
+# The run fails when either finds something, so GitHub emails the people who watch Actions.
+# This workflow only reads. It never deploys, and pushing it does not trigger azure-deploy.yml.
+on:
+  schedule:
+    - cron: '0 14 * * 1' # Mondays 14:00 UTC (8:00 CT)
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - 'package-lock.json'
+      - '.github/security/reviewed-advisories.txt'
+      - '.github/workflows/security-watch.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  upstream-advisories:
+    name: Unreviewed LibreChat advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/security
+      - name: List high and critical advisories not yet reviewed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          reviewed=.github/security/reviewed-advisories.txt
+          gh api --paginate repos/LibreChat-AI/LibreChat/security-advisories \
+            --jq '.[] | select(.severity == "critical" or .severity == "high")
+                  | [.ghsa_id, .severity, .published_at[:10], .summary] | @tsv' > all.tsv
+          grep -v '^\s*#' "$reviewed" | awk '{print $1}' | grep . > ids.txt || true
+          grep -v -F -f ids.txt all.tsv > new.tsv || true
+          {
+            echo "## Unreviewed LibreChat advisories (high and critical)"
+            if [ -s new.tsv ]; then
+              echo "| Advisory | Severity | Published | Summary |"
+              echo "|---|---|---|---|"
+              awk -F'\t' '{printf "| [%s](https://github.com/LibreChat-AI/LibreChat/security/advisories/%s) | %s | %s | %s |\n", $1, $1, $2, $3, $4}' new.tsv
+              echo
+              echo "Triage each one, then add its id to \`$reviewed\`."
+            else
+              echo "None. Every high and critical advisory has been reviewed."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -s new.tsv ]; then
+            echo "::error::$(wc -l < new.tsv) unreviewed high or critical LibreChat advisories. See the run summary."
+            exit 1
+          fi
+
+  npm-audit:
+    name: npm audit (production dependencies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Audit the lockfile
+        run: |
+          set -uo pipefail
+          npm audit --omit=dev --json > audit.json || true
+          node -e '
+            const a = require("./audit.json");
+            const v = a.metadata?.vulnerabilities ?? {};
+            const rows = Object.values(a.vulnerabilities ?? {})
+              .filter((x) => x.severity === "high" || x.severity === "critical")
+              .map((x) => `| ${x.name} | ${x.severity} | ${x.fixAvailable ? "yes" : "no"} | ${x.range} |`);
+            const out = [
+              "## npm audit, production dependencies",
+              `critical ${v.critical ?? 0}, high ${v.high ?? 0}, moderate ${v.moderate ?? 0}, low ${v.low ?? 0}`,
+              "",
+              ...(rows.length ? ["| Package | Severity | Fix available | Affected range |", "|---|---|---|---|", ...rows] : []),
+            ];
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join("\n") + "\n");
+            if ((v.critical ?? 0) + (v.high ?? 0) > 0) {
+              console.log(`::error::${v.critical ?? 0} critical and ${v.high ?? 0} high npm vulnerabilities. See the run summary.`);
+              process.exit(1);
+            }
+          '
