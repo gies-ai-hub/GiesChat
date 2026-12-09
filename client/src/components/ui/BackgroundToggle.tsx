@@ -1,6 +1,7 @@
 import React, { useContext } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { ThemeContext, isDark } from '@librechat/client';
+import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
 interface BackgroundToggleProps {
@@ -16,17 +17,23 @@ export default function BackgroundToggle({
   icon = false,
   className,
 }: BackgroundToggleProps) {
+  const localize = useLocalize();
   const { theme, setTheme } = useContext(ThemeContext);
   const isDarkTheme = isDark(theme);
-  const label = isDarkTheme ? 'White background' : 'Black background';
-  const shortLabel = isDarkTheme ? 'White' : 'Black';
+  const label = localize(isDarkTheme ? 'com_ui_background_white' : 'com_ui_background_black');
+  const shortLabel = localize(isDarkTheme ? 'com_ui_white' : 'com_ui_black');
   const Icon = isDarkTheme ? Sun : Moon;
+  /** Names the action and the current state, and keeps the visible word in the name (2.5.3). */
+  const name = localize('com_ui_background_switch', {
+    0: label,
+    1: localize(isDarkTheme ? 'com_ui_black' : 'com_ui_white'),
+  });
 
   return (
     <button
       type="button"
-      aria-label={`Switch to ${label}`}
-      title={`Switch to ${label}`}
+      aria-label={name}
+      title={name}
       onClick={() => setTheme(isDarkTheme ? 'light' : 'dark')}
       className={cn(
         'h-9 rounded-xl border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--illini-orange)]',

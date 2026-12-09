@@ -3,7 +3,7 @@ import { useAtomValue } from 'jotai';
 import { useRecoilValue } from 'recoil';
 import type { TMessage } from 'librechat-data-provider';
 import type { TMessageProps, TMessageIcon, TMessageChatContext } from '~/common';
-import { cn, getHeaderPrefixForScreenReader, getMessageAriaLabel } from '~/utils';
+import { cn, getHeaderPrefixForScreenReader } from '~/utils';
 import MessageContent from '~/components/Chat/Messages/Content/MessageContent';
 import MessageTimestamp from '~/components/Chat/Messages/ui/MessageTimestamp';
 import { useLocalize, useMessageActions, useContentMetadata } from '~/hooks';
@@ -206,7 +206,6 @@ const MessageRender = memo(function MessageRender({
   return (
     <div
       id={msg.messageId}
-      aria-label={getMessageAriaLabel(msg, localize)}
       className={cn(
         baseClasses.common,
         baseClasses.chat,

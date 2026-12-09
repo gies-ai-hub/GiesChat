@@ -570,7 +570,9 @@ const ChatForm = memo(function ChatForm({
                 }
               />
               <div className="mx-auto flex" />
-              <TokenUsage index={index} conversation={conversation} isSubmitting={isSubmitting} />
+              {embed == null && (
+                <TokenUsage index={index} conversation={conversation} isSubmitting={isSubmitting} />
+              )}
               {SpeechToText && (
                 <AudioRecorder
                   methods={methods}

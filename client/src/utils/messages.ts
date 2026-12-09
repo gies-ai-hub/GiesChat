@@ -286,7 +286,10 @@ export const getTextKey = (message?: TMessage | null, convoId?: string | null) =
  * page). Focusing there makes the browser scroll the host page down to the frame and moves
  * keyboard focus off it, so automatic focus waits until the visitor is in the chat.
  */
-export const canAutoFocus = (): boolean => window.parent === window || document.hasFocus();
+export const canAutoFocus = (): boolean => !isFramed() || document.hasFocus();
+
+/** True inside another page's iframe (an embed placed on a course or marketing site). */
+export const isFramed = (): boolean => window.parent !== window;
 
 export function getMainScrollContainer(): Element | null {
   const end = document.getElementById('messages-end');
@@ -298,7 +301,7 @@ export function getMainScrollContainer(): Element | null {
     }
     node = node.parentElement;
   }
-  return document.querySelector('main[role="main"]');
+  return document.querySelector('[data-chat-scroll]');
 }
 
 /** Scrolls the message list, not `scrollIntoView`, which would also drag a host page around an embed iframe. */
@@ -332,19 +335,15 @@ export const clearMessagesCache = (
   queryClient.setQueryData<TMessage[]>([QueryKeys.messages, Constants.NEW_CONVO], []);
 };
 
-/** Returns a 1-based message number, or null if depth is absent or invalid. */
-const getMessageNumber = (message: TMessage): number | null => {
+/**
+ * 1-based turn number, or null if depth is absent or invalid. Depth alternates prompt/response,
+ * so a prompt and its response share a number ("Prompt 2" is the second question, not the third message).
+ */
+const getTurnNumber = (message: TMessage): number | null => {
   if (message.depth == null || message.depth < 0) {
     return null;
   }
-  return message.depth + 1;
-};
-
-export const getMessageAriaLabel = (message: TMessage, localize: LocalizeFunction): string => {
-  const number = getMessageNumber(message);
-  return number != null
-    ? localize('com_endpoint_message_new', { 0: number })
-    : localize('com_endpoint_message');
+  return Math.floor(message.depth / 2) + 1;
 };
 
 /**
@@ -355,7 +354,7 @@ export const getHeaderPrefixForScreenReader = (
   message: TMessage,
   localize: LocalizeFunction,
 ): string => {
-  const number = getMessageNumber(message);
+  const number = getTurnNumber(message);
   const suffix = number != null ? ` ${number}` : '';
   return message.isCreatedByUser
     ? `${localize('com_ui_prompt')}${suffix}: `

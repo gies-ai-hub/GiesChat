@@ -43,11 +43,9 @@ const ICONS = {
 
 function FeedbackOptionButton({
   tag,
-  active,
   onClick,
 }: {
   tag: TFeedbackTag;
-  active?: boolean;
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const localize = useLocalize();
@@ -56,156 +54,82 @@ function FeedbackOptionButton({
 
   return (
     <button
-      className={cn(
-        'flex w-full items-center gap-3 rounded-xl p-2 text-text-secondary transition-colors duration-200 hover:bg-surface-hover hover:text-text-primary',
-        active && 'bg-surface-hover font-semibold text-text-primary',
-      )}
+      className="flex w-full items-center gap-3 rounded-xl p-2 text-text-secondary transition-colors duration-200 hover:bg-surface-hover hover:text-text-primary"
       onClick={onClick}
       type="button"
-      aria-label={label}
-      aria-pressed={active}
     >
-      <Icon size="19" bold={active} aria-hidden="true" />
+      <Icon size="19" aria-hidden="true" />
       <span>{label}</span>
     </button>
   );
 }
 
-function FeedbackButtons({
+const RATINGS = [
+  { rating: 'thumbsUp', label: 'com_ui_feedback_positive', Icon: ThumbUpIcon },
+  { rating: 'thumbsDown', label: 'com_ui_feedback_negative', Icon: ThumbDownIcon },
+] as const;
+
+/**
+ * One rating button. Unrated, it opens the list of reasons (a dialog: aria-haspopup + aria-expanded).
+ * Rated, it is a pressed toggle that removes the rating. The two states never share attributes.
+ */
+function FeedbackChoice({
+  rating,
+  label,
+  Icon,
+  rated,
   isLast,
-  feedback,
   onFeedback,
-  onOther,
-}: {
+}: (typeof RATINGS)[number] & {
+  rated: boolean;
   isLast: boolean;
-  feedback?: TFeedback;
   onFeedback: (fb: TFeedback | undefined) => void;
-  onOther?: () => void;
 }) {
   const localize = useLocalize();
-  const upStore = Ariakit.usePopoverStore({ placement: 'bottom' });
-  const downStore = Ariakit.usePopoverStore({ placement: 'bottom' });
-
-  const positiveTags = useMemo(() => getTagsForRating('thumbsUp'), []);
-  const negativeTags = useMemo(() => getTagsForRating('thumbsDown'), []);
-
-  const upActive = feedback?.rating === 'thumbsUp' ? feedback.tag?.key : undefined;
-  const downActive = feedback?.rating === 'thumbsDown' ? feedback.tag?.key : undefined;
-
-  const handleThumbsUpClick = useCallback(
-    (e: React.MouseEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      if (feedback?.rating !== 'thumbsUp') {
-        upStore.toggle();
-        return;
+  const popover = Ariakit.usePopoverStore({ placement: 'bottom' });
+  const tags = useMemo(() => getTagsForRating(rating), [rating]);
+  const name = localize(label);
+  const pressedProps = rated
+    ? {
+        'aria-pressed': true,
+        'aria-haspopup': undefined,
+        'aria-expanded': undefined,
+        'aria-controls': undefined,
       }
-      onFeedback(undefined);
-    },
-    [feedback, onFeedback, upStore],
-  );
-
-  const handleUpOption = useCallback(
-    (tag: TFeedbackTag) => (e: React.MouseEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      upStore.hide();
-      onFeedback({ rating: 'thumbsUp', tag });
-      if (tag.key === 'other') {
-        onOther?.();
-      }
-    },
-    [onFeedback, onOther, upStore],
-  );
-
-  const handleThumbsDownClick = useCallback(
-    (e: React.MouseEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      if (feedback?.rating !== 'thumbsDown') {
-        downStore.toggle();
-        return;
-      }
-
-      onOther?.();
-    },
-    [feedback, onOther, downStore],
-  );
-
-  const handleDownOption = useCallback(
-    (tag: TFeedbackTag) => (e: React.MouseEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      downStore.hide();
-      onFeedback({ rating: 'thumbsDown', tag });
-      if (tag.key === 'other') {
-        onOther?.();
-      }
-    },
-    [onFeedback, onOther, downStore],
-  );
+    : {};
 
   return (
     <>
-      <Ariakit.PopoverAnchor
-        store={upStore}
-        render={
-          <button
-            className={buttonClasses(feedback?.rating === 'thumbsUp', isLast)}
-            onClick={handleThumbsUpClick}
-            type="button"
-            title={localize('com_ui_feedback_positive')}
-            aria-pressed={feedback?.rating === 'thumbsUp'}
-            aria-haspopup="menu"
-          >
-            <ThumbUpIcon size="19" bold={feedback?.rating === 'thumbsUp'} />
-          </button>
-        }
-      />
+      <Ariakit.PopoverDisclosure
+        store={popover}
+        toggleOnClick={!rated}
+        onClick={rated ? () => onFeedback(undefined) : undefined}
+        type="button"
+        className={buttonClasses(rated, isLast)}
+        aria-label={name}
+        title={name}
+        {...pressedProps}
+      >
+        <Icon size="19" bold={rated} />
+      </Ariakit.PopoverDisclosure>
       <Ariakit.Popover
-        store={upStore}
+        store={popover}
         gutter={8}
         portal
         unmountOnHide
+        aria-label={name}
         className="popover-animate flex w-auto flex-col gap-1.5 overflow-hidden rounded-2xl border border-border-medium bg-surface-secondary p-1.5 shadow-lg"
       >
         <div className="flex flex-col items-stretch justify-center">
-          {positiveTags.map((tag) => (
+          {tags.map((tag) => (
             <FeedbackOptionButton
               key={tag.key}
               tag={tag}
-              active={upActive === tag.key}
-              onClick={handleUpOption(tag)}
-            />
-          ))}
-        </div>
-      </Ariakit.Popover>
-
-      <Ariakit.PopoverAnchor
-        store={downStore}
-        render={
-          <button
-            className={buttonClasses(feedback?.rating === 'thumbsDown', isLast)}
-            onClick={handleThumbsDownClick}
-            type="button"
-            title={localize('com_ui_feedback_negative')}
-            aria-pressed={feedback?.rating === 'thumbsDown'}
-            aria-haspopup="menu"
-          >
-            <ThumbDownIcon size="19" bold={feedback?.rating === 'thumbsDown'} />
-          </button>
-        }
-      />
-      <Ariakit.Popover
-        store={downStore}
-        gutter={8}
-        portal
-        unmountOnHide
-        className="popover-animate flex w-auto flex-col gap-1.5 overflow-hidden rounded-2xl border border-border-medium bg-surface-secondary p-1.5 shadow-lg"
-      >
-        <div className="flex flex-col items-stretch justify-center">
-          {negativeTags.map((tag) => (
-            <FeedbackOptionButton
-              key={tag.key}
-              tag={tag}
-              active={downActive === tag.key}
-              onClick={handleDownOption(tag)}
+              onClick={(e) => {
+                e.preventDefault();
+                popover.hide();
+                onFeedback({ rating, tag });
+              }}
             />
           ))}
         </div>
@@ -256,8 +180,6 @@ export default function Feedback({
     [propagateMinimal],
   );
 
-  const handleOtherOpen = useCallback(() => setOpenDialog(true), []);
-
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setFeedback((prev) => (prev ? { ...prev, text: e.target.value } : undefined));
   };
@@ -276,43 +198,20 @@ export default function Feedback({
     setOpenDialog(false);
   }, [handleFeedback]);
 
-  const renderSingleFeedbackButton = () => {
-    if (!feedback) return null;
-    const isThumbsUp = feedback.rating === 'thumbsUp';
-    const Icon = isThumbsUp ? ThumbUpIcon : ThumbDownIcon;
-    const label = isThumbsUp
-      ? localize('com_ui_feedback_positive')
-      : localize('com_ui_feedback_negative');
-    return (
-      <button
-        className={buttonClasses(true, isLast)}
-        onClick={() => {
-          if (isThumbsUp) {
-            handleButtonFeedback(undefined);
-          } else {
-            setOpenDialog(true);
-          }
-        }}
-        type="button"
-        title={label}
-        aria-pressed="true"
-      >
-        <Icon size="19" bold />
-      </button>
-    );
-  };
-
   return (
     <>
-      {feedback ? (
-        renderSingleFeedbackButton()
-      ) : (
-        <FeedbackButtons
-          isLast={isLast}
-          feedback={feedback}
-          onFeedback={handleButtonFeedback}
-          onOther={handleOtherOpen}
-        />
+      {/* Fixed slots, so the button that was pressed keeps its node (and focus) once rated. */}
+      {RATINGS.map(
+        (choice) =>
+          (feedback == null || feedback.rating === choice.rating) && (
+            <FeedbackChoice
+              key={choice.rating}
+              {...choice}
+              rated={feedback?.rating === choice.rating}
+              isLast={isLast}
+              onFeedback={handleButtonFeedback}
+            />
+          ),
       )}
       <OGDialog open={openDialog} onOpenChange={setOpenDialog}>
         <OGDialogContent className="w-11/12 max-w-lg">

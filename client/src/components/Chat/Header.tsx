@@ -100,10 +100,15 @@ function Header() {
 }
 
 /** Inside an iframe there is no sidebar, so the only chrome is the agent's name and the background switch. */
+/** The embed's title: Presentation names the framed chat region with it. One per frame document. */
+export const EMBED_TITLE_ID = 'embed-title';
+
 function EmbedHeader({ name }: { name: string }) {
   return (
     <div className="absolute top-0 z-10 flex h-[52px] w-full items-center justify-between gap-2 border-b border-border-light bg-presentation px-4 text-text-primary">
-      <span className="truncate font-semibold">{name}</span>
+      <h1 id={EMBED_TITLE_ID} className="truncate font-semibold">
+        {name}
+      </h1>
       <div className="flex shrink-0 items-center gap-2">
         <BackgroundToggle compact className="h-8 shrink-0 px-2.5 text-xs" />
         <ReportIssueDialog className="h-8 w-8" />

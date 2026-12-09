@@ -1,203 +1,56 @@
-import React, { useState, useRef } from 'react';
-import { useRecoilState } from 'recoil';
+import React, { useId, useState } from 'react';
 import * as Ariakit from '@ariakit/react';
-import { VisuallyHidden } from '@ariakit/react';
-import { GitFork, InfoIcon } from 'lucide-react';
 import { useToastContext } from '@librechat/client';
 import { ForkOptions } from 'librechat-data-provider';
-import { GitCommit, GitBranchPlus, ListTree } from 'lucide-react';
-import { TranslationKeys, useLocalize, useNavigateToConvo } from '~/hooks';
+import { useRecoilState, useRecoilValue } from 'recoil';
+import { GitFork, InfoIcon, GitCommit, ListTree, GitBranchPlus } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import type { TranslationKeys } from '~/hooks';
+import { useLocalize, useNavigateToConvo } from '~/hooks';
 import { useForkConvoMutation } from '~/data-provider';
 import { cn } from '~/utils';
 import store from '~/store';
 
-interface PopoverButtonProps {
-  children: React.ReactNode;
+type ForkChoice = {
   setting: ForkOptions;
-  onClick: (setting: ForkOptions) => void;
-  setActiveSetting: React.Dispatch<React.SetStateAction<TranslationKeys>>;
-  timeoutRef: React.MutableRefObject<NodeJS.Timeout | null>;
-  hoverInfo?: React.ReactNode | string;
-  hoverTitle?: React.ReactNode | string;
-  hoverDescription?: React.ReactNode | string;
-  label: string;
-}
-
-const optionLabels: Record<ForkOptions, TranslationKeys> = {
-  [ForkOptions.DIRECT_PATH]: 'com_ui_fork_visible',
-  [ForkOptions.INCLUDE_BRANCHES]: 'com_ui_fork_branches',
-  [ForkOptions.TARGET_LEVEL]: 'com_ui_fork_all_target',
-  [ForkOptions.DEFAULT]: 'com_ui_fork_from_message',
+  label: TranslationKeys;
+  info: TranslationKeys;
+  Icon: LucideIcon;
+  iconClassName?: string;
+  isDefault?: boolean;
 };
 
-const chevronDown = (
-  <svg width="1em" height="1em" viewBox="0 0 20 20" fill="currentColor">
-    <path
-      fillRule="evenodd"
-      clipRule="evenodd"
-      d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-    />
-  </svg>
-);
+const forkChoices: ForkChoice[] = [
+  {
+    setting: ForkOptions.DIRECT_PATH,
+    label: 'com_ui_fork_visible',
+    info: 'com_ui_fork_info_visible',
+    Icon: GitCommit,
+    iconClassName: 'rotate-90',
+  },
+  {
+    setting: ForkOptions.INCLUDE_BRANCHES,
+    label: 'com_ui_fork_branches',
+    info: 'com_ui_fork_info_branches',
+    Icon: GitBranchPlus,
+    iconClassName: 'rotate-180',
+  },
+  {
+    setting: ForkOptions.TARGET_LEVEL,
+    label: 'com_ui_fork_all_target',
+    info: 'com_ui_fork_info_target',
+    Icon: ListTree,
+    isDefault: true,
+  },
+];
 
-const PopoverButton: React.FC<PopoverButtonProps> = ({
-  children,
-  setting,
-  onClick,
-  setActiveSetting,
-  timeoutRef,
-  hoverInfo,
-  hoverTitle,
-  hoverDescription,
-  label,
-}) => {
-  const localize = useLocalize();
+const checkboxes = [
+  { key: 'split', label: 'com_ui_fork_split_target', info: 'com_ui_fork_info_start' },
+  { key: 'remember', label: 'com_ui_fork_remember', info: 'com_ui_fork_info_remember' },
+] as const;
 
-  return (
-    <Ariakit.HovercardProvider placement="right-start">
-      <div className="flex flex-col items-center">
-        <Ariakit.HovercardAnchor
-          render={
-            <Ariakit.Button
-              onClick={() => onClick(setting)}
-              onMouseEnter={() => {
-                if (timeoutRef.current) {
-                  clearTimeout(timeoutRef.current);
-                  timeoutRef.current = null;
-                }
-                setActiveSetting(optionLabels[setting]);
-              }}
-              onMouseLeave={() => {
-                if (timeoutRef.current) {
-                  clearTimeout(timeoutRef.current);
-                }
-                timeoutRef.current = setTimeout(() => {
-                  setActiveSetting(optionLabels[ForkOptions.DEFAULT]);
-                }, 175);
-              }}
-              onFocus={() => {
-                if (timeoutRef.current) {
-                  clearTimeout(timeoutRef.current);
-                  timeoutRef.current = null;
-                }
-                setActiveSetting(optionLabels[setting]);
-              }}
-              onBlur={() => {
-                if (timeoutRef.current) {
-                  clearTimeout(timeoutRef.current);
-                }
-                timeoutRef.current = setTimeout(() => {
-                  setActiveSetting(optionLabels[ForkOptions.DEFAULT]);
-                }, 175);
-              }}
-              className="mx-0.5 w-14 flex-1 rounded-xl border-2 border-border-medium bg-surface-secondary text-text-secondary transition duration-200 ease-in-out hover:bg-surface-hover hover:text-text-primary"
-              aria-label={label}
-            >
-              {children}
-              <VisuallyHidden>{label}</VisuallyHidden>
-            </Ariakit.Button>
-          }
-        />
-        <Ariakit.HovercardDisclosure className="rounded-full text-text-secondary focus:outline-none focus:ring-2 focus:ring-ring">
-          <VisuallyHidden>
-            {localize('com_ui_fork_more_details_about', { 0: label })}
-          </VisuallyHidden>
-          {chevronDown}
-        </Ariakit.HovercardDisclosure>
-        {((hoverInfo != null && hoverInfo !== '') ||
-          (hoverTitle != null && hoverTitle !== '') ||
-          (hoverDescription != null && hoverDescription !== '')) && (
-          <Ariakit.Hovercard
-            gutter={16}
-            shift={40}
-            flip={false}
-            className="z-[999] w-80 rounded-2xl border border-border-medium bg-surface-secondary p-4 text-text-primary shadow-md"
-            portal={true}
-            unmountOnHide={true}
-          >
-            <div className="space-y-2">
-              <p className="flex flex-col gap-2 text-sm text-text-secondary">
-                {hoverInfo && hoverInfo}
-                {hoverTitle && <span className="flex flex-wrap gap-1 font-bold">{hoverTitle}</span>}
-                {hoverDescription && hoverDescription}
-              </p>
-            </div>
-          </Ariakit.Hovercard>
-        )}
-      </div>
-    </Ariakit.HovercardProvider>
-  );
-};
-
-interface CheckboxOptionProps {
-  id: string;
-  checked: boolean;
-  onToggle: (checked: boolean) => void;
-  labelKey: TranslationKeys;
-  infoKey: TranslationKeys;
-  showToastOnCheck?: boolean;
-}
-const CheckboxOption: React.FC<CheckboxOptionProps> = ({
-  id,
-  checked,
-  onToggle,
-  labelKey,
-  infoKey,
-  showToastOnCheck = false,
-}) => {
-  const localize = useLocalize();
-  const { showToast } = useToastContext();
-  return (
-    <Ariakit.HovercardProvider placement="right-start">
-      <div className="flex items-center justify-between">
-        <Ariakit.HovercardAnchor
-          render={
-            <div className="flex items-center">
-              <Ariakit.Checkbox
-                id={id}
-                checked={checked}
-                onChange={(e) => {
-                  const value = e.target.checked;
-                  if (value && showToastOnCheck) {
-                    showToast({
-                      message: localize('com_ui_fork_remember_checked'),
-                      status: 'info',
-                    });
-                  }
-                  onToggle(value);
-                }}
-                className="h-4 w-4 rounded-sm border border-primary ring-offset-background transition duration-300 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
-                aria-label={localize(labelKey)}
-              />
-              <label
-                htmlFor={id}
-                className="ml-2 cursor-pointer select-none text-sm text-text-secondary hover:text-text-primary"
-              >
-                {localize(labelKey)}
-              </label>
-            </div>
-          }
-        />
-        <Ariakit.HovercardDisclosure className="ml-1 rounded-full text-text-secondary focus:outline-none focus:ring-2 focus:ring-ring">
-          <VisuallyHidden>{localize(infoKey)}</VisuallyHidden>
-          {chevronDown}
-        </Ariakit.HovercardDisclosure>
-      </div>
-      <Ariakit.Hovercard
-        gutter={14}
-        shift={40}
-        flip={false}
-        className="z-[999] w-80 rounded-2xl border border-border-medium bg-surface-secondary p-4 text-text-primary shadow-md"
-        portal={true}
-        unmountOnHide={true}
-      >
-        <div className="space-y-2">
-          <p className="text-sm text-text-secondary">{localize(infoKey)}</p>
-        </div>
-      </Ariakit.Hovercard>
-    </Ariakit.HovercardProvider>
-  );
-};
+const focusRing =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black dark:focus-visible:ring-white';
 
 export default function Fork({
   messageId,
@@ -212,29 +65,17 @@ export default function Fork({
   latestMessageId?: string;
   isLast?: boolean;
 }) {
+  const id = useId();
   const localize = useLocalize();
   const { showToast } = useToastContext();
+  const embed = useRecoilValue(store.embed);
   const [remember, setRemember] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
   const { navigateToConvo } = useNavigateToConvo();
-  const [isActive, setIsActive] = useState(false);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [forkSetting, setForkSetting] = useRecoilState(store.forkSetting);
-  const [activeSetting, setActiveSetting] = useState(optionLabels.default);
   const [splitAtTarget, setSplitAtTarget] = useRecoilState(store.splitAtTarget);
   const [rememberGlobal, setRememberGlobal] = useRecoilState(store.rememberDefaultFork);
-  const popoverStore = Ariakit.usePopoverStore({
-    placement: 'bottom',
-  });
-
-  const buttonStyle = cn(
-    'hover-button rounded-lg p-1.5 text-text-secondary-alt',
-    'hover:text-text-primary hover:bg-surface-hover',
-    'group-hover:visible group-focus-within:visible group-[.final-completion]:visible',
-    !isLast &&
-      'group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)]:opacity-0',
-    'focus-visible:ring-2 focus-visible:ring-black dark:focus-visible:ring-white focus-visible:outline-none',
-    isActive && 'active text-text-primary bg-surface-hover',
-  );
+  const popoverStore = Ariakit.usePopoverStore({ placement: 'bottom-start' });
 
   const forkConvo = useForkConvoMutation({
     onSuccess: (data) => {
@@ -267,180 +108,157 @@ export default function Fork({
   });
 
   const conversationId = _convoId ?? '';
-  if (!forkingSupported || !conversationId || !messageId) {
+  /** Embedded chats are a single FAQ-style agent: students have no use for forks. */
+  if (embed || !forkingSupported || !conversationId || !messageId) {
     return null;
   }
 
-  const onClick = (option: string) => {
+  const fork = (option: string) =>
+    forkConvo.mutate({ messageId, conversationId, option, splitAtTarget, latestMessageId });
+
+  const onPick = (option: ForkOptions) => {
     if (remember) {
       setRememberGlobal(true);
       setForkSetting(option);
     }
-
-    forkConvo.mutate({
-      messageId,
-      conversationId,
-      option,
-      splitAtTarget,
-      latestMessageId,
-    });
+    popoverStore.hide();
+    fork(option);
   };
 
-  const forkOptionsConfig = [
-    {
-      setting: ForkOptions.DIRECT_PATH,
-      label: localize(optionLabels[ForkOptions.DIRECT_PATH]),
-      icon: <GitCommit className="h-full w-full rotate-90 p-2" aria-hidden="true" />,
-      hoverTitle: (
-        <>
-          <GitCommit className="h-5 w-5 rotate-90" aria-hidden="true" />
-          {localize(optionLabels[ForkOptions.DIRECT_PATH])}
-        </>
-      ),
-      hoverDescription: localize('com_ui_fork_info_visible'),
+  const choiceName = (choice: ForkChoice) =>
+    choice.isDefault
+      ? `${localize(choice.label)} (${localize('com_endpoint_default')})`
+      : localize(choice.label);
+  const remembered = forkChoices.find((choice) => choice.setting === forkSetting);
+  /** With a remembered option the button forks straight away, so it names that action instead of a menu. */
+  const directProps = rememberGlobal
+    ? {
+        'aria-label': remembered
+          ? localize('com_ui_fork_with', { 0: localize(remembered.label) })
+          : localize('com_ui_fork'),
+        'aria-expanded': undefined,
+        'aria-haspopup': undefined,
+        'aria-controls': undefined,
+      }
+    : { 'aria-label': localize('com_ui_fork_open_menu') };
+
+  const infoId = `${id}-info`;
+  const checked = { split: splitAtTarget, remember };
+  const onToggle = {
+    split: setSplitAtTarget,
+    remember: (value: boolean) => {
+      if (value) {
+        showToast({ message: localize('com_ui_fork_remember_checked'), status: 'info' });
+      }
+      setRemember(value);
     },
-    {
-      setting: ForkOptions.INCLUDE_BRANCHES,
-      label: localize(optionLabels[ForkOptions.INCLUDE_BRANCHES]),
-      icon: <GitBranchPlus className="h-full w-full rotate-180 p-2" aria-hidden="true" />,
-      hoverTitle: (
-        <>
-          <GitBranchPlus className="h-4 w-4 rotate-180" aria-hidden="true" />
-          {localize(optionLabels[ForkOptions.INCLUDE_BRANCHES])}
-        </>
-      ),
-      hoverDescription: localize('com_ui_fork_info_branches'),
-    },
-    {
-      setting: ForkOptions.TARGET_LEVEL,
-      label: localize(optionLabels[ForkOptions.TARGET_LEVEL]),
-      icon: <ListTree className="h-full w-full p-2" aria-hidden="true" />,
-      hoverTitle: (
-        <>
-          <ListTree className="h-5 w-5" aria-hidden="true" />
-          {`${localize(optionLabels[ForkOptions.TARGET_LEVEL])} (${localize('com_endpoint_default')})`}
-        </>
-      ),
-      hoverDescription: localize('com_ui_fork_info_target'),
-    },
-  ];
+  };
 
   return (
     <>
-      <Ariakit.PopoverAnchor
+      <Ariakit.PopoverDisclosure
         store={popoverStore}
-        render={
-          <button
-            className={buttonStyle}
-            onClick={(e) => {
-              if (rememberGlobal) {
-                e.preventDefault();
-                forkConvo.mutate({
-                  messageId,
-                  splitAtTarget,
-                  conversationId,
-                  option: forkSetting,
-                  latestMessageId,
-                });
-              } else {
-                popoverStore.toggle();
-                setIsActive(popoverStore.getState().open);
-              }
-            }}
-            type="button"
-            aria-label={localize('com_ui_fork_open_menu')}
-          >
-            <GitFork size="19" aria-hidden="true" />
-          </button>
-        }
-      />
+        type="button"
+        className={cn(
+          'hover-button rounded-lg p-1.5 text-text-secondary-alt',
+          'hover:bg-surface-hover hover:text-text-primary',
+          'group-focus-within:visible group-hover:visible group-[.final-completion]:visible',
+          !isLast &&
+            'group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0',
+          'aria-expanded:visible aria-expanded:bg-surface-hover aria-expanded:text-text-primary aria-expanded:opacity-100',
+          focusRing,
+        )}
+        onClick={(e) => {
+          if (rememberGlobal) {
+            e.preventDefault();
+            fork(forkSetting);
+          }
+        }}
+        {...directProps}
+      >
+        <GitFork size="19" aria-hidden="true" />
+      </Ariakit.PopoverDisclosure>
       <Ariakit.Popover
         store={popoverStore}
         gutter={10}
-        className={`popover-animate ${isActive ? 'open' : ''} flex w-60 flex-col gap-3 overflow-hidden rounded-2xl border border-border-medium bg-surface-secondary p-2 px-4 shadow-lg`}
-        style={{
-          outline: 'none',
-          pointerEvents: 'auto',
-          zIndex: 50,
-        }}
+        className="popover-animate flex max-h-[var(--popover-available-height)] w-72 flex-col gap-3 overflow-y-auto rounded-2xl border border-border-medium bg-surface-secondary p-3 shadow-lg"
+        style={{ outline: 'none', pointerEvents: 'auto', zIndex: 50 }}
         portal={true}
         unmountOnHide={true}
-        onClose={() => setIsActive(false)}
+        aria-labelledby={`${id}-title`}
       >
-        <div className="flex h-8 w-full items-center justify-center text-sm text-text-primary">
-          {localize(activeSetting)}
-          <Ariakit.HovercardProvider placement="right-start">
-            <div className="ml-auto flex h-6 w-6 items-center justify-center gap-1">
-              <Ariakit.HovercardAnchor
-                render={
-                  <button
-                    className="flex h-5 w-5 cursor-help items-center rounded-full text-text-secondary"
-                    aria-label={localize('com_ui_fork_info_button_label')}
-                  >
-                    <InfoIcon aria-hidden="true" />
-                  </button>
-                }
-              />
-              <Ariakit.HovercardDisclosure className="rounded-full text-text-secondary focus:outline-none focus:ring-2 focus:ring-ring">
-                <VisuallyHidden>{localize('com_ui_fork_more_info_options')}</VisuallyHidden>
-                {chevronDown}
-              </Ariakit.HovercardDisclosure>
-            </div>
-            <Ariakit.Hovercard
-              gutter={19}
-              shift={40}
-              flip={false}
-              className="z-[999] w-80 rounded-2xl border border-border-medium bg-surface-secondary p-4 text-text-primary shadow-md"
-              portal={true}
-              unmountOnHide={true}
-            >
-              <div className="flex flex-col gap-2 space-y-2 text-sm text-text-secondary">
-                <span>{localize('com_ui_fork_info_1')}</span>
-                <span>{localize('com_ui_fork_info_2')}</span>
-                <span>
-                  {localize('com_ui_fork_info_3', {
-                    0: localize('com_ui_fork_split_target'),
-                  })}
-                </span>
-              </div>
-            </Ariakit.Hovercard>
-          </Ariakit.HovercardProvider>
+        <div className="flex min-h-8 items-center gap-2">
+          <h2 id={`${id}-title`} className="text-sm font-medium text-text-primary">
+            {localize('com_ui_fork_from_message')}
+          </h2>
+          <button
+            type="button"
+            aria-label={localize('com_ui_fork_about')}
+            aria-expanded={showInfo}
+            aria-controls={infoId}
+            onClick={() => setShowInfo((open) => !open)}
+            className={cn(
+              'ml-auto flex size-6 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary',
+              focusRing,
+            )}
+          >
+            <InfoIcon className="size-4" aria-hidden="true" />
+          </button>
         </div>
-        <div className="flex h-full w-full items-center justify-center gap-1">
-          {forkOptionsConfig.map((opt) => (
-            <PopoverButton
-              key={opt.setting}
-              setActiveSetting={setActiveSetting}
-              timeoutRef={timeoutRef}
-              onClick={onClick}
-              setting={opt.setting}
-              label={opt.label}
-              hoverTitle={opt.hoverTitle}
-              hoverDescription={opt.hoverDescription}
+        <div id={infoId} hidden={!showInfo}>
+          <div className="flex flex-col gap-2 rounded-lg bg-surface-primary-alt p-2 text-xs text-text-secondary">
+            <p>{localize('com_ui_fork_info_2')}</p>
+            <p>{localize('com_ui_fork_info_3', { 0: localize('com_ui_fork_split_target') })}</p>
+            <dl className="flex flex-col gap-2">
+              {[...forkChoices, ...checkboxes].map((item) => (
+                <div key={item.label}>
+                  <dt className="font-medium text-text-primary">{localize(item.label)}</dt>
+                  <dd id={`${id}-${item.label}`}>{localize(item.info)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+        <Ariakit.PopoverDescription className="text-xs text-text-secondary">
+          {localize('com_ui_fork_keeps_original')}
+        </Ariakit.PopoverDescription>
+        <div className="flex flex-col gap-1">
+          {forkChoices.map((choice) => (
+            <button
+              key={choice.setting}
+              type="button"
+              aria-describedby={`${id}-${choice.label}`}
+              onClick={() => onPick(choice.setting)}
+              className={cn(
+                'flex min-h-10 w-full items-center gap-2 rounded-lg border border-border-medium px-2 py-1.5 text-left text-sm text-text-primary transition-colors hover:bg-surface-hover',
+                focusRing,
+              )}
             >
-              {opt.icon}
-            </PopoverButton>
+              <choice.Icon
+                className={cn('size-5 shrink-0 text-text-secondary', choice.iconClassName)}
+                aria-hidden="true"
+              />
+              {choiceName(choice)}
+            </button>
           ))}
         </div>
-        <CheckboxOption
-          id="split-target-checkbox"
-          checked={splitAtTarget}
-          onToggle={setSplitAtTarget}
-          labelKey="com_ui_fork_split_target"
-          infoKey="com_ui_fork_info_start"
-        />
-        <CheckboxOption
-          id="remember-checkbox"
-          checked={remember}
-          onToggle={(checked) => {
-            if (checked)
-              showToast({ message: localize('com_ui_fork_remember_checked'), status: 'info' });
-            setRemember(checked);
-          }}
-          labelKey="com_ui_fork_remember"
-          infoKey="com_ui_fork_info_remember"
-          showToastOnCheck
-        />
+        <div className="flex flex-col gap-1">
+          {checkboxes.map((box) => (
+            <label
+              key={box.key}
+              className="flex min-h-6 cursor-pointer items-center gap-2 text-sm text-text-secondary hover:text-text-primary"
+            >
+              <input
+                type="checkbox"
+                checked={checked[box.key]}
+                onChange={(e) => onToggle[box.key](e.target.checked)}
+                aria-describedby={`${id}-${box.label}`}
+                className="size-4 shrink-0 cursor-pointer"
+              />
+              {localize(box.label)}
+            </label>
+          ))}
+        </div>
       </Ariakit.Popover>
     </>
   );

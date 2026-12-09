@@ -5,6 +5,7 @@ import { Button, Spinner, useTheme } from '@librechat/client';
 import { dataService, setTokenHeader, setEmbedMode } from 'librechat-data-provider';
 import type { EmbedSessionAgent } from 'librechat-data-provider';
 import { getResponseStatus } from '~/utils/errors';
+import { isFramed } from '~/utils/messages';
 import { useLocalize } from '~/hooks';
 import store from '~/store';
 
@@ -95,12 +96,11 @@ export default function EmbedRoute() {
     }
   };
 
+  /** The host page around the frame owns the main landmark. */
+  const Shell = isFramed() ? 'div' : 'main';
+
   return (
-    <main
-      role="main"
-      className="flex h-dvh w-full flex-col items-center justify-center gap-4 bg-surface-primary p-6 text-center text-text-primary"
-    >
-      {status === 'loading' && <Spinner className="size-6" />}
+    <Shell className="flex h-dvh w-full flex-col items-center justify-center gap-4 bg-surface-primary p-6 text-center text-text-primary">
       {status === 'needs_login' && (
         <>
           <h1 className="text-lg font-semibold">{agent?.name}</h1>
@@ -111,13 +111,21 @@ export default function EmbedRoute() {
           <p className="text-xs text-text-secondary">{localize('com_ui_embed_login_hint')}</p>
         </>
       )}
-      {status === 'inactive' && (
-        <>
-          <p className="text-sm">{localize('com_ui_embed_inactive')}</p>
-          <p className="text-xs text-text-secondary">{localize('com_ui_embed_inactive_hint')}</p>
-        </>
-      )}
-      {status === 'error' && <p className="text-sm">{localize('com_ui_embed_error')}</p>}
-    </main>
+      <div role="status" className="flex flex-col items-center gap-1">
+        {status === 'loading' && (
+          <>
+            <Spinner className="size-6" />
+            <span className="sr-only">{localize('com_ui_loading')}</span>
+          </>
+        )}
+        {status === 'inactive' && (
+          <>
+            <p className="text-sm">{localize('com_ui_embed_inactive')}</p>
+            <p className="text-xs text-text-secondary">{localize('com_ui_embed_inactive_hint')}</p>
+          </>
+        )}
+        {status === 'error' && <p className="text-sm">{localize('com_ui_embed_error')}</p>}
+      </div>
+    </Shell>
   );
 }

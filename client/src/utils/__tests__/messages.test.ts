@@ -5,14 +5,11 @@ import type { LocalizeFunction } from '~/common';
 import {
   clearMessagesCache,
   isValidTimestamp,
-  getMessageAriaLabel,
   getMessageTimestamp,
   getHeaderPrefixForScreenReader,
 } from '../messages';
 
 const translations: Record<string, string> = {
-  com_endpoint_message: 'Message',
-  com_endpoint_message_new: 'Message {{0}}',
   com_ui_prompt: 'Prompt',
   com_ui_response: 'Response',
 };
@@ -50,37 +47,19 @@ describe('clearMessagesCache', () => {
   });
 });
 
-describe('getMessageAriaLabel', () => {
-  it('returns "Message N" when depth is present and valid', () => {
-    const msg = makeMessage({ depth: 2 });
-    expect(getMessageAriaLabel(msg, localize)).toBe('Message 3');
-  });
-
-  it('returns "Message" when depth is undefined', () => {
-    const msg = makeMessage({ depth: undefined });
-    expect(getMessageAriaLabel(msg, localize)).toBe('Message');
-  });
-
-  it('returns "Message" when depth is negative', () => {
-    const msg = makeMessage({ depth: -1 });
-    expect(getMessageAriaLabel(msg, localize)).toBe('Message');
-  });
-
-  it('returns "Message 1" for depth 0 (root message)', () => {
-    const msg = makeMessage({ depth: 0 });
-    expect(getMessageAriaLabel(msg, localize)).toBe('Message 1');
-  });
-});
-
 describe('getHeaderPrefixForScreenReader', () => {
-  it('returns "Prompt N: " for user messages with valid depth', () => {
+  it('numbers prompts per turn, so the second question is "Prompt 2"', () => {
     const msg = makeMessage({ isCreatedByUser: true, depth: 2 });
-    expect(getHeaderPrefixForScreenReader(msg, localize)).toBe('Prompt 3: ');
+    expect(getHeaderPrefixForScreenReader(msg, localize)).toBe('Prompt 2: ');
   });
 
-  it('returns "Response N: " for AI messages with valid depth', () => {
-    const msg = makeMessage({ isCreatedByUser: false, depth: 0 });
-    expect(getHeaderPrefixForScreenReader(msg, localize)).toBe('Response 1: ');
+  it('gives a response the number of the prompt it answers', () => {
+    expect(getHeaderPrefixForScreenReader(makeMessage({ depth: 1 }), localize)).toBe(
+      'Response 1: ',
+    );
+    expect(getHeaderPrefixForScreenReader(makeMessage({ depth: 3 }), localize)).toBe(
+      'Response 2: ',
+    );
   });
 
   it('returns "Prompt: " for user messages without depth', () => {

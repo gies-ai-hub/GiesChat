@@ -1,5 +1,5 @@
 import React, { useState, useMemo, memo } from 'react';
-import { useRecoilState } from 'recoil';
+import { useRecoilState, useRecoilValue } from 'recoil';
 import { EditIcon, Clipboard, CheckMark, ContinueIcon, RegenerateIcon } from '@librechat/client';
 import type { TConversation, TMessage, TFeedback } from 'librechat-data-provider';
 import { useGenerationsByLatest, useLocalize } from '~/hooks';
@@ -103,6 +103,7 @@ const HoverButton = memo(
         onClick={onClick}
         type="button"
         title={title}
+        aria-label={title}
         disabled={isDisabled}
       >
         {icon}
@@ -130,6 +131,8 @@ const HoverButtons = ({
   const localize = useLocalize();
   const [isCopied, setIsCopied] = useState(false);
   const [TextToSpeech] = useRecoilState<boolean>(store.textToSpeech);
+  /** Students in an embed get answers, not developer controls (Fork hides itself too). */
+  const isEmbed = useRecoilValue(store.embed) != null;
 
   const endpoint = useMemo(() => {
     if (!conversation) {
@@ -229,7 +232,7 @@ const HoverButtons = ({
       />
 
       {/* Edit Button — user messages only; AI responses are not editable */}
-      {isEditableEndpoint && isCreatedByUser && (
+      {isEditableEndpoint && isCreatedByUser && !isEmbed && (
         <HoverButton
           id={`edit-${message.messageId}`}
           onClick={onEdit}
@@ -257,8 +260,8 @@ const HoverButtons = ({
         <Feedback handleFeedback={handleFeedback} feedback={message.feedback} isLast={isLast} />
       )}
 
-      {/* Regenerate Button */}
-      {regenerateEnabled && (
+      {/* Regenerate Button (kept on error replies above, where it is the retry) */}
+      {regenerateEnabled && !isEmbed && (
         <HoverButton
           onClick={regenerate}
           title={localize('com_ui_regenerate')}
