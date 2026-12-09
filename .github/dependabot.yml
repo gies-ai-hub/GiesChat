@@ -1,23 +1,14 @@
 # Dependabot for GiesChat.
 #
-# npm (the main app): security-update PRs only. Routine version bumps are off
-# (open-pull-requests-limit: 0) because they would collide with LibreChat upstream syncs,
-# which carry their own dependency updates. Security updates still open PRs when
-# "Dependabot security updates" is on in the repo settings (Settings > Code security).
-#
-# Gies-owned pieces (infra MCP servers, the otel sidecar, GitHub Actions) get monthly version PRs.
-# They are small and not shared with upstream.
+# Only Gies-owned pieces (infra MCP servers, the otel sidecar, GitHub Actions) get monthly
+# version PRs. They are small and not shared with upstream.
+# The main app's npm dependencies aren't listed: bumping them would collide with LibreChat
+# upstream syncs. The weekly Security watch workflow reports npm vulnerabilities instead.
 #
 # Every update arrives as a pull request. Nothing merges by itself.
 # Merging to main deploys, so review each PR like any other change.
 version: 2
 updates:
-  - package-ecosystem: npm
-    directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 0
-
   - package-ecosystem: github-actions
     directory: /
     schedule:

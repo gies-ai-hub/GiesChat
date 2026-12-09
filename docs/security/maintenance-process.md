@@ -7,9 +7,9 @@ GiesChat is a fork of LibreChat. Upstream LibreChat publishes security fixes, an
 | What | Where | When | What it does |
 |---|---|---|---|
 | Security watch | `.github/workflows/security-watch.yml` | Mondays 8:00 CT, and on PRs that change `package-lock.json` | Fails if a high or critical LibreChat advisory is missing from `.github/security/reviewed-advisories.txt`, or if `npm audit` finds high or critical issues in production dependencies. The run summary lists each finding. |
-| Dependabot | `.github/dependabot.yml` | Weekly for npm, monthly for the rest | Opens PRs for npm security fixes, and for version bumps in the infra MCP servers, the otel sidecar and GitHub Actions. |
+| Dependabot | `.github/dependabot.yml` | Monthly | Opens version-bump PRs for the infra MCP servers, the otel sidecar and GitHub Actions. Not for the main app's npm packages, which Security watch covers. |
 
-Both run only after they're merged to `main`. Dependabot security PRs also need **Settings > Code security > Dependabot alerts and security updates** turned on, which takes a repo admin.
+Both run only after they're merged to `main`.
 
 ## When the security watch fails
 
