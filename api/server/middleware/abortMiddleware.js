@@ -109,7 +109,24 @@ async function abortMessage(req, res) {
   const conversationId = abortKey?.split(':')?.[0] ?? req.user.id;
   const userId = req.user.id;
 
-  // Use GenerationJobManager to abort the job (streamId === conversationId)
+  // streamId === conversationId. Only the job's owner may stop it (GHSA-8p4m-354w-gj8m).
+  // Another user's run reads as "not found", so callers cannot tell it apart from no run.
+  const job = await GenerationJobManager.getJob(conversationId);
+  const jobTenantId = job?.metadata?.tenantId;
+  if (
+    !job ||
+    job.metadata?.userId !== userId ||
+    (jobTenantId != null && jobTenantId !== req.user.tenantId)
+  ) {
+    if (job) {
+      logger.warn(`[abortMessage] Refused abort of ${conversationId} by non-owner ${userId}`);
+    }
+    if (!res.headersSent) {
+      return res.status(204).send({ message: 'Request not found' });
+    }
+    return;
+  }
+
   const abortResult = await GenerationJobManager.abortJob(conversationId);
 
   if (!abortResult.success) {
