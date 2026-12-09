@@ -836,6 +836,16 @@ export const getFileDownload = async (userId: string, file_id: string): Promise<
   });
 };
 
+export const getAgentFileOriginal = async (
+  agentId: string,
+  fileId: string,
+): Promise<AxiosResponse<Blob>> => {
+  return request.getResponse(endpoints.agentFileOriginal(agentId, fileId), {
+    responseType: 'blob',
+    headers: { Accept: 'application/octet-stream' },
+  });
+};
+
 export const getFileDownloadURL = async (
   userId: string,
   file_id: string,

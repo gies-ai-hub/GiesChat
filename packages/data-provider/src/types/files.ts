@@ -159,6 +159,8 @@ export type TFile = {
      * resolve via `resolveCodeEnvRef`.
      */
     codeEnvRef?: CodeEnvRef;
+    /** Agent document as uploaded, before text extraction; its editors can download it. */
+    original?: { source: string; filepath: string };
     /** Saved website copy (dashboard Websites section): the address it was read from. */
     sourceUrl?: string;
     pages?: number;

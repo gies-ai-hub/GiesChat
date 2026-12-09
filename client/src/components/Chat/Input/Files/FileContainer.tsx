@@ -1,8 +1,11 @@
+import { useState } from 'react';
+import { Download, Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { TFile } from 'librechat-data-provider';
 import type { ExtendedFile } from '~/common';
 import { getFileType, cn } from '~/utils';
 import FilePreview from './FilePreview';
+import { useLocalize } from '~/hooks';
 import RemoveFile from './RemoveFile';
 
 const FileContainer = ({
@@ -14,6 +17,7 @@ const FileContainer = ({
   containerClassName,
   onDelete,
   onClick,
+  onDownload,
 }: {
   file: Partial<ExtendedFile | TFile>;
   overrideType?: string;
@@ -36,9 +40,25 @@ const FileContainer = ({
   containerClassName?: string;
   onDelete?: () => void;
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
+  /** Adds a download button beside the chip; it stays focusable while the file is fetched. */
+  onDownload?: () => Promise<void>;
 }) => {
+  const localize = useLocalize();
+  const [downloading, setDownloading] = useState(false);
   const fileType = getFileType(overrideType ?? file.type);
   const visibleName = displayName ?? file.filename ?? '';
+
+  const handleDownload = async () => {
+    if (!onDownload || downloading) {
+      return;
+    }
+    setDownloading(true);
+    try {
+      await onDownload();
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <div
@@ -56,7 +76,7 @@ const FileContainer = ({
         <div className="w-56 p-1.5">
           <div className="flex flex-row items-center gap-2">
             <FilePreview file={file} fileType={fileType} className="relative" />
-            <div className="overflow-hidden">
+            <div className={cn('overflow-hidden', onDownload && 'pr-7')}>
               <div className="truncate font-medium" title={visibleName}>
                 {visibleName}
               </div>
@@ -71,6 +91,25 @@ const FileContainer = ({
           </div>
         </div>
       </button>
+      {onDownload && (
+        <button
+          type="button"
+          onClick={handleDownload}
+          aria-disabled={downloading}
+          aria-label={localize('com_ui_download_file', { 0: visibleName })}
+          className={cn(
+            'absolute bottom-1.5 right-1.5 flex size-6 items-center justify-center rounded-md text-text-secondary transition',
+            'hover:bg-surface-hover hover:text-text-primary aria-disabled:cursor-wait',
+            'opacity-0 focus-visible:opacity-100 group-hover:opacity-100 aria-disabled:opacity-100 [@media(hover:none)]:opacity-100',
+          )}
+        >
+          {downloading ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Download className="size-4" aria-hidden="true" />
+          )}
+        </button>
+      )}
       {onDelete && <RemoveFile onRemove={onDelete} />}
     </div>
   );

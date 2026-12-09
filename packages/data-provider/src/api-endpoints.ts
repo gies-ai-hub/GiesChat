@@ -337,6 +337,9 @@ export const fileDownload = (userId: string, fileId: string) =>
  * poll while background HTML extraction is in flight. See PR #12957. */
 export const filePreview = (fileId: string) =>
   `${BASE_URL}/api/files/${encodeURIComponent(fileId)}/preview`;
+/** An agent document as uploaded, before text extraction (author, co-admins and admins only). */
+export const agentFileOriginal = (agentId: string, fileId: string) =>
+  `${BASE_URL}/api/files/agent/${encodeURIComponent(agentId)}/original/${encodeURIComponent(fileId)}`;
 export const fileConfig = () => `${BASE_URL}/api/files/config`;
 /** Owner-scoped usage touch so queued attachments outlive the upload-window TTL. */
 export const fileUsage = () => `${BASE_URL}/api/files/usage`;

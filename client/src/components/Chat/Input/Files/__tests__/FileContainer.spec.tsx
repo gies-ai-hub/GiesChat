@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import type { TFile } from 'librechat-data-provider';
 import FileContainer from '../FileContainer';
 
@@ -52,5 +52,36 @@ describe('FileContainer chip label', () => {
     const { container } = render(<FileContainer file={{ file_id: 'noname' } as Partial<TFile>} />);
     /** Title element exists but is empty — no crash, no `undefined`. */
     expect(container.querySelector('.font-medium')?.textContent).toBe('');
+  });
+});
+
+describe('FileContainer download button', () => {
+  it('is absent unless the caller offers a download', () => {
+    render(<FileContainer file={baseFile()} />);
+    expect(screen.queryByRole('button', { name: /download/i })).not.toBeInTheDocument();
+  });
+
+  it('names the file, stays focusable while fetching, and ignores repeat presses', async () => {
+    let finish: () => void = () => undefined;
+    const onDownload = jest.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<FileContainer file={baseFile()} onDownload={onDownload} />);
+
+    const button = screen.getByRole('button', { name: 'Download report.pdf' });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(onDownload).toHaveBeenCalledTimes(1);
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveFocus();
+
+    await act(async () => finish());
+    expect(button).toHaveAttribute('aria-disabled', 'false');
   });
 });
