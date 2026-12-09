@@ -1,10 +1,10 @@
 # LibreChat security advisories that GiesChat has triaged.
 # One GHSA id per line, then optional notes. Lines starting with # are ignored.
 # The Security watch workflow fails while a high or critical advisory is missing from this list.
-# Add an id only after it has been triaged. The triage notes live in docs/security/.
+# Add an id only after it has been triaged. Triage notes are kept locally (gitignored) and shared privately.
 # Listed does not mean fixed. Check the triage notes for each one's status.
 
-# Triaged 2026-12-09 (docs/security/advisory-triage-2026-12.md)
+# Triaged 2026-12-09
 GHSA-jmxr-fj9f-xvvq
 GHSA-572g-g8hc-w8c9
 GHSA-8p4m-354w-gj8m
