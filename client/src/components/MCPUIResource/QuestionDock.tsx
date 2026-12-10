@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import { useRecoilValue } from 'recoil';
-import { UIResourceRenderer } from '@mcp-ui/client';
 import { Constants, Tools } from 'librechat-data-provider';
 import type { TMessage, UIResource } from 'librechat-data-provider';
 import { useGetMessagesByConvoId } from '~/data-provider';
 import { useChatContext } from '~/Providers';
 import { handleUIAction, cn } from '~/utils';
+import UIResourceRenderer from './Renderer';
 import { useLocalize } from '~/hooks';
 import store from '~/store';
 
@@ -70,7 +70,6 @@ export default function QuestionDock() {
         onUIAction={async (result) => handleUIAction(result, ask)}
         htmlProps={{
           autoResizeIframe: { height: true },
-          sandboxPermissions: 'allow-popups',
           style: { width: '100%' },
         }}
       />
