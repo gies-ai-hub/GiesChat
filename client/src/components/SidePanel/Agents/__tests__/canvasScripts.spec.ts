@@ -108,3 +108,26 @@ describe('canvas-import.js', () => {
     );
   });
 });
+
+describe('canvas-relay.js', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const r = require('../../../../../public/canvas-relay.js');
+
+  it('accepts only the exact Canvas origin', () => {
+    expect(r.isCanvasOrigin('https://canvas.illinois.edu')).toBe(true);
+    expect(r.isCanvasOrigin('https://canvas.illinois.edu.evil.com')).toBe(false);
+    expect(r.isCanvasOrigin('http://canvas.illinois.edu')).toBe(false);
+    expect(r.isCanvasOrigin('https://illinoisedu.instructure.com')).toBe(false);
+  });
+
+  it('shares its constants with the Canvas script', () => {
+    expect(r.CHANNEL).toBe('gieschat-canvas-import');
+    expect(r.ACK_TIMEOUT_MS).toBe(3000);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    expect(require('../../../../../public/canvas-import.js').CHANNEL_MESSAGES).toEqual({
+      relayReady: 'gieschat-canvas-relay-ready',
+      files: 'gieschat-canvas-files',
+      result: 'gieschat-canvas-result',
+    });
+  });
+});
