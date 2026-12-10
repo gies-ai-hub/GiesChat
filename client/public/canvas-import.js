@@ -1,0 +1,576 @@
+/* Send to GiesChat: loaded onto a Canvas course page by the bookmark. Reads the course with the
+   professor's own Canvas login (GET only), lets them pick items, and hands the files to GiesChat. */
+(function () {
+  'use strict';
+
+  const CHANNEL_MESSAGES = {
+    relayReady: 'gieschat-canvas-relay-ready',
+    files: 'gieschat-canvas-files',
+    result: 'gieschat-canvas-result',
+  };
+  const READABLE = new Set(
+    'pdf doc docx ppt pptx xls xlsx csv txt md html htm rtf odt odp ods'.split(' '),
+  );
+  const TIME_ZONE = 'America/Chicago';
+
+  function parseCanvasJson(text) {
+    return JSON.parse(text.replace(/^while\(1\);/, ''));
+  }
+
+  function nextLink(linkHeader) {
+    const match = /<([^>]+)>;\s*rel="next"/.exec(linkHeader || '');
+    return match ? match[1] : null;
+  }
+
+  async function fetchAll(url, fetchPage) {
+    const all = [];
+    for (let next = url; next; ) {
+      const page = await fetchPage(next);
+      all.push(...page.items);
+      next = nextLink(page.link);
+    }
+    return all;
+  }
+
+  function courseIdFrom(pathname) {
+    const match = /^\/courses\/(\d+)(\/|$)/.exec(pathname);
+    return match ? match[1] : null;
+  }
+
+  function extensionOf(name) {
+    const match = /\.([a-z0-9]+)$/i.exec(name);
+    return match ? match[1].toLowerCase() : '';
+  }
+
+  function isReadableFile(file) {
+    return READABLE.has(extensionOf(file.display_name));
+  }
+
+  function isHidden(kind, item) {
+    if (kind === 'file') {
+      return Boolean(item.hidden || item.locked || item.hidden_for_user);
+    }
+    return item.published === false;
+  }
+
+  function safeName(title) {
+    return title
+      .replace(/[\\/:*?"<>|]/g, '-')
+      .trim()
+      .slice(0, 120);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
+  }
+
+  function pageHtml(title, bodyHtml) {
+    const t = escapeHtml(title);
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${t}</title></head><body><h1>${t}</h1>${bodyHtml}</body></html>`;
+  }
+
+  function formatDate(value, options) {
+    return new Date(value).toLocaleDateString('en-US', { ...options, timeZone: TIME_ZONE });
+  }
+
+  function monthDay(value) {
+    return formatDate(value, { month: 'short', day: 'numeric' });
+  }
+
+  function fullDate(value) {
+    return formatDate(value, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function dueText(dueAt) {
+    if (!dueAt) {
+      return 'No due date';
+    }
+    const time = new Date(dueAt).toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: TIME_ZONE,
+    });
+    return `Due ${fullDate(dueAt)} ${time}`;
+  }
+
+  function plural(n, noun) {
+    return `${n} ${noun}${n === 1 ? '' : 's'}`;
+  }
+
+  function pointsText(points) {
+    return points == null ? '' : plural(points, 'point');
+  }
+
+  function assignmentsHtml(assignments, courseName, now) {
+    const intro = `<p>Imported ${fullDate(now)}. Due dates may have changed in Canvas since.</p>`;
+    const sections = assignments.map((a) => {
+      const line = [dueText(a.due_at), pointsText(a.points_possible)]
+        .filter(Boolean)
+        .join(' \u00b7 ');
+      return `<h2>${escapeHtml(a.name)}</h2><p>${line}</p>${a.description || ''}`;
+    });
+    return pageHtml(`Assignments: ${courseName}`, intro + sections.join(''));
+  }
+
+  function assignmentsFileName(courseCode, now) {
+    return `Assignments (${safeName(courseCode)}, imported ${monthDay(now)}).html`;
+  }
+
+  async function downloadAll(items, fetchItem) {
+    const files = [];
+    const failed = [];
+    for (const item of items) {
+      try {
+        files.push(await fetchItem(item));
+      } catch {
+        failed.push(item.name);
+      }
+    }
+    return { files, failed };
+  }
+
+  function openRelay(open, origin) {
+    const win = open(
+      `${origin}/canvas-relay.html`,
+      'gieschat-canvas-relay',
+      'popup,width=420,height=220',
+    );
+    return win ? { win } : { error: 'popup-blocked' };
+  }
+
+  const HOST_ID = 'gieschat-canvas-import';
+  const RESULT_TIMEOUT_MS = 20000;
+  const STYLES = `
+    * { box-sizing: border-box; }
+    dialog { width: min(440px, calc(100vw - 24px)); max-width: none; max-height: calc(100vh - 24px); margin: 12px 12px auto auto;
+      padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: #fff; color: #212121; color-scheme: light;
+      box-shadow: 0 12px 40px rgba(0,0,0,.3); font: 14px/1.4 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    dialog[open] { display: flex; flex-direction: column; }
+    dialog::backdrop { background: rgba(0,0,0,.35); }
+    .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 12px 16px; background: #13294b; color: #fff; }
+    h2 { font-size: 15px; margin: 0; }
+    .sub { margin: 2px 0 0; font-size: 12px; color: #dbe3f0; }
+    .intro { margin: 10px 16px 0; font-size: 13px; color: #424242; }
+    .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 16px 10px; }
+    fieldset { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+    legend { padding: 0 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #424242; }
+    .note { margin: 0 0 6px; font-size: 12px; color: #595959; }
+    .all { display: inline-flex; gap: 6px; align-items: center; margin: 0 0 4px; font-size: 12px; color: #13294b; cursor: pointer; }
+    .item { display: flex; gap: 10px; align-items: flex-start; padding: 7px 4px; border-bottom: 1px solid #eef1f5; font-size: 13px; cursor: pointer; }
+    input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: #13294b; }
+    .meta { display: block; font-size: 12px; color: #595959; }
+    .flag { margin-left: 4px; padding: 0 7px; border-radius: 999px; font-size: 11px; white-space: nowrap; color: #8a2c0d; background: #fdece4; }
+    .foot { padding: 10px 16px; border-top: 1px solid #b9c7dc; }
+    .msg { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; font-size: 13px; white-space: pre-line; }
+    .msg:empty { margin: 0; padding: 0; }
+    .busy { background: #eef3fb; color: #13294b; }
+    .ok { background: #e8f4ec; color: #1d5b33; }
+    .err { background: #fdece4; color: #8a2c0d; }
+    .bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .count { font-size: 13px; color: #424242; }
+    button { min-height: 32px; padding: 6px 12px; border: 1px solid #9fb2cf; border-radius: 8px; background: #fff; color: #212121; font: inherit; font-size: 13px; cursor: pointer; }
+    .primary { border-color: #c84113; background: #c84113; color: #fff; }
+    .primary:hover:not([aria-disabled="true"]) { border-color: #a8360f; background: #a8360f; }
+    [aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
+    .close { flex: none; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: #fff; font-size: 16px; }
+    button:focus-visible, input:focus-visible { outline: 2px solid #13294b; outline-offset: 2px; }
+    .close:focus-visible, h2:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  `;
+
+  let lastId = 0;
+  const uid = () => `gc-${++lastId}`;
+
+  function h(tag, attrs, children) {
+    const node = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([key, value]) => node.setAttribute(key, value));
+    (children || []).forEach((child) => child != null && node.append(child));
+    return node;
+  }
+
+  function say(node, text, tone) {
+    node.textContent = '';
+    node.className = 'msg';
+    requestAnimationFrame(() => {
+      node.className = `msg ${tone || ''}`;
+      node.textContent = text;
+    });
+  }
+
+  function formatSize(bytes) {
+    return bytes < 1048576
+      ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+      : `${(bytes / 1048576).toFixed(1)} MB`;
+  }
+
+  const KINDS = {
+    file: {
+      title: 'Files',
+      flag: 'Hidden from students',
+      name: (f) => f.display_name,
+      meta: (f) => `${extensionOf(f.display_name).toUpperCase()}, ${formatSize(f.size)}`,
+    },
+    page: {
+      title: 'Pages',
+      flag: 'Unpublished',
+      name: (p) => p.title,
+      meta: (p) => `Updated ${monthDay(p.updated_at)}`,
+    },
+    assignment: {
+      title: 'Assignments',
+      flag: 'Unpublished',
+      name: (a) => a.name,
+      meta: (a) =>
+        [a.due_at ? `Due ${monthDay(a.due_at)}` : 'No due date', pointsText(a.points_possible)]
+          .filter(Boolean)
+          .join(', '),
+    },
+  };
+
+  function mount() {
+    const returnFocus = document.activeElement;
+    const host = h('div', { id: HOST_ID, style: 'all: initial' });
+    const heading = h('h2', { id: 'gc-title', tabindex: '-1' }, ['Send to GiesChat']);
+    const sub = h('p', { id: 'gc-sub', class: 'sub' });
+    const closeButton = h(
+      'button',
+      { type: 'button', class: 'close', 'aria-label': 'Close Send to GiesChat' },
+      ['\u2715'],
+    );
+    const msg = h('p', { class: 'msg', role: 'status' });
+    const foot = h('div', { class: 'foot' }, [msg]);
+    const dialog = h('dialog', { 'aria-labelledby': 'gc-title', 'aria-describedby': 'gc-sub' }, [
+      h('div', { class: 'head' }, [h('div', {}, [heading, sub]), closeButton]),
+      foot,
+    ]);
+    const abort = new AbortController();
+    const close = () => {
+      if (abort.signal.aborted) {
+        return;
+      }
+      abort.abort();
+      host.remove();
+      if (returnFocus && returnFocus.isConnected) {
+        returnFocus.focus();
+      }
+    };
+    closeButton.addEventListener('click', close);
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      close();
+    });
+    dialog.addEventListener('close', close);
+    host.addEventListener('keydown', (event) => event.stopPropagation());
+    host.attachShadow({ mode: 'open' }).append(h('style', {}, [STYLES]), dialog);
+    document.body.append(host);
+    dialog.showModal();
+    heading.focus();
+    return { dialog, sub, msg, foot, close, signal: abort.signal };
+  }
+
+  function renderRow(kind, item) {
+    const flagged = isHidden(kind, item);
+    const [nameId, flagId, metaId] = [uid(), uid(), uid()];
+    const input = h('input', {
+      type: 'checkbox',
+      'aria-labelledby': flagged ? `${nameId} ${flagId}` : nameId,
+      'aria-describedby': metaId,
+    });
+    input.checked = !flagged;
+    const label = h('label', { class: 'item' }, [
+      input,
+      h('span', {}, [
+        h('span', { id: nameId }, [KINDS[kind].name(item)]),
+        flagged ? h('span', { id: flagId, class: 'flag' }, [KINDS[kind].flag]) : null,
+        h('span', { id: metaId, class: 'meta' }, [KINDS[kind].meta(item)]),
+      ]),
+    ]);
+    return { kind, item, input, flagged, label };
+  }
+
+  function renderGroup(kind, items, note) {
+    const rows = items.map((item) => renderRow(kind, item));
+    const selectable = rows.filter((row) => !row.flagged);
+    const noteId = note ? uid() : null;
+    const all = selectable.length
+      ? h('input', { type: 'checkbox', ...(noteId ? { 'aria-describedby': noteId } : {}) })
+      : null;
+    if (all) {
+      all.addEventListener('change', () =>
+        selectable.forEach((row) => (row.input.checked = all.checked)),
+      );
+    }
+    const fieldset = h('fieldset', {}, [
+      h('legend', {}, [`${KINDS[kind].title} (${items.length})`]),
+      note ? h('p', { id: noteId, class: 'note' }, [note]) : null,
+      all
+        ? h('label', { class: 'all' }, [all, `Select all ${KINDS[kind].title.toLowerCase()}`])
+        : null,
+      ...rows.map((row) => row.label),
+    ]);
+    return { fieldset, rows, selectable, all };
+  }
+
+  async function canvasGet(url) {
+    const res = await fetch(url, {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      throw new Error(`Canvas answered ${res.status}`);
+    }
+    return { items: parseCanvasJson(await res.text()), link: res.headers.get('Link') };
+  }
+
+  async function loadCourse(api) {
+    const list = (what) => fetchAll(`${api}/${what}?per_page=100`, canvasGet);
+    const [course, files, pages, assignments] = await Promise.all([
+      canvasGet(api).then((res) => res.items),
+      list('files'),
+      list('pages'),
+      list('assignments'),
+    ]);
+    return { course, files, pages, assignments };
+  }
+
+  async function fileFromCanvas(file) {
+    if (!file.url) {
+      throw new Error('No download link');
+    }
+    const res = await fetch(file.url, { credentials: 'include' });
+    if (!res.ok) {
+      throw new Error(`Canvas answered ${res.status}`);
+    }
+    return new File([await res.blob()], file.display_name, { type: file['content-type'] });
+  }
+
+  async function pageFromCanvas(api, page) {
+    const full = (await canvasGet(`${api}/pages/${encodeURIComponent(page.url)}`)).items;
+    return new File([pageHtml(full.title, full.body || '')], `${safeName(full.title)}.html`, {
+      type: 'text/html',
+    });
+  }
+
+  function buildJobs(picked, api, course) {
+    const of = (kind) => picked.filter((row) => row.kind === kind).map((row) => row.item);
+    const jobs = [
+      ...of('file').map((file) => ({ name: file.display_name, load: () => fileFromCanvas(file) })),
+      ...of('page').map((page) => ({ name: page.title, load: () => pageFromCanvas(api, page) })),
+    ];
+    const assignments = of('assignment');
+    if (assignments.length) {
+      const now = new Date();
+      const name = assignmentsFileName(course.course_code, now);
+      const html = assignmentsHtml(assignments, course.name, now);
+      jobs.push({ name, load: async () => new File([html], name, { type: 'text/html' }) });
+    }
+    return jobs;
+  }
+
+  function waitForMessage(win, origin, type, signal) {
+    return new Promise((resolve) => {
+      window.addEventListener(
+        'message',
+        function onMessage(event) {
+          if (event.source !== win || event.origin !== origin || event.data?.type !== type) {
+            return;
+          }
+          window.removeEventListener('message', onMessage);
+          resolve(event.data);
+        },
+        { signal },
+      );
+    });
+  }
+
+  async function handOff(win, origin, course, jobs, signal) {
+    signal.addEventListener('abort', () => win.close());
+    const ready = waitForMessage(win, origin, CHANNEL_MESSAGES.relayReady, signal);
+    const answer = waitForMessage(win, origin, CHANNEL_MESSAGES.result, signal);
+    const { files, failed } = await downloadAll(jobs, (job) => job.load());
+    const posted = ready.then(() => {
+      if (signal.aborted) {
+        return null;
+      }
+      win.postMessage({ type: CHANNEL_MESSAGES.files, course: course.name, files }, origin);
+      return answer;
+    });
+    const timeout = new Promise((resolve) => setTimeout(resolve, RESULT_TIMEOUT_MS, null));
+    return { result: await Promise.race([posted, timeout]), failed };
+  }
+
+  function resultMessage(result, downloadFailed) {
+    if (!result) {
+      return ["GiesChat didn't answer. Check the GiesChat tab and try again.", 'err'];
+    }
+    if (!result.ok) {
+      return [
+        "GiesChat isn't waiting for files. In GiesChat, open your agent, choose Add, then From Canvas, and choose Send to GiesChat again.",
+        'err',
+      ];
+    }
+    const failed = downloadFailed.concat(result.failed.map((f) => f.name));
+    const lines = [
+      `Sent ${plural(result.added.length, 'item')} to ${result.agentName}. Switch back to your GiesChat tab to see them.`,
+      result.skipped.length ? `Skipped (already there): ${result.skipped.join(', ')}` : null,
+      failed.length ? `Couldn't add: ${failed.join(', ')}` : null,
+    ];
+    return [lines.filter(Boolean).join('\n'), failed.length ? 'err' : 'ok'];
+  }
+
+  function renderChecklist(ui, origin, api, { course, files, pages, assignments }) {
+    const readable = files.filter(isReadableFile);
+    const unreadable = files.length - readable.length;
+    const groups = [
+      renderGroup(
+        'file',
+        readable,
+        unreadable
+          ? `Not shown: ${plural(unreadable, 'file')} GiesChat can't read (videos, images, archives).`
+          : null,
+      ),
+      renderGroup('page', pages, null),
+      renderGroup(
+        'assignment',
+        assignments,
+        'Saved together as one document. Due dates are copied as of today; if they change in Canvas, import again.',
+      ),
+    ];
+    const rows = groups.flatMap((group) => group.rows);
+    const list = h(
+      'div',
+      { class: 'list' },
+      groups.map((group) => group.fieldset),
+    );
+    const count = h('span', { id: 'gc-count', class: 'count', role: 'status' });
+    const cancel = h('button', { type: 'button' }, ['Cancel']);
+    const send = h('button', { type: 'button', class: 'primary', 'aria-describedby': 'gc-count' }, [
+      'Send to GiesChat',
+    ]);
+    let busy = false;
+
+    const refresh = () => {
+      count.textContent = `${rows.filter((row) => row.input.checked).length} selected`;
+      groups.forEach(({ all, selectable }) => {
+        if (!all) {
+          return;
+        }
+        const on = selectable.filter((row) => row.input.checked).length;
+        all.checked = on === selectable.length;
+        all.indeterminate = on > 0 && on < selectable.length;
+      });
+    };
+
+    const setBusy = (on) => {
+      busy = on;
+      if (on) {
+        send.setAttribute('aria-disabled', 'true');
+      } else {
+        send.removeAttribute('aria-disabled');
+      }
+    };
+
+    const sendPicked = async () => {
+      if (busy) {
+        return;
+      }
+      const picked = rows.filter((row) => row.input.checked);
+      if (!picked.length) {
+        say(ui.msg, 'Select at least one item to send.', 'err');
+        return;
+      }
+      const relay = openRelay(window.open.bind(window), origin);
+      if (relay.error) {
+        say(
+          ui.msg,
+          'Your browser blocked the GiesChat window. Allow pop-ups for canvas.illinois.edu and choose Send again.',
+          'err',
+        );
+        return;
+      }
+      setBusy(true);
+      say(ui.msg, `Downloading ${plural(picked.length, 'item')} from Canvas\u2026`, 'busy');
+      try {
+        const jobs = buildJobs(picked, api, course);
+        const { result, failed } = await handOff(relay.win, origin, course, jobs, ui.signal);
+        say(ui.msg, ...resultMessage(result, failed));
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    list.addEventListener('click', (event) => {
+      if (busy && event.target.matches('input')) {
+        event.preventDefault();
+      }
+    });
+    list.addEventListener('change', refresh);
+    cancel.addEventListener('click', ui.close);
+    send.addEventListener('click', sendPicked);
+
+    ui.sub.textContent = course.name;
+    ui.dialog.setAttribute('aria-describedby', 'gc-sub gc-intro');
+    ui.foot.before(
+      h('p', { id: 'gc-intro', class: 'intro' }, [
+        "Choose what to send to the GiesChat agent you're editing. Items hidden from students start unticked, and Select all leaves them out.",
+      ]),
+      list,
+    );
+    ui.foot.append(h('div', { class: 'bar' }, [count, h('span', {}, [cancel, ' ', send])]));
+    say(ui.msg, '');
+    refresh();
+  }
+
+  function run(origin) {
+    const existing = document.getElementById(HOST_ID);
+    if (existing) {
+      existing.shadowRoot.querySelector('h2').focus();
+      return;
+    }
+    const ui = mount();
+    const courseId = courseIdFrom(location.pathname);
+    if (!courseId) {
+      say(
+        ui.msg,
+        'Open one of your courses in Canvas first, then choose Send to GiesChat again.',
+        'err',
+      );
+      return;
+    }
+    const api = `/api/v1/courses/${courseId}`;
+    say(ui.msg, 'Reading this course from Canvas\u2026', 'busy');
+    loadCourse(api).then(
+      (data) => renderChecklist(ui, origin, api, data),
+      () =>
+        say(
+          ui.msg,
+          "Couldn't read this course from Canvas. Reload the page and choose Send to GiesChat again.",
+          'err',
+        ),
+    );
+  }
+
+  if (typeof module === 'object' && module.exports) {
+    // ponytail: CommonJS guard so Jest can test the helpers; a page defining a global module would break it
+    module.exports = {
+      CHANNEL_MESSAGES,
+      parseCanvasJson,
+      nextLink,
+      fetchAll,
+      courseIdFrom,
+      isReadableFile,
+      isHidden,
+      safeName,
+      escapeHtml,
+      pageHtml,
+      assignmentsHtml,
+      assignmentsFileName,
+      downloadAll,
+      openRelay,
+    };
+  } else {
+    run(new URL(document.currentScript.src).origin);
+  }
+})();
