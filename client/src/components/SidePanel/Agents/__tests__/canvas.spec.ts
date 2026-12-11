@@ -6,11 +6,19 @@ const relay = require('../../../../../public/canvas-relay.js');
 const f = (name: string): File => new File(['x'], name);
 
 describe('canvasImport', () => {
-  it('builds a bookmark link with no spaces that loads the script from the origin', () => {
-    const href = bookmarkletHref('https://gieschat.azurewebsites.net');
-    expect(href.startsWith('javascript:')).toBe(true);
-    expect(href).toContain('https://gieschat.azurewebsites.net/canvas-import.js');
+  it('builds a bookmark link with no spaces that runs and loads the script from the origin', () => {
+    const origin = 'https://gieschat.azurewebsites.net';
+    const href = bookmarkletHref(origin);
     expect(href).not.toMatch(/\s/);
+    expect(href.startsWith('javascript:')).toBe(true);
+    const appended: { src?: string }[] = [];
+    const doc = {
+      createElement: () => ({}),
+      body: { appendChild: (node: { src?: string }) => appended.push(node) },
+    };
+    new Function('document', href.slice('javascript:'.length))(doc);
+    expect(appended).toHaveLength(1);
+    expect(appended[0].src?.startsWith(`${origin}/canvas-import.js?v=`)).toBe(true);
   });
 
   it('uses the same channel name as the relay window', () => {

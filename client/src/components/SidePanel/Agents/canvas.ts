@@ -17,10 +17,7 @@ export type CanvasChannelMessage =
 
 /** The `javascript:` link a professor drags to the bookmarks bar; it loads the Canvas script from this origin. */
 export function bookmarkletHref(origin: string): string {
-  return `javascript:void(function(){var s=document.createElement('script');s.src='${origin}/canvas-import.js?v='+Date.now();document.body.appendChild(s)}())`.replace(
-    /\s/g,
-    '',
-  );
+  return `javascript:void((function(s){s.src='${origin}/canvas-import.js?v='+Date.now();document.body.appendChild(s)})(document.createElement('script')))`;
 }
 
 type PartitionParams = {
