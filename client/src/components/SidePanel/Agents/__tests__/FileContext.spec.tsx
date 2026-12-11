@@ -26,9 +26,7 @@ jest.mock('~/Providers', () => ({
 
 jest.mock('~/data-provider', () => ({
   useGetEndpointsQuery: () => ({ data: mockEndpointsConfig }),
-  useGetFileConfig: ({ select }: { select?: (d: unknown) => unknown }) => ({
-    data: select != null ? select(mockFileConfig) : mockFileConfig,
-  }),
+  useGetFileConfig: () => ({ data: mockFileConfig }),
   useGetStartupConfig: () => ({ data: { sharePointFilePickerEnabled: false } }),
 }));
 
@@ -323,6 +321,35 @@ describe('FileContext', () => {
       await waitFor(() =>
         expect(screen.getByRole('button', { name: 'com_ui_add_documents' })).toHaveFocus(),
       );
+    });
+
+    it('fails the whole batch when together the files exceed the total size limit', async () => {
+      mockFileConfig = mergeFileConfig({
+        endpoints: {
+          [EModelEndpoint.agents]: { fileLimit: 10, totalSizeLimit: 0.001 },
+          default: { fileLimit: 10, totalSizeLimit: 0.001 },
+        },
+      });
+      renderCanvas('agent_1');
+      fireEvent.click(screen.getByRole('button', { name: 'com_files_upload_canvas' }));
+      const canvas = new MemoryChannel(CANVAS_CHANNEL);
+      const replies: { type: string; added?: string[]; failed?: { name: string }[] }[] = [];
+      canvas.onmessage = ({ data }) => replies.push(data as (typeof replies)[number]);
+      canvas.postMessage({
+        type: 'files',
+        id: 'r1',
+        course: 'BADM 350',
+        files: [pdf('a.pdf', 'x'.repeat(600)), pdf('b.pdf', 'x'.repeat(600))],
+      });
+      await waitFor(() => expect(replies.some(({ type }) => type === 'result')).toBe(true));
+      const result = replies.find(({ type }) => type === 'result');
+      expect(result?.added).toEqual([]);
+      expect(result?.failed?.map(({ name }) => name)).toEqual(['a.pdf', 'b.pdf']);
+      expect(mockHandleFiles).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('com_ui_canvas_failed'),
+      );
+      expect(screen.getByRole('status')).not.toHaveTextContent('com_ui_canvas_added');
     });
 
     it('stages received Canvas files before the agent exists', async () => {

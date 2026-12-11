@@ -230,23 +230,35 @@ function FileContext({
       ].filter((name): name is string => name != null),
     );
     const limit = fileLimit ?? endpointFileConfig.fileLimit ?? Infinity;
-    const { accepted, skipped, failed } = partitionIncoming({
+    const firstError = (fileList: File[]) => {
+      const errors: string[] = [];
+      validateFiles({
+        files,
+        fileList: [...fileList],
+        setError: (error) => errors.push(error),
+        fileConfig,
+        endpointFileConfig: { ...endpointFileConfig, fileLimit: undefined },
+      });
+      return errors[0] ?? null;
+    };
+    const partitioned = partitionIncoming({
       incoming,
       existingNames,
       remaining: limit - files.size - pendingFiles.length,
-      validate: (file) => {
-        const errors: string[] = [];
-        validateFiles({
-          files,
-          fileList: [file],
-          setError: (error) => errors.push(error),
-          fileConfig,
-          endpointFileConfig: { ...endpointFileConfig, fileLimit: undefined },
-        });
-        return errors[0] ?? null;
-      },
+      validate: (file) => firstError([file]),
       limitReason: localize('com_ui_canvas_limit'),
     });
+    const { skipped } = partitioned;
+    /** Files that pass one by one can still exceed the total size together, and the upload rejects the whole batch. */
+    const batchError = partitioned.accepted.length > 0 ? firstError(partitioned.accepted) : null;
+    const accepted = batchError == null ? partitioned.accepted : [];
+    const failed =
+      batchError == null
+        ? partitioned.failed
+        : [
+            ...partitioned.failed,
+            ...partitioned.accepted.map((file) => ({ name: file.name, reason: batchError })),
+          ];
     if (accepted.length > 0 && agentExists) {
       void handleFiles(accepted);
     } else if (accepted.length > 0) {
