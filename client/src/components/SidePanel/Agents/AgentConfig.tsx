@@ -216,7 +216,12 @@ export default function AgentConfig({
       {/* FILE CONTEXT — standalone section, separate from the tool library */}
       {contextEnabled && (
         <div className="mb-3">
-          <FileContext agent_id={agent_id} files={documentFiles} fileLimit={documentLimit} />
+          <FileContext
+            agent_id={agent_id}
+            files={documentFiles}
+            fileLimit={documentLimit}
+            canvasImport={showWebsites}
+          />
         </div>
       )}
 

@@ -1,7 +1,8 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 } from 'uuid';
+import { flushSync } from 'react-dom';
 import * as Ariakit from '@ariakit/react';
-import { Folder, Plus, Info, X } from 'lucide-react';
+import { Folder, GraduationCap, Plus, Info, X } from 'lucide-react';
 import { DropdownPopup, SharePointIcon, TooltipAnchor, useToastContext } from '@librechat/client';
 import {
   dataService,
@@ -10,6 +11,8 @@ import {
   mergeFileConfig,
 } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks/useLocalize';
+import type { CanvasCloseReason } from './CanvasImport';
+import type { CanvasImportResult } from './canvas';
 import type { ExtendedFile } from '~/common';
 import { useSharePointFileHandlingNoChatContext } from '~/hooks/Files/useSharePointFileHandling';
 import { useFileHandlingNoChatContext } from '~/hooks/Files/useFileHandling';
@@ -20,6 +23,8 @@ import FileRow from '~/components/Chat/Input/Files/FileRow';
 import { useAgentPanelContext } from '~/Providers';
 import { isEphemeralAgent } from '~/common';
 import { validateFiles, triggerDownload, cn } from '~/utils';
+import { partitionIncoming } from './canvas';
+import CanvasImport from './CanvasImport';
 
 const addButtonClassName = cn(
   'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-text-secondary transition-colors',
@@ -37,12 +42,15 @@ function FileContext({
   files: _files,
   showHeader = true,
   fileLimit,
+  canvasImport = false,
 }: {
   agent_id: string;
   files?: [string, ExtendedFile][];
   showHeader?: boolean;
   /** Overrides how many documents one agent may hold; the endpoint's limit otherwise. */
   fileLimit?: number;
+  /** Offers Add → From Canvas; the dashboard's Build and Edit dialogs only. */
+  canvasImport?: boolean;
 }) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
@@ -51,6 +59,12 @@ function FileContext({
   const fileHandlingState = useMemo(() => ({ files, setFiles, conversation: null }), [files]);
   const [isPopoverActive, setIsPopoverActive] = useState(false);
   const [isSharePointDialogOpen, setIsSharePointDialogOpen] = useState(false);
+  const [canvasOpen, setCanvasOpen] = useState(false);
+  const [importStatus, setImportStatus] = useState('');
+  const missedStatus = useRef('');
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const canvasPanelRef = useRef<HTMLDivElement>(null);
+  const canvasHeadingRef = useRef<HTMLHeadingElement>(null);
   const { data: startupConfig } = useGetStartupConfig();
   const { data: fileConfig = null } = useGetFileConfig({ select: (data) => mergeFileConfig(data) });
   const sharePointEnabled = startupConfig?.sharePointFilePickerEnabled;
@@ -64,7 +78,7 @@ function FileContext({
    */
   const { pendingContextFiles: pendingFiles, setPendingContextFiles } = useAgentPanelContext();
 
-  const { handleFileChange } = useFileHandlingNoChatContext(
+  const { handleFileChange, handleFiles } = useFileHandlingNoChatContext(
     {
       additionalMetadata: { agent_id, tool_resource: EToolResources.context },
       endpointOverride,
@@ -143,6 +157,32 @@ function FileContext({
     ],
   );
 
+  const showStatus = useCallback((text: string) => {
+    setImportStatus('');
+    requestAnimationFrame(() => setImportStatus(text));
+  }, []);
+
+  /** A hidden tab misses the announcement, so it is repeated once when the professor returns. */
+  const announce = useCallback(
+    (text: string) => {
+      missedStatus.current = document.visibilityState === 'hidden' ? text : '';
+      showStatus(text);
+    },
+    [showStatus],
+  );
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || missedStatus.current === '') {
+        return;
+      }
+      showStatus(missedStatus.current);
+      missedStatus.current = '';
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [showStatus]);
+
   const removePendingFile = useCallback(
     (id: string) => {
       setPendingContextFiles((current) => current.filter((pending) => pending.id !== id));
@@ -182,32 +222,124 @@ function FileContext({
       stageFiles(selected);
     }
   };
+  const receiveCanvasFiles = (incoming: File[]): Omit<CanvasImportResult, 'agentName'> => {
+    const existingNames = new Set(
+      [
+        ...Array.from(files.values(), (file) => file.filename ?? file.file?.name),
+        ...pendingFiles.map(({ file }) => file.name),
+      ].filter((name): name is string => name != null),
+    );
+    const limit = fileLimit ?? endpointFileConfig.fileLimit ?? Infinity;
+    const { accepted, skipped, failed } = partitionIncoming({
+      incoming,
+      existingNames,
+      remaining: limit - files.size - pendingFiles.length,
+      validate: (file) => {
+        const errors: string[] = [];
+        validateFiles({
+          files,
+          fileList: [file],
+          setError: (error) => errors.push(error),
+          fileConfig,
+          endpointFileConfig: { ...endpointFileConfig, fileLimit: undefined },
+        });
+        return errors[0] ?? null;
+      },
+      limitReason: localize('com_ui_canvas_limit'),
+    });
+    if (accepted.length > 0 && agentExists) {
+      void handleFiles(accepted);
+    } else if (accepted.length > 0) {
+      stageFiles(accepted);
+    }
+    const result = {
+      added: accepted.map((file) => file.name),
+      skipped,
+      failed: failed.map(({ name, reason }) => ({
+        name,
+        reason: localize(reason as TranslationKeys) || reason,
+      })),
+    };
+    announce(
+      [
+        result.added.length > 0 && localize('com_ui_canvas_added', { 0: result.added.length }),
+        skipped.length > 0 && localize('com_ui_canvas_skipped', { 0: skipped.join(', ') }),
+        result.failed.length > 0 &&
+          localize('com_ui_canvas_failed', {
+            0: result.failed.map(({ name, reason }) => `${name} (${reason})`).join(', '),
+          }),
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
+    return result;
+  };
+
+  const closeCanvas = (reason: CanvasCloseReason) => {
+    const active = document.activeElement;
+    const refocus =
+      active == null ||
+      active === document.body ||
+      (canvasPanelRef.current?.contains(active) ?? false);
+    setCanvasOpen(false);
+    if (reason === 'stopped') {
+      announce(localize('com_ui_canvas_stopped'));
+    } else if (reason === 'moved') {
+      announce(localize('com_ui_canvas_moved'));
+    }
+    if (refocus) {
+      requestAnimationFrame(() => addButtonRef.current?.focus());
+    }
+  };
+
   const dropdownItems = [
     {
       label: localize('com_files_upload_local_machine'),
       onClick: handleLocalFileClick,
       icon: <Folder className="icon-md" />,
     },
-    {
-      label: localize('com_files_upload_sharepoint'),
-      onClick: () => setIsSharePointDialogOpen(true),
-      icon: <SharePointIcon className="icon-md" />,
-    },
+    /** SharePoint downloads upload immediately, so they need a saved agent to attach to */
+    ...(sharePointEnabled && agentExists
+      ? [
+          {
+            label: localize('com_files_upload_sharepoint'),
+            onClick: () => setIsSharePointDialogOpen(true),
+            icon: <SharePointIcon className="icon-md" />,
+          },
+        ]
+      : []),
+    ...(canvasImport
+      ? [
+          {
+            label: localize('com_files_upload_canvas'),
+            /** Committed before the menu hides, so its `finalFocus` finds the panel heading. */
+            onClick: () =>
+              flushSync(() => {
+                setImportStatus('');
+                setCanvasOpen(true);
+              }),
+            icon: <GraduationCap className="icon-md" />,
+          },
+        ]
+      : []),
   ];
 
-  const addLabel = localize('com_ui_upload_file_context');
+  const addLabel = localize('com_ui_add_documents');
   const fileCount = files.size + pendingFiles.length;
 
-  /** SharePoint downloads upload immediately, so they need a saved agent to attach to */
   const addControl =
-    sharePointEnabled && agentExists ? (
+    dropdownItems.length > 1 ? (
       <DropdownPopup
         gutter={2}
         menuId="file-context-upload-menu"
         isOpen={isPopoverActive}
         setIsOpen={setIsPopoverActive}
         trigger={
-          <Ariakit.MenuButton aria-label={addLabel} className={addButtonClassName}>
+          <Ariakit.MenuButton
+            ref={addButtonRef}
+            aria-label={addLabel}
+            className={addButtonClassName}
+          >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
             {localize('com_ui_add')}
           </Ariakit.MenuButton>
@@ -215,9 +347,11 @@ function FileContext({
         items={dropdownItems}
         modal={true}
         unmountOnHide={true}
+        finalFocus={canvasHeadingRef}
       />
     ) : (
       <button
+        ref={addButtonRef}
         type="button"
         aria-label={addLabel}
         className={addButtonClassName}
@@ -297,6 +431,23 @@ function FileContext({
             {localize('com_agents_file_context_pending')}
           </p>
         </div>
+      )}
+      {canvasOpen && (
+        <div ref={canvasPanelRef}>
+          <CanvasImport
+            onFiles={receiveCanvasFiles}
+            onClose={closeCanvas}
+            headingRef={canvasHeadingRef}
+          />
+        </div>
+      )}
+      {canvasImport && (
+        <p
+          role="status"
+          className={cn('text-xs text-text-secondary', importStatus === '' && 'sr-only')}
+        >
+          {importStatus}
+        </p>
       )}
       <input
         multiple={true}

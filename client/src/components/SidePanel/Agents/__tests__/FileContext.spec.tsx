@@ -1,9 +1,10 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
 import { useForm, FormProvider } from 'react-hook-form';
 import { EModelEndpoint, mergeFileConfig } from 'librechat-data-provider';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { TEndpointsConfig } from 'librechat-data-provider';
 import type { AgentForm } from '~/common';
+import { CANVAS_CHANNEL } from '../canvas';
 import FileContext from '../FileContext';
 
 const mockEndpointsConfig: TEndpointsConfig = {
@@ -37,8 +38,10 @@ jest.mock('~/hooks', () => ({
   useLazyEffect: () => {},
 }));
 
+const mockHandleFiles = jest.fn();
 const mockUseFileHandlingNoChatContext = jest.fn().mockReturnValue({
   handleFileChange: jest.fn(),
+  handleFiles: mockHandleFiles,
 });
 
 jest.mock('~/hooks/Files/useFileHandling', () => ({
@@ -59,16 +62,41 @@ jest.mock('~/components/SharePoint', () => ({
 
 jest.mock('~/components/Chat/Input/Files/FileRow', () => () => null);
 
-jest.mock('@ariakit/react', () => ({
-  MenuButton: ({ children, ...props }: { children: React.ReactNode }) => (
-    <button {...props}>{children}</button>
-  ),
-}));
+jest.mock('@ariakit/react', () => {
+  const { forwardRef } = jest.requireActual('react');
+  return {
+    MenuButton: forwardRef(
+      (
+        { children, ...props }: { children: React.ReactNode },
+        ref: React.Ref<HTMLButtonElement>,
+      ) => (
+        <button ref={ref} {...props}>
+          {children}
+        </button>
+      ),
+    ),
+  };
+});
 
 jest.mock('@librechat/client', () => ({
   useToastContext: () => ({ showToast: jest.fn() }),
   SharePointIcon: () => <span />,
-  DropdownPopup: () => null,
+  DropdownPopup: ({
+    trigger,
+    items,
+  }: {
+    trigger: React.ReactNode;
+    items: { label: string; onClick: () => void }[];
+  }) => (
+    <>
+      {trigger}
+      {items.map((item) => (
+        <button key={item.label} type="button" onClick={item.onClick}>
+          {item.label}
+        </button>
+      ))}
+    </>
+  ),
   TooltipAnchor: ({ render }: { render: React.ReactElement }) => render,
   CircleHelpIcon: () => <span />,
   HoverCard: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -76,6 +104,43 @@ jest.mock('@librechat/client', () => ({
   HoverCardContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   HoverCardTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
+
+class MemoryChannel {
+  static open: MemoryChannel[] = [];
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+
+  constructor(readonly name: string) {
+    MemoryChannel.open.push(this);
+  }
+
+  postMessage(data: unknown) {
+    MemoryChannel.open
+      .filter((channel) => channel !== this && channel.name === this.name)
+      .forEach((channel) =>
+        setTimeout(() => {
+          if (MemoryChannel.open.includes(channel)) {
+            channel.onmessage?.({ data });
+          }
+        }),
+      );
+  }
+
+  close() {
+    MemoryChannel.open = MemoryChannel.open.filter((channel) => channel !== this);
+  }
+}
+
+beforeAll(() => {
+  Object.defineProperty(window, 'BroadcastChannel', {
+    value: MemoryChannel,
+    configurable: true,
+    writable: true,
+  });
+});
+
+afterEach(() => {
+  MemoryChannel.open = [];
+});
 
 function Wrapper({ provider, children }: { provider?: string; children: React.ReactNode }) {
   const methods = useForm<AgentForm>({
@@ -203,6 +268,80 @@ describe('FileContext', () => {
       mockPendingFiles = pdfs(95).map((file, i) => ({ id: String(i), file }));
       stage(pdfs(6));
       expect(mockSetPendingFiles).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Import from Canvas', () => {
+    const pdf = (name: string, body = 'x') => new File([body], name, { type: 'application/pdf' });
+    const renderCanvas = (agentId: string, canvasImport = true) =>
+      render(
+        <Wrapper>
+          <FileContext agent_id={agentId} canvasImport={canvasImport} />
+        </Wrapper>,
+      );
+    const sendFromCanvas = (files: File[]) =>
+      new MemoryChannel(CANVAS_CHANNEL).postMessage({
+        type: 'files',
+        id: 'r1',
+        course: 'BADM 350',
+        files,
+      });
+
+    beforeEach(() => {
+      mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+      mockSetPendingFiles.mockClear();
+      mockPendingFiles = [];
+    });
+
+    it('shows From Canvas only when canvasImport is set', () => {
+      const { unmount } = renderCanvas('agent_1', false);
+      expect(screen.queryByRole('button', { name: 'com_files_upload_canvas' })).toBeNull();
+      unmount();
+      renderCanvas('agent_1');
+      expect(screen.getByRole('button', { name: 'com_files_upload_canvas' })).toBeInTheDocument();
+    });
+
+    it('opens the Import from Canvas panel from the menu', () => {
+      renderCanvas('agent_1');
+      fireEvent.click(screen.getByRole('button', { name: 'com_files_upload_canvas' }));
+      expect(
+        screen.getByRole('heading', { name: 'com_ui_canvas_import_title' }),
+      ).toBeInTheDocument();
+    });
+
+    it('uploads received Canvas files when the agent exists', async () => {
+      renderCanvas('agent_1');
+      fireEvent.click(screen.getByRole('button', { name: 'com_files_upload_canvas' }));
+      const accepted = pdf('syllabus.pdf');
+      sendFromCanvas([accepted, pdf('syllabus.pdf'), pdf('empty.pdf', '')]);
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('com_ui_canvas_added'),
+      );
+      expect(mockHandleFiles).toHaveBeenCalledTimes(1);
+      expect(mockHandleFiles).toHaveBeenCalledWith([accepted]);
+      expect(screen.queryByRole('heading', { name: 'com_ui_canvas_import_title' })).toBeNull();
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'com_ui_add_documents' })).toHaveFocus(),
+      );
+    });
+
+    it('stages received Canvas files before the agent exists', async () => {
+      renderCanvas('ephemeral');
+      fireEvent.click(screen.getByRole('button', { name: 'com_files_upload_canvas' }));
+      sendFromCanvas([pdf('syllabus.pdf')]);
+      await waitFor(() => expect(mockSetPendingFiles).toHaveBeenCalledTimes(1));
+      expect(mockHandleFiles).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('com_ui_canvas_added'),
+      );
+    });
+
+    it('Add button is labelled com_ui_add_documents', () => {
+      renderCanvas('agent_1');
+      expect(screen.getByRole('button', { name: 'com_ui_add_documents' })).toHaveAttribute(
+        'aria-label',
+        'com_ui_add_documents',
+      );
     });
   });
 });

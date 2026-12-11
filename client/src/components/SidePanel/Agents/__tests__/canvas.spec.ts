@@ -1,4 +1,4 @@
-import { CANVAS_CHANNEL, bookmarkletHref, partitionIncoming } from '../canvasImport';
+import { CANVAS_CHANNEL, bookmarkletHref, partitionIncoming } from '../canvas';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const relay = require('../../../../../public/canvas-relay.js');
