@@ -4,6 +4,7 @@
   'use strict';
 
   const CANVAS_ORIGINS = ['https://canvas.illinois.edu'];
+  const FAKE_CANVAS = 'http://localhost:3092'; // scripts/fake-canvas.js, trusted only on a localhost relay
   const CHANNEL = 'gieschat-canvas-import';
   const ACK_TIMEOUT_MS = 3000;
   const MESSAGES = {
@@ -12,8 +13,8 @@
     result: 'gieschat-canvas-result',
   };
 
-  function isCanvasOrigin(origin) {
-    return CANVAS_ORIGINS.includes(origin);
+  function isCanvasOrigin(origin, relayHost) {
+    return CANVAS_ORIGINS.includes(origin) || (relayHost === 'localhost' && origin === FAKE_CANVAS);
   }
 
   function relay() {
@@ -23,11 +24,11 @@
       msg.textContent = 'Open this from the Send to GiesChat button in Canvas.';
       return;
     }
-    const target = CANVAS_ORIGINS[0];
+    const host = location.hostname;
     const onFiles = (event) => {
       const data = event.data || {};
       if (
-        !isCanvasOrigin(event.origin) ||
+        !isCanvasOrigin(event.origin, host) ||
         event.source !== opener ||
         data.type !== MESSAGES.files
       ) {
@@ -43,7 +44,7 @@
       const finish = (reply) => {
         clearTimeout(timer);
         channel.close();
-        opener.postMessage(reply, target);
+        opener.postMessage(reply, event.origin);
         window.close();
       };
       timer = setTimeout(
@@ -59,7 +60,9 @@
       channel.postMessage({ type: 'files', id, course, files });
     };
     window.addEventListener('message', onFiles);
-    opener.postMessage({ type: MESSAGES.relayReady }, target);
+    [...CANVAS_ORIGINS, FAKE_CANVAS]
+      .filter((origin) => isCanvasOrigin(origin, host))
+      .forEach((origin) => opener.postMessage({ type: MESSAGES.relayReady }, origin));
   }
 
   if (typeof module === 'object' && module.exports) {

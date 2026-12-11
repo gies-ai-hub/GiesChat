@@ -1,0 +1,373 @@
+#!/usr/bin/env node
+/* Fake Canvas for testing Import from Canvas locally: one course with two modules, the Canvas API
+   endpoints canvas-import.js reads, and a separate storage host that file downloads redirect to
+   (like Canvas's inst-fs). The relay accepts http://localhost:3092 only when it runs on localhost.
+
+   node scripts/fake-canvas.js   →  http://localhost:3092/courses/350
+   Then in GiesChat (http://localhost:3090 or 3091) open an agent → Add → From Canvas, drag the
+   Send to GiesChat button to the bookmarks bar, and click it on the course page. */
+const http = require('http');
+const zlib = require('zlib');
+
+const CANVAS = 3092;
+const STORAGE = 3093;
+const base = `http://localhost:${CANVAS}`;
+const COURSE = {
+  id: 350,
+  name: 'BADM 350: Business Strategy (Fall 2026)',
+  course_code: 'BADM 350',
+};
+const PAGE_SIZE = 4; // ponytail: real Canvas caps per_page at 100; 4 makes the 9 files span 3 pages
+
+function pdf(lines) {
+  const text = lines
+    .map((l, i) => `BT /F1 12 Tf 72 ${720 - i * 18} Td (${l.replace(/[()\\]/g, '\\$&')}) Tj ET`)
+    .join('\n');
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let out = '%PDF-1.4\n';
+  const at = objs.map((o, i) => {
+    const offset = out.length;
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return offset;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  out += at.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
+function zip(entries) {
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const [name, text] of entries) {
+    const n = Buffer.from(name);
+    const data = Buffer.from(text);
+    const crc = zlib.crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x21, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(n.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(20, 4);
+    entry.writeUInt16LE(20, 6);
+    entry.writeUInt16LE(0x21, 14);
+    entry.writeUInt32LE(crc, 16);
+    entry.writeUInt32LE(data.length, 20);
+    entry.writeUInt32LE(data.length, 24);
+    entry.writeUInt16LE(n.length, 28);
+    entry.writeUInt32LE(offset, 42);
+    parts.push(local, n, data);
+    central.push(entry, n);
+    offset += 30 + n.length + data.length;
+  }
+  const dir = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, dir, end]);
+}
+
+function docx(paragraphs) {
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return zip([
+    [
+      '[Content_Types].xml',
+      `${xml}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+    ],
+    [
+      '_rels/.rels',
+      `${xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
+    ],
+    [
+      'word/document.xml',
+      `${xml}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs
+        .map((p) => `<w:p><w:r><w:t>${esc(p)}</w:t></w:r></w:p>`)
+        .join('')}</w:body></w:document>`,
+    ],
+  ]);
+}
+
+const PDF = 'application/pdf';
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const file = (id, display_name, type, bytes, extra = {}) => ({
+  id,
+  display_name,
+  'content-type': type,
+  bytes,
+  ...extra,
+});
+
+const FILES = [
+  file(
+    101,
+    'Syllabus - BADM 350 Fall 2026.pdf',
+    PDF,
+    pdf([
+      'BADM 350: Business Strategy, Fall 2026',
+      'Grading: industry analysis memo 25%, Netflix case memo 35%, final exam 30%, participation 10%.',
+      'Late work loses 10% per day. Office hours: Tuesdays 2-4 pm, BIF 3021.',
+    ]),
+  ),
+  file(
+    102,
+    'Week 1 slides - Competitive forces.pdf',
+    PDF,
+    pdf([
+      "Week 1: Porter's Five Forces",
+      'Rivalry, threat of entry, supplier power, buyer power, substitutes.',
+      'Airlines: high rivalry and buyer power explain thin margins.',
+    ]),
+  ),
+  file(
+    103,
+    'Case memo rubric.docx',
+    DOCX,
+    docx([
+      'Case memo rubric (100 points)',
+      'Problem definition, 20 points: states the strategic question in one paragraph.',
+      'Analysis, 40 points: uses at least two frameworks from class with evidence from the case.',
+      'Recommendation, 30 points: specific, feasible, and tied to the analysis.',
+      'Writing, 10 points: two pages maximum, headings, no spelling errors.',
+    ]),
+  ),
+  file(
+    104,
+    'Netflix case data.csv',
+    'text/csv',
+    Buffer.from(
+      'year,subscribers_millions,revenue_billion_usd,content_spend_billion_usd\n2019,167,20.2,13.9\n2020,204,25.0,11.8\n2021,222,29.7,17.0\n2022,231,31.6,16.7\n',
+    ),
+  ),
+  file(105, 'Week 2 lecture recording.mp4', 'video/mp4', Buffer.alloc(2048)),
+  file(106, 'Five forces diagram.png', 'image/png', Buffer.alloc(512)),
+  file(107, 'Week 2 slides - Netflix.pdf', PDF, null), // storage answers 404: one failed download
+  file(
+    108,
+    'Midterm answer key.pdf',
+    PDF,
+    pdf(['Midterm answer key', 'Q1: B. Q2: D. Q3: buyer power.']),
+    { hidden: true },
+  ),
+  file(109, 'Final exam solutions.docx', DOCX, docx(['Final exam solutions']), { locked: true }),
+].map((f) => ({
+  ...f,
+  filename: f.display_name,
+  size: f.bytes ? f.bytes.length : 48213,
+  url: `${base}/files/${f.id}/download?download_frd=1&verifier=fake`,
+  hidden: Boolean(f.hidden),
+  locked: Boolean(f.locked),
+}));
+
+const PAGES = [
+  {
+    url: 'porters-five-forces-reading-guide',
+    title: "Porter's Five Forces: reading guide",
+    body: '<p>Read <em>The Five Competitive Forces That Shape Strategy</em> before Week 1.</p><ul><li>Which force matters most for airlines?</li><li>Why do high fixed costs intensify rivalry?</li></ul>',
+  },
+  {
+    url: 'netflix-case-discussion-questions',
+    title: 'Netflix case: discussion questions',
+    body: '<ol><li>Is content spending a moat or a treadmill?</li><li>How did the ad tier change buyer power?</li></ol>',
+  },
+  {
+    url: 'office-hours',
+    title: 'Office hours and contacts',
+    body: '<p>Tuesdays 2-4 pm in BIF 3021, or by appointment.</p>',
+  },
+  {
+    url: 'exam-review-draft',
+    title: 'Exam review (draft)',
+    body: '<p>Draft: answers to the review questions.</p>',
+    published: false,
+  },
+].map((p, i) => ({ published: true, updated_at: `2026-11-${10 + i}T15:00:00Z`, ...p }));
+
+const ASSIGNMENTS = [
+  {
+    id: 201,
+    name: 'Industry analysis memo',
+    due_at: '2027-01-29T23:59:00Z',
+    points_possible: 50,
+    description: '<p>Pick one industry and apply the five forces. Two pages.</p>',
+  },
+  {
+    id: 202,
+    name: 'Case memo: Netflix',
+    due_at: '2027-02-12T23:59:00Z',
+    points_possible: 100,
+    description: '<p>Answer the case question using the rubric. Submit as PDF.</p>',
+  },
+  { id: 203, name: 'Participation', due_at: null, points_possible: 10, description: '' },
+  {
+    id: 204,
+    name: 'Final exam',
+    due_at: '2027-05-08T15:00:00Z',
+    points_possible: 200,
+    description: '<p>Closed book.</p>',
+    published: false,
+  },
+].map((a) => ({ published: true, ...a }));
+
+const MODULES = [
+  {
+    name: 'Week 1: Competitive forces',
+    items: ['file:101', 'file:102', 'page:porters-five-forces-reading-guide', 'assignment:201'],
+  },
+  {
+    name: 'Week 2: Case, Netflix',
+    items: [
+      'file:103',
+      'file:104',
+      'file:105',
+      'file:107',
+      'page:netflix-case-discussion-questions',
+      'assignment:202',
+    ],
+  },
+];
+
+function json(res, body, { prefix = false, link } = {}) {
+  res.writeHead(200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    ...(link && { Link: link }),
+  });
+  res.end((prefix ? 'while(1);' : '') + JSON.stringify(body));
+}
+
+function paged(res, url, list) {
+  const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+  const size = Math.min(PAGE_SIZE, Number(url.searchParams.get('per_page')) || 10);
+  const last = Math.max(1, Math.ceil(list.length / size));
+  const at = (p, rel) => `<${base}${url.pathname}?page=${p}&per_page=${size}>; rel="${rel}"`;
+  const links = [
+    at(page, 'current'),
+    page < last && at(page + 1, 'next'),
+    at(1, 'first'),
+    at(last, 'last'),
+  ];
+  json(res, list.slice((page - 1) * size, page * size), { link: links.filter(Boolean).join(',') });
+}
+
+const shell = (
+  title,
+  body,
+) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;margin:0;color:#2d3b45}header{background:#394b58;color:#fff;padding:10px 24px}
+header b{font-weight:600}main{max-width:820px;margin:24px auto;padding:0 24px}.note{background:#fff7e0;border:1px solid #e8c36a;padding:8px 12px;border-radius:6px}
+section{border:1px solid #c7cdd1;border-radius:6px;margin:16px 0}section h2{margin:0;padding:10px 14px;background:#f5f5f5;font-size:16px}
+li{padding:6px 14px;border-top:1px solid #e8eaec;list-style:none}ul{margin:0;padding:0}small{color:#6b7780}</style></head>
+<body><header><b>Fake Canvas</b> (local test server, not Instructure)</header><main>${body}</main></body></html>`;
+
+function coursePage() {
+  const label = (ref) => {
+    const [kind, key] = ref.split(':');
+    if (kind === 'file') {
+      const f = FILES.find((x) => String(x.id) === key);
+      return `${f.display_name} <small>${f.bytes ? '' : '(storage answers 404: tests a failed download)'}</small>`;
+    }
+    if (kind === 'page') {
+      return `${PAGES.find((p) => p.url === key).title} <small>Page</small>`;
+    }
+    return `${ASSIGNMENTS.find((a) => String(a.id) === key).name} <small>Assignment</small>`;
+  };
+  return shell(
+    COURSE.course_code,
+    `<h1>${COURSE.name}</h1>
+<p class="note">Choose <b>Send to GiesChat</b> in your bookmarks bar. Not in any module, to test the hidden rules: a hidden answer key, a locked solutions file, an unpublished Page and an unpublished assignment.</p>
+${MODULES.map((m) => `<section><h2>${m.name}</h2><ul>${m.items.map((i) => `<li>${label(i)}</li>`).join('')}</ul></section>`).join('')}`,
+  );
+}
+
+http
+  .createServer((req, res) => {
+    const url = new URL(req.url, base);
+    const path = url.pathname.replace(/\/$/, '');
+    const api = `/api/v1/courses/${COURSE.id}`;
+    const fileDownload = /^\/files\/(\d+)\/download$/.exec(path);
+    const page = new RegExp(`^${api}/pages/(.+)$`).exec(path);
+    if (path === '' || path === '/dashboard') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(
+        shell(
+          'Dashboard',
+          `<h1>Dashboard</h1><p>Not a course page: the bookmark should say to open a course first.</p><p><a href="/courses/${COURSE.id}">${COURSE.name}</a></p>`,
+        ),
+      );
+    }
+    if (path === `/courses/${COURSE.id}`) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(coursePage());
+    }
+    if (path === api) {
+      return json(res, COURSE);
+    }
+    if (path === `${api}/files`) {
+      return paged(
+        res,
+        url,
+        FILES.map(({ bytes: _bytes, ...f }) => f),
+      );
+    }
+    if (path === `${api}/pages`) {
+      return paged(
+        res,
+        url,
+        PAGES.map(({ body: _body, ...p }) => p),
+      );
+    }
+    if (page) {
+      const found = PAGES.find((p) => p.url === decodeURIComponent(page[1]));
+      return found ? json(res, found) : (res.writeHead(404), res.end());
+    }
+    if (path === `${api}/assignments`) {
+      return json(res, ASSIGNMENTS, { prefix: true });
+    }
+    if (fileDownload) {
+      res.writeHead(302, {
+        Location: `http://localhost:${STORAGE}/blob/${fileDownload[1]}?token=fake`,
+      });
+      return res.end();
+    }
+    res.writeHead(404);
+    res.end();
+  })
+  .listen(CANVAS, () => console.log(`Fake Canvas: ${base}/courses/${COURSE.id}`));
+
+http
+  .createServer((req, res) => {
+    const id = /^\/blob\/(\d+)/.exec(req.url)?.[1];
+    const found = FILES.find((f) => String(f.id) === id && f.bytes);
+    const cors = {
+      'Access-Control-Allow-Origin': req.headers.origin || base,
+      'Access-Control-Allow-Credentials': 'true',
+      Vary: 'Origin',
+    };
+    if (!found) {
+      res.writeHead(404, cors);
+      return res.end();
+    }
+    res.writeHead(200, {
+      ...cors,
+      'Content-Type': found['content-type'],
+      'Content-Length': found.bytes.length,
+    });
+    res.end(found.bytes);
+  })
+  .listen(STORAGE, () => console.log(`Fake file storage: http://localhost:${STORAGE}`));

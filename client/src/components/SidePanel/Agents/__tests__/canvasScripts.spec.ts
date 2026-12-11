@@ -120,6 +120,15 @@ describe('canvas-relay.js', () => {
     expect(r.isCanvasOrigin('https://illinoisedu.instructure.com')).toBe(false);
   });
 
+  it('trusts the fake Canvas only when the relay itself runs on localhost', () => {
+    expect(r.isCanvasOrigin('http://localhost:3092', 'localhost')).toBe(true);
+    expect(r.isCanvasOrigin('http://localhost:3092', 'gieschat.azurewebsites.net')).toBe(false);
+    expect(r.isCanvasOrigin('http://localhost:3093', 'localhost')).toBe(false);
+    expect(r.isCanvasOrigin('https://canvas.illinois.edu', 'gieschat.azurewebsites.net')).toBe(
+      true,
+    );
+  });
+
   it('shares its constants with the Canvas script', () => {
     expect(r.CHANNEL).toBe('gieschat-canvas-import');
     expect(r.ACK_TIMEOUT_MS).toBe(3000);
