@@ -92,8 +92,18 @@
   };
 
   /** Rows per module (each item once, module rules on top of isItemHidden), plus readable items
-      in no module. Null when the course has no modules, so the caller keeps the type layout. */
-  function groupByModule({ modules, files, pages, assignments, isItemHidden, now }) {
+      in no module. Null when the course has no modules, so the caller keeps the type layout.
+      A hidden row's reason: 'item' (its own rules), 'module', or 'files-tab' (a file in no module
+      while the Files tab is hidden). */
+  function groupByModule({
+    modules,
+    files,
+    pages,
+    assignments,
+    isItemHidden,
+    now,
+    filesTabHidden = false,
+  }) {
     if (!modules || !modules.length) {
       return null;
     }
@@ -104,19 +114,24 @@
       assignment: new Map((assignments || []).map((a) => [a.id, a])),
     };
     const placed = new Map();
+    const inModules = { Quiz: new Set(), Discussion: new Set() };
     const sections = [...modules].sort(byPosition).map((mod) => {
-      const closed =
-        mod.published === false || Boolean(mod.unlock_at && new Date(mod.unlock_at) > now);
+      const opens = mod.unlock_at && new Date(mod.unlock_at) > now ? mod.unlock_at : null;
+      const closed = mod.published === false || Boolean(opens);
       const section = {
         id: mod.id,
         name: mod.name,
         unpublished: mod.published === false,
+        opens,
         rows: [],
         notShown: { quiz: 0, discussion: 0, link: 0, tool: 0, unreadable: 0 },
       };
       [...(mod.items || [])].sort(byPosition).forEach((entry) => {
         if (NOT_SHOWN[entry.type]) {
           section.notShown[NOT_SHOWN[entry.type]] += 1;
+          if (entry.content_id != null) {
+            inModules[entry.type]?.add(entry.content_id);
+          }
           return;
         }
         const kind = MODULE_ITEM_KINDS[entry.type];
@@ -128,7 +143,12 @@
           section.notShown.unreadable += 1;
           return;
         }
-        const hidden = closed || entry.published === false || isItemHidden(kind, item);
+        const reason = isItemHidden(kind, item)
+          ? 'item'
+          : closed || entry.published === false
+            ? 'module'
+            : null;
+        const hidden = Boolean(reason);
         const seen = placed.get(item);
         if (seen && (hidden || !seen.row.hidden)) {
           return;
@@ -136,19 +156,31 @@
         if (seen) {
           seen.section.rows.splice(seen.section.rows.indexOf(seen.row), 1);
         }
-        const row = { kind, item, hidden };
+        const row = { kind, item, hidden, reason };
         placed.set(item, { row, section });
         section.rows.push(row);
       });
       return section;
     });
+    // Canvas also lists classic quizzes and graded discussions under /assignments
+    const heldAsQuizOrTopic = (a) =>
+      inModules.Quiz.has(a.quiz_id) || inModules.Discussion.has(a.discussion_topic?.id);
     const rows = [
       ...(files || []).filter(isReadableFile).map((item) => ['file', item]),
       ...(pages || []).map((item) => ['page', item]),
-      ...(assignments || []).map((item) => ['assignment', item]),
+      ...(assignments || [])
+        .filter((a) => !heldAsQuizOrTopic(a))
+        .map((item) => ['assignment', item]),
     ]
       .filter(([, item]) => !placed.has(item))
-      .map(([kind, item]) => ({ kind, item, hidden: isItemHidden(kind, item) }));
+      .map(([kind, item]) => {
+        const reason = isItemHidden(kind, item)
+          ? 'item'
+          : kind === 'file' && filesTabHidden
+            ? 'files-tab'
+            : null;
+        return { kind, item, hidden: Boolean(reason), reason };
+      });
     return { sections, loose: { rows } };
   }
 
@@ -390,8 +422,10 @@
     return { dialog, sub, msg, foot, close, signal: abort.signal };
   }
 
-  /** mixed: the group holds several kinds, so Pages and assignments carry a kind chip. */
-  function renderRow(kind, item, flagged, mixed) {
+  /** flag: the flag text, or null for a row students can see. mixed: the group holds several
+      kinds, so Pages and assignments carry a kind chip. */
+  function renderRow(kind, item, flag, mixed) {
+    const flagged = Boolean(flag);
     const [nameId, kindId, flagId, metaId] = [uid(), uid(), uid(), uid()];
     const chip = mixed ? KINDS[kind].chip : null;
     const input = h('input', {
@@ -405,7 +439,7 @@
       h('span', {}, [
         h('span', { id: nameId }, [KINDS[kind].name(item)]),
         chip ? h('span', { id: kindId, class: 'kind' }, [chip]) : null,
-        flagged ? h('span', { id: flagId, class: 'flag' }, [KINDS[kind].flag]) : null,
+        flagged ? h('span', { id: flagId, class: 'flag' }, [flag]) : null,
         h('span', { id: metaId, class: 'meta' }, [KINDS[kind].meta(item)]),
       ]),
     ]);
@@ -436,7 +470,7 @@
 
   function renderGroup(kind, items, note, hidden) {
     const group = selectGroup(
-      items.map((item) => renderRow(kind, item, hidden(kind, item))),
+      items.map((item) => renderRow(kind, item, hidden(kind, item) ? KINDS[kind].flag : null)),
       note,
       `Select all ${KINDS[kind].title.toLowerCase()}`,
     );
@@ -449,20 +483,26 @@
     return { ...group, node };
   }
 
-  /** courseNote: course-wide warnings, added to the first module's note. */
-  function renderModules({ sections, loose }, tabs, courseNote) {
-    const groups = sections.map((section, i) => {
-      const note = [notShownText(section.notShown), i === 0 ? courseNote : null]
-        .filter(Boolean)
-        .join(' ');
+  /** Only a row's own rules give Pages and assignments their "Unpublished" flag. */
+  function moduleRow(row) {
+    const flag = row.reason === 'item' ? KINDS[row.kind].flag : 'Hidden from students';
+    return renderRow(row.kind, row.item, row.hidden ? flag : null, true);
+  }
+
+  function renderModules({ sections, loose }) {
+    const groups = sections.map((section) => {
       const group = selectGroup(
-        section.rows.map((row) => renderRow(row.kind, row.item, row.hidden, true)),
-        note || null,
+        section.rows.map(moduleRow),
+        notShownText(section.notShown),
         `Select all in ${section.name}`,
       );
+      const flags = [
+        section.unpublished ? 'Unpublished module' : null,
+        section.opens ? `Opens ${monthDay(section.opens)}` : null,
+      ].filter(Boolean);
       const legend = h('legend', {}, [
         `${section.name} (${section.rows.length})`,
-        ...(section.unpublished ? [' ', h('span', { class: 'flag' }, ['Unpublished module'])] : []),
+        ...flags.flatMap((flag) => [' ', h('span', { class: 'flag' }, [flag])]),
       ]);
       return {
         ...group,
@@ -481,10 +521,9 @@
       .filter(([kind]) => count(kind))
       .map(([kind, noun]) => plural(count(kind), noun))
       .join(', ');
-    const filesTabHidden = (tabs || []).some((tab) => tab.id === 'files' && tab.hidden);
     const group = selectGroup(
-      loose.rows.map((row) => renderRow(row.kind, row.item, row.hidden, true)),
-      `${filesTabHidden && count('file') ? "Students can't open these files while your Files tab is hidden. " : ''}Usually copies from earlier semesters.`,
+      loose.rows.map(moduleRow),
+      'Usually copies from earlier semesters.',
       'Select all not in a module',
     );
     group.rows.forEach((row) => (row.input.checked = false));
@@ -657,10 +696,7 @@
     const now = new Date();
     const hidden = (kind, item) => isHidden(kind, item, foldersById, now);
     const missing = (what) => `Canvas didn't return the course's ${what}.`;
-    const foldersNote =
-      files && !folders
-        ? "Couldn't check Canvas folder settings, so double-check files before sending."
-        : null;
+    const filesTabHidden = (tabs || []).some((tab) => tab.id === 'files' && tab.hidden);
     const grouped = groupByModule({
       modules,
       files,
@@ -668,29 +704,38 @@
       assignments,
       isItemHidden: hidden,
       now,
+      filesTabHidden,
     });
     const readable = (files || []).filter(isReadableFile);
     const unreadable = files ? files.length - readable.length : 0;
-    const fileNote = [
-      unreadable
-        ? `Not shown: ${plural(unreadable, 'file')} GiesChat can't read (videos, images, archives, older .ppt slides).`
-        : null,
-      foldersNote,
-    ]
-      .filter(Boolean)
-      .join(' ');
+    const fileNote = unreadable
+      ? `Not shown: ${plural(unreadable, 'file')} GiesChat can't read (videos, images, archives, older .ppt slides).`
+      : null;
+    // Course-wide notes: once, above the first section, and in no Select all's description.
     const courseNote = [
-      files ? null : missing('files'),
-      pages ? null : missing('pages'),
-      assignments ? null : missing('assignments'),
-      foldersNote,
+      ...(grouped
+        ? [
+            files ? null : missing('files'),
+            pages ? null : missing('pages'),
+            assignments ? null : missing('assignments'),
+          ]
+        : []),
+      files && !folders
+        ? "Couldn't check Canvas folder settings, so double-check files before sending."
+        : null,
+      files && modules === null
+        ? "Couldn't check Canvas modules, so double-check files before sending."
+        : null,
+      grouped && filesTabHidden && grouped.loose.rows.some((row) => row.kind === 'file')
+        ? "Students can't open files outside modules while your Files tab is hidden."
+        : null,
     ]
       .filter(Boolean)
       .join(' ');
     const groups = grouped
-      ? renderModules(grouped, tabs, courseNote)
+      ? renderModules(grouped)
       : [
-          renderGroup('file', readable, files ? fileNote || null : missing('files'), hidden),
+          renderGroup('file', readable, files ? fileNote : missing('files'), hidden),
           renderGroup('page', pages || [], pages ? null : missing('pages'), hidden),
           renderGroup(
             'assignment',
@@ -701,12 +746,14 @@
             hidden,
           ),
         ];
+    if (modules === null) {
+      groups[0].rows.forEach((row) => (row.input.checked = false)); // files: no module rules to trust
+    }
     const rows = groups.flatMap((group) => group.rows);
-    const list = h(
-      'div',
-      { class: 'list' },
-      groups.map((group) => group.node),
-    );
+    const list = h('div', { class: 'list' }, [
+      courseNote ? h('p', { class: 'note' }, [courseNote]) : null,
+      ...groups.map((group) => group.node),
+    ]);
     const count = h('span', { id: 'gc-count', class: 'count', role: 'status' });
     const cancel = h('button', { type: 'button' }, ['Cancel']);
     const send = h('button', { type: 'button', class: 'primary', 'aria-describedby': 'gc-count' }, [

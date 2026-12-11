@@ -119,7 +119,7 @@ describe('canvas-import.js', () => {
       items: items.map((item, i) => ({ position: i + 1, ...item })),
       ...extra,
     });
-    const group = (modules: object[] | null) =>
+    const group = (modules: object[] | null, extra: object = {}) =>
       s.groupByModule({
         modules,
         files,
@@ -127,7 +127,9 @@ describe('canvas-import.js', () => {
         assignments,
         isItemHidden: (_kind: string, item: { hidden?: boolean }) => Boolean(item.hidden),
         now: NOW,
+        ...extra,
       });
+    const reasons = (list: { reason: string | null }[]) => list.map((row) => row.reason);
     type Row = { kind: string; item: { id?: number; url?: string }; hidden: boolean };
     const rows = (list: Row[]) =>
       list.map((row) => [row.kind, row.item.id ?? row.item.url, row.hidden]);
@@ -141,13 +143,27 @@ describe('canvas-import.js', () => {
     it('hides an item in a module that unlocks later', () => {
       const later = group([mod(1, [fileItem(1)], { unlock_at: '2027-01-09T00:00:00Z' })]);
       expect(rows(later.sections[0].rows)).toEqual([['file', 1, true]]);
+      expect(later.sections[0].opens).toBe('2027-01-09T00:00:00Z');
       const open = group([mod(1, [fileItem(1)], { unlock_at: '2026-12-01T00:00:00Z' })]);
       expect(rows(open.sections[0].rows)).toEqual([['file', 1, false]]);
+      expect(open.sections[0].opens).toBeNull();
     });
 
     it('hides an unpublished module item', () => {
       const [section] = group([mod(1, [fileItem(1, { published: false })])]).sections;
       expect(rows(section.rows)).toEqual([['file', 1, true]]);
+      expect(reasons(section.rows)).toEqual(['module']);
+    });
+
+    it('says whether the module or the item itself hides a row', () => {
+      const { sections } = group([
+        mod(1, [fileItem(1), { type: 'Page', page_url: 'reading', published: true }], {
+          published: false,
+        }),
+        mod(2, [fileItem(2), { type: 'Assignment', content_id: 7, published: true }]),
+      ]);
+      expect(reasons(sections[0].rows)).toEqual(['module', 'module']);
+      expect(reasons(sections[1].rows)).toEqual(['item', null]);
     });
 
     it('shows an item in several modules once, under the first module where students see it', () => {
@@ -187,6 +203,44 @@ describe('canvas-import.js', () => {
         ['file', 4, false],
         ['page', 'reading', false],
         ['assignment', 7, false],
+      ]);
+    });
+
+    it('hides files in no module while the Files tab is hidden', () => {
+      const tabHidden = group([mod(1, [fileItem(1)])], { filesTabHidden: true }).loose.rows;
+      expect(rows(tabHidden)).toEqual([
+        ['file', 2, true],
+        ['file', 4, true],
+        ['page', 'reading', false],
+        ['assignment', 7, false],
+      ]);
+      expect(reasons(tabHidden)).toEqual(['item', 'files-tab', null, null]);
+      const tabShown = group([mod(1, [fileItem(1)])], { filesTabHidden: false }).loose.rows;
+      expect(rows(tabShown)[1]).toEqual(['file', 4, false]);
+    });
+
+    it('leaves out assignments a module already holds as a quiz or discussion', () => {
+      const { loose } = group(
+        [
+          mod(1, [
+            { type: 'Quiz', content_id: 50 },
+            { type: 'Discussion', content_id: 60 },
+          ]),
+        ],
+        {
+          files: [],
+          pages: [],
+          assignments: [
+            { id: 7, name: 'Memo' },
+            { id: 8, name: 'Quiz 1', quiz_id: 50 },
+            { id: 9, name: 'Debate', discussion_topic: { id: 60 } },
+            { id: 10, name: 'Quiz in no module', quiz_id: 51 },
+          ],
+        },
+      );
+      expect(rows(loose.rows)).toEqual([
+        ['assignment', 7, false],
+        ['assignment', 10, false],
       ]);
     });
 
