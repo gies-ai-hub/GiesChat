@@ -41,15 +41,58 @@ describe('canvas-import.js', () => {
   it('keeps only file types GiesChat can read', () => {
     expect(s.isReadableFile({ display_name: 'Case – Tesla.PDF' })).toBe(true);
     expect(s.isReadableFile({ display_name: 'Lecture 1.mp4' })).toBe(false);
+    expect(s.isReadableFile({ display_name: 'Old deck.ppt' })).toBe(false);
+    expect(s.isReadableFile({ display_name: 'Notes.rtf' })).toBe(false);
   });
 
-  it('flags items students cannot see', () => {
-    expect(s.isHidden('file', { hidden: false, locked: true })).toBe(true);
-    expect(s.isHidden('file', { hidden: false, locked: false, hidden_for_user: false })).toBe(
-      false,
+  describe('isHidden', () => {
+    const folders = new Map(
+      [
+        { id: 1, parent_folder_id: null },
+        { id: 2, parent_folder_id: 1 },
+        { id: 3, parent_folder_id: 2, hidden: true },
+        { id: 4, parent_folder_id: 3 },
+        { id: 5, parent_folder_id: 1, lock_at: '2026-12-01T00:00:00Z' },
+      ].map((folder) => [folder.id, folder]),
     );
-    expect(s.isHidden('page', { published: false })).toBe(true);
-    expect(s.isHidden('assignment', { published: true })).toBe(false);
+    const hidden = (item: object, kind = 'file') => s.isHidden(kind, item, folders, NOW);
+
+    it('flags files hidden, locked or scheduled away from students', () => {
+      expect(hidden({ hidden: false, locked: true })).toBe(true);
+      expect(hidden({ hidden: false, locked: false, hidden_for_user: false })).toBe(false);
+      expect(hidden({ folder_id: 2, unlock_at: '2027-01-09T00:00:00Z' })).toBe(true);
+      expect(hidden({ folder_id: 2, lock_at: '2026-12-01T00:00:00Z' })).toBe(true);
+      expect(hidden({ folder_id: 2, unlock_at: '2026-12-01T00:00:00Z' })).toBe(false);
+    });
+
+    it('flags a file inside a hidden or locked folder, however deep', () => {
+      expect(hidden({ folder_id: 3 })).toBe(true);
+      expect(hidden({ folder_id: 4 })).toBe(true);
+      expect(hidden({ folder_id: 5 })).toBe(true);
+    });
+
+    it('leaves a file in a visible folder with no schedule unflagged', () => {
+      expect(hidden({ folder_id: 2 })).toBe(false);
+      expect(s.isHidden('file', { folder_id: 4 }, new Map(), NOW)).toBe(false);
+    });
+
+    it('flags only unpublished Pages and assignments', () => {
+      expect(hidden({ published: false }, 'page')).toBe(true);
+      expect(hidden({ published: true }, 'assignment')).toBe(false);
+    });
+  });
+
+  it('drops generic content types so GiesChat infers the type from the extension', () => {
+    expect(s.fileType('unknown/unknown')).toBe('');
+    expect(s.fileType('application/octet-stream')).toBe('');
+    expect(s.fileType(undefined)).toBe('');
+    expect(s.fileType('application/pdf')).toBe('application/pdf');
+  });
+
+  it('omits the updated date of a Page when Canvas has none', () => {
+    expect(s.KINDS.page.meta({ updated_at: '2026-11-10T15:00:00Z' })).toBe('Updated Nov 10');
+    expect(s.KINDS.page.meta({})).toBe('');
+    expect(s.KINDS.page.meta({ updated_at: 'soon' })).toBe('');
   });
 
   it('builds safe file names and HTML documents', () => {
@@ -82,16 +125,153 @@ describe('canvas-import.js', () => {
     );
   });
 
-  it('keeps downloading after one item fails and names the failure', async () => {
+  it('keeps downloading after an item fails and gives each failure a reason', async () => {
+    const errors: Record<string, Error> = {
+      b: new Error('Canvas answered 403'),
+      c: new TypeError('Failed to fetch'),
+    };
     const fetchItem = jest.fn((item: { name: string }) =>
-      item.name === 'b'
-        ? Promise.reject(new Error('403'))
+      errors[item.name]
+        ? Promise.reject(errors[item.name])
         : Promise.resolve(new File(['x'], `${item.name}.pdf`)),
     );
-    const result = await s.downloadAll([{ name: 'a' }, { name: 'b' }, { name: 'c' }], fetchItem);
+    const result = await s.downloadAll(
+      [{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }],
+      fetchItem,
+    );
     expect(result.files).toHaveLength(2);
-    expect(result.failed).toEqual(['b']);
-    expect(fetchItem).toHaveBeenCalledTimes(3);
+    expect(result.failed).toEqual([
+      { name: 'b', reason: 'Canvas answered 403' },
+      { name: 'c', reason: "Canvas didn't let GiesChat download this file" },
+    ]);
+    expect(fetchItem).toHaveBeenCalledTimes(4);
+  });
+
+  describe('loadCourse', () => {
+    const realFetch = global.fetch;
+    const answer = (ok: boolean, body = '[]') =>
+      Promise.resolve({
+        ok,
+        status: ok ? 200 : 500,
+        text: () => Promise.resolve(body),
+        headers: { get: () => null },
+      });
+    const fakeFetch = (fail: string) =>
+      jest.fn((url: string) => {
+        if (url.includes(fail)) {
+          return fail === 'folders'
+            ? Promise.reject(new TypeError('Failed to fetch'))
+            : answer(false);
+        }
+        return url === '/api/v1/courses/350' ? answer(true, '{"name":"BADM 350"}') : answer(true);
+      }) as unknown as typeof fetch;
+
+    afterEach(() => {
+      global.fetch = realFetch;
+    });
+
+    it('loads the rest of the course when one list fails', async () => {
+      global.fetch = fakeFetch('/pages');
+      await expect(s.loadCourse('/api/v1/courses/350')).resolves.toEqual({
+        course: { name: 'BADM 350' },
+        files: [],
+        pages: null,
+        assignments: [],
+        folders: [],
+      });
+    });
+
+    it('treats a failed folders list as no folder info', async () => {
+      global.fetch = fakeFetch('folders');
+      await expect(s.loadCourse('/api/v1/courses/350')).resolves.toMatchObject({
+        files: [],
+        folders: [],
+      });
+    });
+
+    it('fails when the course itself does not load', async () => {
+      global.fetch = fakeFetch('/api/v1/courses/350');
+      await expect(s.loadCourse('/api/v1/courses/350')).rejects.toThrow('Canvas answered 500');
+    });
+  });
+
+  describe('handOff', () => {
+    const origin = 'https://gieschat.azurewebsites.net';
+    const course = { name: 'BADM 350' };
+    let controller: AbortController;
+    const relayWindow = () => ({ close: jest.fn(), postMessage: jest.fn() });
+
+    beforeEach(() => {
+      controller = new AbortController();
+    });
+
+    afterEach(() => {
+      controller.abort();
+      jest.useRealTimers();
+    });
+
+    it('sends nothing and closes the relay window when every download fails', async () => {
+      const win = relayWindow();
+      const jobs = [
+        { name: 'a.pdf', load: () => Promise.reject(new TypeError('Failed to fetch')) },
+      ];
+      await expect(s.handOff(win, origin, course, jobs, controller.signal)).resolves.toEqual({
+        sent: false,
+        result: null,
+        failed: [{ name: 'a.pdf', reason: "Canvas didn't let GiesChat download this file" }],
+      });
+      expect(win.close).toHaveBeenCalled();
+      expect(win.postMessage).not.toHaveBeenCalled();
+    });
+
+    it('closes the relay window when GiesChat never answers', async () => {
+      jest.useFakeTimers();
+      const win = relayWindow();
+      const jobs = [{ name: 'a.pdf', load: () => Promise.resolve(new File(['x'], 'a.pdf')) }];
+      const done = s.handOff(win, origin, course, jobs, controller.signal);
+      await jest.advanceTimersByTimeAsync(20000);
+      await expect(done).resolves.toEqual({ sent: true, result: null, failed: [] });
+      expect(win.close).toHaveBeenCalled();
+    });
+  });
+
+  describe('resultMessage', () => {
+    const blocked = { name: 'a.pdf', reason: "Canvas didn't let GiesChat download this file" };
+
+    it('says nothing was sent when no download worked, with each reason', () => {
+      const [text, tone] = s.resultMessage({ sent: false, result: null, failed: [blocked] });
+      expect(text).toBe(
+        "Nothing was sent to GiesChat. Couldn't download: a.pdf (Canvas didn't let GiesChat download this file). Choose Send to GiesChat to try again.",
+      );
+      expect(tone).toBe('err');
+    });
+
+    it('never claims items were sent when GiesChat added none', () => {
+      const result = {
+        ok: true,
+        agentName: 'Case Coach',
+        added: [],
+        skipped: ['b.pdf'],
+        failed: [{ name: 'c.pdf', reason: 'too large' }],
+      };
+      const [text, tone] = s.resultMessage({ sent: true, result, failed: [blocked] });
+      expect(text).toBe(
+        [
+          'Nothing new was added to Case Coach.',
+          'Skipped (already there): b.pdf',
+          "Couldn't add: a.pdf (Canvas didn't let GiesChat download this file), c.pdf (too large)",
+        ].join('\n'),
+      );
+      expect(tone).toBe('err');
+    });
+
+    it('names an unnamed agent "your GiesChat agent"', () => {
+      const result = { ok: true, agentName: '', added: ['a.pdf'], skipped: [], failed: [] };
+      expect(s.resultMessage({ sent: true, result, failed: [] })).toEqual([
+        'Sent 1 item to your GiesChat agent. Switch back to your GiesChat tab to see them.',
+        'ok',
+      ]);
+    });
   });
 
   it('opens the relay window, or reports a blocked popup', () => {
@@ -137,6 +317,102 @@ describe('canvas-relay.js', () => {
       relayReady: 'gieschat-canvas-relay-ready',
       files: 'gieschat-canvas-files',
       result: 'gieschat-canvas-result',
+    });
+  });
+
+  describe('relay()', () => {
+    class MemoryChannel {
+      static open: MemoryChannel[] = [];
+      sent: unknown[] = [];
+      closed = false;
+      onmessage: ((event: { data: unknown }) => void) | null = null;
+
+      constructor(readonly name: string) {
+        MemoryChannel.open.push(this);
+      }
+
+      postMessage(data: unknown) {
+        this.sent.push(data);
+      }
+
+      close() {
+        this.closed = true;
+      }
+    }
+
+    const canvas = 'https://canvas.illinois.edu';
+    const files = [new File(['x'], 'a.pdf')];
+    const filesMessage = { type: 'gieschat-canvas-files', course: 'BADM 350', files };
+    let posted: [unknown, string][];
+    const opener = { postMessage: (msg: unknown, origin: string) => posted.push([msg, origin]) };
+    const send = (data: unknown, origin: string, source: unknown = opener) => {
+      const event = new MessageEvent('message', { data, origin });
+      Object.defineProperty(event, 'source', { value: source });
+      window.dispatchEvent(event);
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      posted = [];
+      MemoryChannel.open = [];
+      document.body.innerHTML = '<p id="msg"></p>';
+      Object.defineProperty(window, 'opener', { value: opener, configurable: true });
+      Object.defineProperty(window, 'BroadcastChannel', {
+        value: MemoryChannel,
+        configurable: true,
+        writable: true,
+      });
+      jest.spyOn(window, 'close').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    it('forwards files only from Canvas and the opener, and reports the result', () => {
+      r.relay();
+      expect(document.getElementById('msg')?.textContent).toBe('Waiting for files from Canvas…');
+      expect(posted).toContainEqual([{ type: 'gieschat-canvas-relay-ready' }, canvas]);
+
+      send(filesMessage, 'https://canvas.illinois.edu.evil.com');
+      send(filesMessage, canvas, {});
+      expect(MemoryChannel.open).toHaveLength(0);
+
+      send(filesMessage, canvas);
+      const [channel] = MemoryChannel.open;
+      expect(channel.name).toBe('gieschat-canvas-import');
+      expect(channel.sent).toEqual([
+        { type: 'files', id: expect.any(String), course: 'BADM 350', files },
+      ]);
+      const { id } = channel.sent[0] as { id: string };
+      const reply = { agentName: 'Case Coach', added: ['a.pdf'], skipped: [], failed: [] };
+      posted = [];
+
+      channel.onmessage?.({ data: { type: 'result', id: 'other', ...reply } });
+      expect(posted).toEqual([]);
+
+      channel.onmessage?.({ data: { type: 'result', id, ...reply } });
+      expect(posted).toEqual([
+        [{ ...reply, id, type: 'gieschat-canvas-result', ok: true }, canvas],
+      ]);
+      expect(channel.closed).toBe(true);
+      expect(window.close).toHaveBeenCalled();
+    });
+
+    it('tells Canvas no GiesChat tab answered after ACK_TIMEOUT_MS', () => {
+      r.relay();
+      send(filesMessage, 'http://localhost:3092');
+      posted = [];
+      jest.advanceTimersByTime(r.ACK_TIMEOUT_MS - 1);
+      expect(posted).toEqual([]);
+      jest.advanceTimersByTime(1);
+      expect(posted).toEqual([
+        [
+          { type: 'gieschat-canvas-result', ok: false, reason: 'no-listener' },
+          'http://localhost:3092',
+        ],
+      ]);
     });
   });
 });

@@ -24,6 +24,7 @@
       msg.textContent = 'Open this from the Send to GiesChat button in Canvas.';
       return;
     }
+    msg.textContent = 'Waiting for files from Canvas…';
     const host = location.hostname;
     const onFiles = (event) => {
       const data = event.data || {};
@@ -66,7 +67,7 @@
   }
 
   if (typeof module === 'object' && module.exports) {
-    module.exports = { CANVAS_ORIGINS, CHANNEL, ACK_TIMEOUT_MS, isCanvasOrigin };
+    module.exports = { CANVAS_ORIGINS, CHANNEL, ACK_TIMEOUT_MS, isCanvasOrigin, relay };
   } else {
     relay();
   }

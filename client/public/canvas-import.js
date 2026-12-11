@@ -8,10 +8,10 @@
     files: 'gieschat-canvas-files',
     result: 'gieschat-canvas-result',
   };
-  const READABLE = new Set(
-    'pdf doc docx ppt pptx xls xlsx csv txt md html htm rtf odt odp ods'.split(' '),
-  );
+  const READABLE = new Set('pdf doc docx pptx xls xlsx csv txt md html htm odt odp ods'.split(' '));
   const TIME_ZONE = 'America/Chicago';
+  const GENERIC_TYPES = new Set(['', 'unknown/unknown', 'application/octet-stream']);
+  const BLOCKED = "Canvas didn't let GiesChat download this file";
 
   function parseCanvasJson(text) {
     return JSON.parse(text.replace(/^while\(1\);/, ''));
@@ -46,11 +46,37 @@
     return READABLE.has(extensionOf(file.display_name));
   }
 
-  function isHidden(kind, item) {
-    if (kind === 'file') {
-      return Boolean(item.hidden || item.locked || item.hidden_for_user);
+  function isClosed(x, now) {
+    return Boolean(
+      x.hidden ||
+        x.locked ||
+        (x.unlock_at && new Date(x.unlock_at) > now) ||
+        (x.lock_at && new Date(x.lock_at) < now),
+    );
+  }
+
+  /** foldersById: the course's folders by id, empty when Canvas didn't list them. */
+  function isHidden(kind, item, foldersById, now) {
+    if (kind !== 'file') {
+      return item.published === false;
     }
-    return item.published === false;
+    if (item.hidden_for_user || isClosed(item, now)) {
+      return true;
+    }
+    for (
+      let folder = foldersById.get(item.folder_id);
+      folder;
+      folder = foldersById.get(folder.parent_folder_id)
+    ) {
+      if (isClosed(folder, now)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function fileType(contentType) {
+    return GENERIC_TYPES.has(contentType || '') ? '' : contentType;
   }
 
   function safeName(title) {
@@ -125,8 +151,11 @@
     for (const item of items) {
       try {
         files.push(await fetchItem(item));
-      } catch {
-        failed.push(item.name);
+      } catch (error) {
+        failed.push({
+          name: item.name,
+          reason: error instanceof TypeError ? BLOCKED : error.message,
+        });
       }
     }
     return { files, failed };
@@ -216,7 +245,8 @@
       title: 'Pages',
       flag: 'Unpublished',
       name: (p) => p.title,
-      meta: (p) => `Updated ${monthDay(p.updated_at)}`,
+      meta: (p) =>
+        Number.isNaN(Date.parse(p.updated_at)) ? '' : `Updated ${monthDay(p.updated_at)}`,
     },
     assignment: {
       title: 'Assignments',
@@ -270,8 +300,7 @@
     return { dialog, sub, msg, foot, close, signal: abort.signal };
   }
 
-  function renderRow(kind, item) {
-    const flagged = isHidden(kind, item);
+  function renderRow(kind, item, flagged) {
     const [nameId, flagId, metaId] = [uid(), uid(), uid()];
     const input = h('input', {
       type: 'checkbox',
@@ -290,8 +319,8 @@
     return { kind, item, input, flagged, label };
   }
 
-  function renderGroup(kind, items, note) {
-    const rows = items.map((item) => renderRow(kind, item));
+  function renderGroup(kind, items, note, hidden) {
+    const rows = items.map((item) => renderRow(kind, item, hidden(kind, item)));
     const selectable = rows.filter((row) => !row.flagged);
     const noteId = note ? uid() : null;
     const all = selectable.length
@@ -325,25 +354,28 @@
   }
 
   async function loadCourse(api) {
-    const list = (what) => fetchAll(`${api}/${what}?per_page=100`, canvasGet);
-    const [course, files, pages, assignments] = await Promise.all([
+    const list = (what) => fetchAll(`${api}/${what}?per_page=100`, canvasGet).catch(() => null);
+    const [course, files, pages, assignments, folders] = await Promise.all([
       canvasGet(api).then((res) => res.items),
       list('files'),
       list('pages'),
       list('assignments'),
+      list('folders'),
     ]);
-    return { course, files, pages, assignments };
+    return { course, files, pages, assignments, folders: folders || [] };
   }
 
   async function fileFromCanvas(file) {
     if (!file.url) {
       throw new Error('No download link');
     }
-    const res = await fetch(file.url, { credentials: 'include' });
+    const res = await fetch(file.url);
     if (!res.ok) {
       throw new Error(`Canvas answered ${res.status}`);
     }
-    return new File([await res.blob()], file.display_name, { type: file['content-type'] });
+    return new File([await res.blob()], file.display_name, {
+      type: fileType(file['content-type']),
+    });
   }
 
   async function pageFromCanvas(api, page) {
@@ -390,6 +422,10 @@
     const ready = waitForMessage(win, origin, CHANNEL_MESSAGES.relayReady, signal);
     const answer = waitForMessage(win, origin, CHANNEL_MESSAGES.result, signal);
     const { files, failed } = await downloadAll(jobs, (job) => job.load());
+    if (!files.length) {
+      win.close();
+      return { sent: false, result: null, failed };
+    }
     const posted = ready.then(() => {
       if (signal.aborted) {
         return null;
@@ -398,10 +434,24 @@
       return answer;
     });
     const timeout = new Promise((resolve) => setTimeout(resolve, RESULT_TIMEOUT_MS, null));
-    return { result: await Promise.race([posted, timeout]), failed };
+    const result = await Promise.race([posted, timeout]);
+    if (!result) {
+      win.close();
+    }
+    return { sent: true, result, failed };
   }
 
-  function resultMessage(result, downloadFailed) {
+  function failureList(failed) {
+    return failed.map((f) => `${f.name} (${f.reason})`).join(', ');
+  }
+
+  function resultMessage({ sent, result, failed: downloadFailed }) {
+    if (!sent) {
+      return [
+        `Nothing was sent to GiesChat. Couldn't download: ${failureList(downloadFailed)}. Choose Send to GiesChat to try again.`,
+        'err',
+      ];
+    }
     if (!result) {
       return ["GiesChat didn't answer. Check the GiesChat tab and try again.", 'err'];
     }
@@ -411,31 +461,38 @@
         'err',
       ];
     }
-    const failed = downloadFailed.concat(result.failed.map((f) => f.name));
+    const failed = downloadFailed.concat(result.failed);
+    const agent = result.agentName || 'your GiesChat agent';
     const lines = [
-      `Sent ${plural(result.added.length, 'item')} to ${result.agentName}. Switch back to your GiesChat tab to see them.`,
+      result.added.length
+        ? `Sent ${plural(result.added.length, 'item')} to ${agent}. Switch back to your GiesChat tab to see them.`
+        : `Nothing new was added to ${agent}.`,
       result.skipped.length ? `Skipped (already there): ${result.skipped.join(', ')}` : null,
-      failed.length ? `Couldn't add: ${failed.join(', ')}` : null,
+      failed.length ? `Couldn't add: ${failureList(failed)}` : null,
     ];
     return [lines.filter(Boolean).join('\n'), failed.length ? 'err' : 'ok'];
   }
 
-  function renderChecklist(ui, origin, api, { course, files, pages, assignments }) {
-    const readable = files.filter(isReadableFile);
-    const unreadable = files.length - readable.length;
+  function renderChecklist(ui, origin, api, { course, files, pages, assignments, folders }) {
+    const foldersById = new Map(folders.map((folder) => [folder.id, folder]));
+    const now = new Date();
+    const hidden = (kind, item) => isHidden(kind, item, foldersById, now);
+    const missing = (what) => `Canvas didn't return the course's ${what}.`;
+    const readable = (files || []).filter(isReadableFile);
+    const unreadable = files ? files.length - readable.length : 0;
+    const fileNote = unreadable
+      ? `Not shown: ${plural(unreadable, 'file')} GiesChat can't read (videos, images, archives).`
+      : null;
     const groups = [
-      renderGroup(
-        'file',
-        readable,
-        unreadable
-          ? `Not shown: ${plural(unreadable, 'file')} GiesChat can't read (videos, images, archives).`
-          : null,
-      ),
-      renderGroup('page', pages, null),
+      renderGroup('file', readable, files ? fileNote : missing('files'), hidden),
+      renderGroup('page', pages || [], pages ? null : missing('pages'), hidden),
       renderGroup(
         'assignment',
-        assignments,
-        'Saved together as one document. Due dates are copied as of today; if they change in Canvas, import again.',
+        assignments || [],
+        assignments
+          ? 'Saved together as one document. Due dates are copied as of today; if they change in Canvas, import again.'
+          : missing('assignments'),
+        hidden,
       ),
     ];
     const rows = groups.flatMap((group) => group.rows);
@@ -494,8 +551,7 @@
       say(ui.msg, `Downloading ${plural(picked.length, 'item')} from Canvas\u2026`, 'busy');
       try {
         const jobs = buildJobs(picked, api, course);
-        const { result, failed } = await handOff(relay.win, origin, course, jobs, ui.signal);
-        say(ui.msg, ...resultMessage(result, failed));
+        say(ui.msg, ...resultMessage(await handOff(relay.win, origin, course, jobs, ui.signal)));
       } finally {
         setBusy(false);
       }
@@ -562,6 +618,8 @@
       courseIdFrom,
       isReadableFile,
       isHidden,
+      fileType,
+      KINDS,
       safeName,
       escapeHtml,
       pageHtml,
@@ -569,6 +627,9 @@
       assignmentsFileName,
       downloadAll,
       openRelay,
+      loadCourse,
+      handOff,
+      resultMessage,
     };
   } else {
     run(new URL(document.currentScript.src).origin);
