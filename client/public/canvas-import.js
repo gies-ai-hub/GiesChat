@@ -861,6 +861,16 @@
     );
   }
 
+  // Where the files go. Read through Document.prototype: a named element on the Canvas page, such as
+  // <embed name="currentScript" src="https://evil.example"> in a student's discussion reply, shadows
+  // document.currentScript and would otherwise send the professor's files to that site.
+  function gieschatOrigin(doc) {
+    const script = Object.getOwnPropertyDescriptor(Document.prototype, 'currentScript').get.call(
+      doc,
+    );
+    return new URL(script.src).origin;
+  }
+
   if (typeof module === 'object' && module.exports) {
     // ponytail: CommonJS guard so Jest can test the helpers; a page defining a global module would break it
     module.exports = {
@@ -885,8 +895,9 @@
       loadCourse,
       handOff,
       resultMessage,
+      gieschatOrigin,
     };
   } else {
-    run(new URL(document.currentScript.src).origin);
+    run(gieschatOrigin(document));
   }
 })();

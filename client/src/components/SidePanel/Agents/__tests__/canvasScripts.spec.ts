@@ -423,6 +423,22 @@ describe('canvas-import.js', () => {
     });
   });
 
+  it('takes the GiesChat origin from the real script, not a named element on the Canvas page', () => {
+    const script = document.createElement('script');
+    script.src = 'https://gieschat.example/canvas-import.js?v=1';
+    const getter = jest.spyOn(Document.prototype, 'currentScript', 'get').mockReturnValue(script);
+    const embed = document.createElement('embed');
+    embed.src = 'https://evil.example/x';
+    // what <embed name="currentScript"> does to document in a browser
+    Object.defineProperty(document, 'currentScript', { value: embed, configurable: true });
+    try {
+      expect(s.gieschatOrigin(document)).toBe('https://gieschat.example');
+    } finally {
+      delete (document as unknown as { currentScript?: unknown }).currentScript;
+      getter.mockRestore();
+    }
+  });
+
   describe('resultMessage', () => {
     const blocked = { name: 'a.pdf', reason: "Canvas didn't let GiesChat download this file" };
 
