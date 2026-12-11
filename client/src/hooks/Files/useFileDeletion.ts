@@ -1,6 +1,6 @@
 import debounce from 'lodash/debounce';
 import { FileSources, EToolResources, removeNullishValues } from 'librechat-data-provider';
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type * as t from 'librechat-data-provider';
 import type { UseMutateAsyncFunction } from '@tanstack/react-query';
 import type { ExtendedFile, GenericSetter } from '~/common';
@@ -20,7 +20,11 @@ const useFileDeletion = ({
   assistant_id?: string;
   tool_resource?: EToolResources;
 }) => {
-  const [_batch, setFileDeleteBatch] = useState<t.BatchFile[]>([]);
+  /**
+   * A ref, not state: queued from the click itself, so the removal that empties the list
+   * (and unmounts it in the same update) is still in the batch the cleanup flushes.
+   */
+  const batch = useRef<t.BatchFile[]>([]);
   const setFilesToDelete = useSetFilesToDelete();
 
   const executeBatchDelete = useCallback(
@@ -42,7 +46,7 @@ const useFileDeletion = ({
       });
       console.log('Deleting files:', filesToDelete, payload);
       mutateAsync({ files: filesToDelete, ...payload });
-      setFileDeleteBatch([]);
+      batch.current = [];
     },
     [mutateAsync],
   );
@@ -50,10 +54,11 @@ const useFileDeletion = ({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const debouncedDelete = useCallback(debounce(executeBatchDelete, 1000), []);
 
-  useEffect(() => {
-    // Cleanup function for debouncedDelete when component unmounts or before re-render
-    return () => debouncedDelete.cancel();
-  }, [debouncedDelete]);
+  /**
+   * Sends, never drops, a removal still waiting when the list unmounts: removing the last
+   * chip or closing the dialog within the debounce window used to lose it silently.
+   */
+  useEffect(() => () => debouncedDelete.flush(), [debouncedDelete]);
 
   const deleteFile = useCallback(
     ({ file: _file, setFiles }: { file: ExtendedFile | t.TFile; setFiles?: FileMapSetter }) => {
@@ -98,15 +103,12 @@ const useFileDeletion = ({
         return;
       }
 
-      setFileDeleteBatch((prevBatch) => {
-        const newBatch = [...prevBatch, file];
-        debouncedDelete({
-          filesToDelete: newBatch,
-          agent_id,
-          assistant_id,
-          tool_resource,
-        });
-        return newBatch;
+      batch.current = [...batch.current, file];
+      debouncedDelete({
+        filesToDelete: batch.current,
+        agent_id,
+        assistant_id,
+        tool_resource,
       });
     },
     [debouncedDelete, setFilesToDelete, agent_id, assistant_id, tool_resource],
@@ -153,14 +155,11 @@ const useFileDeletion = ({
         });
       }
 
-      setFileDeleteBatch((prevBatch) => {
-        const newBatch = [...prevBatch, ...batchFiles];
-        debouncedDelete({
-          filesToDelete: newBatch,
-          agent_id,
-          assistant_id,
-        });
-        return newBatch;
+      batch.current = [...batch.current, ...batchFiles];
+      debouncedDelete({
+        filesToDelete: batch.current,
+        agent_id,
+        assistant_id,
       });
     },
     [debouncedDelete, setFilesToDelete, agent_id, assistant_id],

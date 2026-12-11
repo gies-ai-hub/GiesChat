@@ -44,23 +44,35 @@
     return rows.filter((row) => row.isAuthor || row.isCoAdmin || !row.isCollaborator);
   }
 
-  /** Splits the files the way File Context does: names already on the agent are skipped, the rest fill the limit. */
+  /**
+   * Splits the files the way File Context does. A name already on the agent replaces that document
+   * (`older` lists the copies to detach once the new one is saved) and takes no room under the limit.
+   * A name sent twice is skipped, and new names fill the room left.
+   */
   function planUpload(files, existing) {
-    const seen = new Set(existing.map((file) => file.filename));
+    const byName = existing.reduce(
+      (map, file) => map.set(file.filename, [...(map.get(file.filename) || []), file]),
+      new Map(),
+    );
     const room = DOCUMENT_LIMIT - existing.filter((file) => !file.metadata?.sourceUrl).length;
+    const seen = new Set();
     return files.reduce(
       (plan, file) => {
+        const older = byName.get(file.name) || [];
         if (seen.has(file.name)) {
           plan.skipped.push(file.name);
-        } else if (plan.accepted.length >= room) {
+        } else if (older.length === 0 && plan.accepted.length - plan.older.size >= room) {
           plan.failed.push({ name: file.name, reason: LIMIT_REASON });
         } else {
           plan.accepted.push(file);
+          if (older.length > 0) {
+            plan.older.set(file.name, older);
+          }
         }
         seen.add(file.name);
         return plan;
       },
-      { accepted: [], skipped: [], failed: [] },
+      { accepted: [], older: new Map(), skipped: [], failed: [] },
     );
   }
 
@@ -103,6 +115,26 @@
         form.append('agent_id', agentId);
         form.append('tool_resource', 'context');
         return call('/api/files', { method: 'POST', body: form });
+      },
+      /** Detaches documents from the agent; the files themselves stay, as with Remove in File Context. */
+      async detach(agentId, files) {
+        const res = await fetchImpl('/api/files', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            agent_id: agentId,
+            tool_resource: 'context',
+            files: files.map(({ file_id, filepath, source, embedded }) => ({
+              file_id,
+              filepath,
+              source: source || 'local',
+              embedded: Boolean(embedded),
+            })),
+          }),
+        });
+        if (!res.ok) {
+          throw await failure(res);
+        }
       },
     };
   }
@@ -296,7 +328,7 @@
         }
       };
 
-      const outcome = ({ agentName, added, skipped, failed }) => {
+      const outcome = ({ agentName, added, replaced, notReplaced, skipped, failed }) => {
         const total = files.length;
         const title =
           added.length === total
@@ -304,12 +336,16 @@
             : added.length
               ? `Added ${added.length} of ${plural(total, 'item')} to ${agentName}`
               : `No items were added to ${agentName}`;
-        const tone = failed.length ? 'warn' : skipped.length ? 'info' : 'ok';
+        const tone = failed.length || notReplaced.length ? 'warn' : skipped.length ? 'info' : 'ok';
         const lead = failed.length
           ? "Some items couldn't be added."
-          : skipped.length
-            ? 'Some items were already on this agent.'
-            : 'Every item was added.';
+          : notReplaced.length
+            ? "Some older copies couldn't be removed."
+            : skipped.length
+              ? 'Some items were listed twice.'
+              : replaced.length
+                ? 'Every item was added, replacing the older copies.'
+                : 'Every item was added.';
         const list = (heading, items) =>
           items.length
             ? [
@@ -326,7 +362,12 @@
         box.className = `box ${tone}`;
         box.replaceChildren(
           el('p', {}, [lead]),
-          ...list('Already on this agent, so skipped', skipped),
+          ...list('Replaced the older copy of', replaced),
+          ...list(
+            'Older copy still there: it now appears twice in GiesChat, so remove the first one',
+            notReplaced,
+          ),
+          ...list('Listed twice, so skipped', skipped),
           ...list(
             "Couldn't add",
             failed.map(({ name, reason }) => `${name}: ${reason}`),
@@ -357,6 +398,7 @@
         }
         const added = [];
         const failed = [...plan.failed];
+        const stale = [];
         bar.max = Math.max(plan.accepted.length, 1);
         let lastSaid = Date.now();
         // ponytail: one upload at a time keeps progress honest and stays under the upload limiter; parallelize if large sends feel slow
@@ -365,6 +407,7 @@
           try {
             await api.upload(agent.agent_id, file);
             added.push(file.name);
+            stale.push(...(plan.older.get(file.name) || []));
           } catch (error) {
             failed.push({ name: file.name, reason: error.message });
           }
@@ -374,10 +417,25 @@
             say(`${index + 1} of ${plan.accepted.length} added.`);
           }
         }
+        /** Only older copies whose new copy was saved, so a failed upload never costs the agent a document. */
+        const staleNames = [...new Set(stale.map((file) => file.filename))];
+        let replaced = [];
+        let notReplaced = [];
+        if (stale.length > 0) {
+          line.textContent = 'Removing the older copies…';
+          try {
+            await api.detach(agent.agent_id, stale);
+            replaced = staleNames;
+          } catch {
+            notReplaced = staleNames;
+          }
+        }
         const result = {
           agentId: agent.agent_id,
           agentName: agent.name,
           added,
+          replaced,
+          notReplaced,
           skipped: plan.skipped,
           failed,
         };

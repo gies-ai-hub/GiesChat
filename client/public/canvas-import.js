@@ -1145,11 +1145,18 @@
     const failed = downloadFailed.concat(result.failed);
     const agent = result.agentName || 'your GiesChat agent';
     const picked = result.via === 'picker';
+    /** Sent only by a relay that replaces same-name documents; older relays leave them out. */
+    const replaced = result.replaced || [];
+    const notReplaced = result.notReplaced || [];
     const lines = [
       result.added.length
         ? `Sent ${plural(result.added.length, 'item')} to ${agent}.${picked ? '' : ' Switch back to your GiesChat tab to see them.'}`
         : `Nothing new was added to ${agent}.`,
-      result.skipped.length ? `Skipped (already there): ${result.skipped.join(', ')}` : null,
+      replaced.length ? `Replaced the older copy of: ${replaced.join(', ')}` : null,
+      notReplaced.length
+        ? `Couldn't remove the older copy of: ${notReplaced.join(', ')}. It now appears twice in GiesChat; remove the first one.`
+        : null,
+      result.skipped.length ? `Skipped (listed twice): ${result.skipped.join(', ')}` : null,
       failed.length ? `Couldn't add: ${failureList(failed)}` : null,
     ];
     const link =
@@ -1159,7 +1166,10 @@
             text: 'Open it in GiesChat',
           }
         : null;
-    const message = [lines.filter(Boolean).join('\n'), failed.length ? 'err' : 'ok'];
+    const message = [
+      lines.filter(Boolean).join('\n'),
+      failed.length || notReplaced.length ? 'err' : 'ok',
+    ];
     return link ? [...message, link] : message;
   }
 

@@ -2,10 +2,13 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 } from 'uuid';
 import { flushSync } from 'react-dom';
 import * as Ariakit from '@ariakit/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Folder, GraduationCap, Plus, Info, X } from 'lucide-react';
 import { DropdownPopup, SharePointIcon, TooltipAnchor, useToastContext } from '@librechat/client';
 import {
+  QueryKeys,
   dataService,
+  FileSources,
   EModelEndpoint,
   EToolResources,
   mergeFileConfig,
@@ -32,6 +35,20 @@ const addButtonClassName = cn(
   'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-text-secondary',
 );
 
+const nameOf = (file: ExtendedFile) => file.filename ?? file.file?.name;
+
+const listNames = (names: (string | undefined)[]) =>
+  [...new Set(names.filter((name): name is string => !!name))].join(', ');
+
+/** A toast raised in a hidden tab is never spoken (its announcer waits on animation frames). */
+const whenVisible = (show: () => void) => {
+  if (document.visibilityState === 'visible') {
+    show();
+    return;
+  }
+  document.addEventListener('visibilitychange', show, { once: true });
+};
+
 /** Module scope, so chips keep their identity (and focus) across renders. */
 const FileRowWrapper = ({ children }: { children: React.ReactNode }) => (
   <div className="flex flex-wrap gap-2">{children}</div>
@@ -54,6 +71,7 @@ function FileContext({
 }) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
+  const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<Map<string, ExtendedFile>>(new Map());
   const fileHandlingState = useMemo(() => ({ files, setFiles, conversation: null }), [files]);
@@ -222,12 +240,54 @@ function FileContext({
       stageFiles(selected);
     }
   };
+  /**
+   * Uploads first, then detaches each older copy whose new copy is now on the agent,
+   * so a failed upload never costs the agent the document it replaces.
+   */
+  const uploadReplacing = async (accepted: File[], older: ExtendedFile[], summary: string) => {
+    await handleFiles(accepted);
+    if (older.length === 0) {
+      return;
+    }
+    const olderIds = new Set(older.map(({ file_id }) => file_id));
+    let names = listNames(older.map(nameOf));
+    try {
+      const current = await dataService.getAgentFiles(agent_id);
+      const landed = new Set(
+        current.filter(({ file_id }) => !olderIds.has(file_id)).map(({ filename }) => filename),
+      );
+      const stale = current.filter(
+        ({ file_id, filename }) => olderIds.has(file_id) && landed.has(filename),
+      );
+      if (stale.length === 0) {
+        return;
+      }
+      names = listNames(stale.map(({ filename }) => filename));
+      await dataService.deleteFiles({
+        files: stale.map(({ file_id, filepath, source, embedded }) => ({
+          file_id,
+          filepath,
+          source: source ?? FileSources.local,
+          embedded,
+        })),
+        agent_id,
+        tool_resource: EToolResources.context,
+      });
+      void queryClient.refetchQueries([QueryKeys.agent, agent_id]);
+      announce(`${summary} ${localize('com_ui_canvas_replaced', { 0: names })}`);
+    } catch {
+      const message = localize('com_ui_canvas_replace_failed', { 0: names });
+      announce(`${summary} ${message}`);
+      whenVisible(() => showToast({ message, status: 'error' }));
+    }
+  };
+
   const receiveCanvasFiles = (incoming: File[]): Omit<CanvasImportResult, 'agentName'> => {
+    const saved = Array.from(files.values());
     const existingNames = new Set(
-      [
-        ...Array.from(files.values(), (file) => file.filename ?? file.file?.name),
-        ...pendingFiles.map(({ file }) => file.name),
-      ].filter((name): name is string => name != null),
+      [...saved.map(nameOf), ...pendingFiles.map(({ file }) => file.name)].filter(
+        (name): name is string => name != null,
+      ),
     );
     const limit = fileLimit ?? endpointFileConfig.fileLimit ?? Infinity;
     const firstError = (fileList: File[]) => {
@@ -252,6 +312,7 @@ function FileContext({
     /** Files that pass one by one can still exceed the total size together, and the upload rejects the whole batch. */
     const batchError = partitioned.accepted.length > 0 ? firstError(partitioned.accepted) : null;
     const accepted = batchError == null ? partitioned.accepted : [];
+    const replaced = new Set(batchError == null ? partitioned.replaced : []);
     const failed =
       batchError == null
         ? partitioned.failed
@@ -259,11 +320,6 @@ function FileContext({
             ...partitioned.failed,
             ...partitioned.accepted.map((file) => ({ name: file.name, reason: batchError })),
           ];
-    if (accepted.length > 0 && agentExists) {
-      void handleFiles(accepted);
-    } else if (accepted.length > 0) {
-      stageFiles(accepted);
-    }
     const result = {
       added: accepted.map((file) => file.name),
       skipped,
@@ -272,7 +328,7 @@ function FileContext({
         reason: localize(reason as TranslationKeys) || reason,
       })),
     };
-    announce(
+    const summary =
       [
         result.added.length > 0 && localize('com_ui_canvas_added', { 0: result.added.length }),
         skipped.length > 0 && localize('com_ui_canvas_skipped', { 0: skipped.join(', ') }),
@@ -280,10 +336,23 @@ function FileContext({
           localize('com_ui_canvas_failed', {
             0: result.failed.map(({ name, reason }) => `${name} (${reason})`).join(', '),
           }),
+        !agentExists &&
+          replaced.size > 0 &&
+          localize('com_ui_canvas_replaced', { 0: listNames([...replaced]) }),
       ]
         .filter(Boolean)
-        .join(' ') || localize('com_ui_canvas_none'),
-    );
+        .join(' ') || localize('com_ui_canvas_none');
+    announce(summary);
+    if (accepted.length > 0 && agentExists) {
+      const older = saved.filter((file) => replaced.has(nameOf(file) ?? ''));
+      void uploadReplacing(accepted, older, summary);
+    } else if (accepted.length > 0) {
+      /** Already checked above, so staged directly rather than through `stageFiles`. */
+      setPendingContextFiles((current) => [
+        ...current.filter(({ file }) => !replaced.has(file.name)),
+        ...accepted.map((file) => ({ id: v4(), file })),
+      ]);
+    }
     return result;
   };
 

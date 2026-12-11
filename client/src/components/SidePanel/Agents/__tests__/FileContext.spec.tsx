@@ -1,9 +1,10 @@
 import React from 'react';
 import { useForm, FormProvider } from 'react-hook-form';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { EModelEndpoint, mergeFileConfig } from 'librechat-data-provider';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { TEndpointsConfig } from 'librechat-data-provider';
-import type { AgentForm } from '~/common';
+import type { AgentForm, ExtendedFile } from '~/common';
 import { CANVAS_CHANNEL } from '../canvas';
 import FileContext from '../FileContext';
 
@@ -16,6 +17,20 @@ let mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } }
 
 let mockPendingFiles: { id: string; file: File }[] = [];
 const mockSetPendingFiles = jest.fn();
+const mockGetAgentFiles = jest.fn();
+const mockDeleteFiles = jest.fn();
+
+jest.mock('librechat-data-provider', () => {
+  const actual = jest.requireActual('librechat-data-provider');
+  return {
+    ...actual,
+    dataService: {
+      ...actual.dataService,
+      getAgentFiles: (...args: unknown[]) => mockGetAgentFiles(...args),
+      deleteFiles: (...args: unknown[]) => mockDeleteFiles(...args),
+    },
+  };
+});
 
 jest.mock('~/Providers', () => ({
   useAgentPanelContext: () => ({
@@ -33,7 +48,8 @@ jest.mock('~/data-provider', () => ({
 jest.mock('~/hooks', () => ({
   useAgentFileConfig: jest.requireActual('~/hooks/Agents/useAgentFileConfig').default,
   useLocalize: () => (key: string) => key,
-  useLazyEffect: () => {},
+  useLazyEffect: (effect: () => void, deps: unknown[]) =>
+    jest.requireActual('react').useEffect(effect, deps),
 }));
 
 const mockHandleFiles = jest.fn();
@@ -144,7 +160,12 @@ function Wrapper({ provider, children }: { provider?: string; children: React.Re
   const methods = useForm<AgentForm>({
     defaultValues: { provider: provider as AgentForm['provider'] },
   });
-  return <FormProvider {...methods}>{children}</FormProvider>;
+  const [queryClient] = React.useState(() => new QueryClient());
+  return (
+    <QueryClientProvider client={queryClient}>
+      <FormProvider {...methods}>{children}</FormProvider>
+    </QueryClientProvider>
+  );
 }
 
 describe('FileContext', () => {
@@ -271,12 +292,23 @@ describe('FileContext', () => {
 
   describe('Import from Canvas', () => {
     const pdf = (name: string, body = 'x') => new File([body], name, { type: 'application/pdf' });
-    const renderCanvas = (agentId: string, canvasImport = true) =>
+    const renderCanvas = (agentId: string, canvasImport = true, files?: [string, ExtendedFile][]) =>
       render(
         <Wrapper>
-          <FileContext agent_id={agentId} canvasImport={canvasImport} />
+          <FileContext agent_id={agentId} canvasImport={canvasImport} files={files} />
         </Wrapper>,
       );
+    const savedDoc = (file_id: string, filename: string): [string, ExtendedFile] => [
+      file_id,
+      { file_id, filename, filepath: 'document_parser', source: 'text', progress: 1, size: 1 },
+    ];
+    const record = (file_id: string, filename: string) => ({
+      file_id,
+      filename,
+      filepath: 'document_parser',
+      source: 'text',
+      embedded: false,
+    });
     const sendFromCanvas = (files: File[]) =>
       new MemoryChannel(CANVAS_CHANNEL).postMessage({
         type: 'files',
@@ -288,6 +320,9 @@ describe('FileContext', () => {
     beforeEach(() => {
       mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
       mockSetPendingFiles.mockClear();
+      mockHandleFiles.mockReset().mockResolvedValue(undefined);
+      mockGetAgentFiles.mockReset();
+      mockDeleteFiles.mockReset().mockResolvedValue({});
       mockPendingFiles = [];
     });
 
@@ -363,15 +398,72 @@ describe('FileContext', () => {
       );
     });
 
-    it('states what was skipped when nothing new was added', async () => {
-      mockPendingFiles = [{ id: 'p1', file: pdf('syllabus.pdf') }];
+    it('replaces a staged file that has the same name', async () => {
+      const kept = { id: 'p0', file: pdf('rubric.pdf') };
+      mockPendingFiles = [kept, { id: 'p1', file: pdf('syllabus.pdf') }];
       renderCanvas('ephemeral');
       fireEvent.click(screen.getByRole('button', { name: 'com_files_upload_canvas' }));
-      sendFromCanvas([pdf('syllabus.pdf')]);
+      const fresh = pdf('syllabus.pdf', 'new');
+      sendFromCanvas([fresh]);
+      await waitFor(() => expect(mockSetPendingFiles).toHaveBeenCalledTimes(1));
+      const update = mockSetPendingFiles.mock.calls[0][0];
+      const staged = update(mockPendingFiles).map(({ file }: { file: File }) => file);
+      expect(staged).toEqual([kept.file, fresh]);
       await waitFor(() =>
-        expect(screen.getByRole('status')).toHaveTextContent('com_ui_canvas_skipped'),
+        expect(screen.getByRole('status')).toHaveTextContent('com_ui_canvas_replaced'),
       );
-      expect(screen.getByRole('status')).not.toHaveTextContent('com_ui_canvas_added');
+    });
+
+    it('replaces a saved document once its new copy is on the agent', async () => {
+      mockGetAgentFiles.mockResolvedValue([
+        record('old1', 'Module 1 Overview.pdf'),
+        record('keep', 'Syllabus.pdf'),
+        record('new1', 'Module 1 Overview.pdf'),
+      ]);
+      renderCanvas('agent_1', true, [
+        savedDoc('old1', 'Module 1 Overview.pdf'),
+        savedDoc('keep', 'Syllabus.pdf'),
+      ]);
+      fireEvent.click(screen.getByRole('button', { name: 'com_files_upload_canvas' }));
+      const fresh = pdf('Module 1 Overview.pdf');
+      sendFromCanvas([fresh]);
+      await waitFor(() => expect(mockDeleteFiles).toHaveBeenCalledTimes(1));
+      expect(mockHandleFiles).toHaveBeenCalledWith([fresh]);
+      expect(mockGetAgentFiles).toHaveBeenCalledWith('agent_1');
+      expect(mockDeleteFiles).toHaveBeenCalledWith({
+        files: [{ file_id: 'old1', filepath: 'document_parser', source: 'text', embedded: false }],
+        agent_id: 'agent_1',
+        tool_resource: 'context',
+      });
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('com_ui_canvas_replaced'),
+      );
+      expect(screen.getByRole('status')).toHaveTextContent('com_ui_canvas_added');
+    });
+
+    it('keeps the older copy when the new one did not upload', async () => {
+      mockGetAgentFiles.mockResolvedValue([record('old1', 'Module 1 Overview.pdf')]);
+      renderCanvas('agent_1', true, [savedDoc('old1', 'Module 1 Overview.pdf')]);
+      fireEvent.click(screen.getByRole('button', { name: 'com_files_upload_canvas' }));
+      sendFromCanvas([pdf('Module 1 Overview.pdf')]);
+      await waitFor(() => expect(mockGetAgentFiles).toHaveBeenCalledTimes(1));
+      expect(mockDeleteFiles).not.toHaveBeenCalled();
+      expect(screen.getByRole('status')).not.toHaveTextContent('com_ui_canvas_replaced');
+    });
+
+    it('says so in the status line when the older copy could not be removed', async () => {
+      mockGetAgentFiles.mockResolvedValue([
+        record('old1', 'Module 1 Overview.pdf'),
+        record('new1', 'Module 1 Overview.pdf'),
+      ]);
+      mockDeleteFiles.mockRejectedValue(new Error('500'));
+      renderCanvas('agent_1', true, [savedDoc('old1', 'Module 1 Overview.pdf')]);
+      fireEvent.click(screen.getByRole('button', { name: 'com_files_upload_canvas' }));
+      sendFromCanvas([pdf('Module 1 Overview.pdf')]);
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('com_ui_canvas_replace_failed'),
+      );
+      expect(screen.getByRole('status')).toHaveTextContent('com_ui_canvas_added');
     });
 
     it('never announces an empty status when Canvas sends no files', async () => {

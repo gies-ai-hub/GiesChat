@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { FileSources } from 'librechat-data-provider';
 import type { ExtendedFile } from '~/common';
@@ -7,6 +7,12 @@ import FileRow from '../FileRow';
 
 jest.mock('~/hooks', () => ({
   useLocalize: jest.fn(),
+}));
+
+const mockShowToast = jest.fn();
+jest.mock('@librechat/client', () => ({
+  ...jest.requireActual('@librechat/client'),
+  useToastContext: () => ({ showToast: mockShowToast }),
 }));
 
 jest.mock('~/data-provider', () => ({
@@ -37,10 +43,11 @@ jest.mock('../Image', () => {
 });
 
 jest.mock('../FileContainer', () => {
-  return function MockFileContainer({ file }: any) {
+  return function MockFileContainer({ file, onDelete }: any) {
     return (
       <div data-testid="mock-file-container">
         <span data-testid="file-name">{file.filename}</span>
+        <button type="button" onClick={onDelete}>{`remove ${file.filename}`}</button>
       </div>
     );
   };
@@ -358,6 +365,38 @@ describe('FileRow', () => {
       expect(imageUrl).toBe(
         '/images/68c98b26901ebe2d87c193a2/c0fe1b93-ba3d-456c-80be-9a492bfd9ed0__image.png',
       );
+    });
+  });
+
+  describe('removal errors', () => {
+    const failRemoval = (error: unknown) => {
+      mockUseLocalize.mockReturnValue((key: string, vars?: Record<string, string>) =>
+        vars ? `${key} ${vars[0]}` : key,
+      );
+      const file = createMockFile({
+        file_id: 'doc-1',
+        filename: 'Syllabus.pdf',
+        type: 'application/pdf',
+      });
+      renderFileRow(new Map([[file.file_id, file]]));
+      fireEvent.click(screen.getByRole('button', { name: 'remove Syllabus.pdf' }));
+      const { onError } = mockUseDeleteFilesMutation.mock.calls.at(-1)[0];
+      onError(error, {
+        files: [{ file_id: 'doc-1', filepath: 'x', source: FileSources.local, embedded: false }],
+      });
+    };
+
+    it('names the files a failed removal left in place', () => {
+      failRemoval(new Error('500'));
+      expect(mockShowToast).toHaveBeenLastCalledWith({
+        message: 'com_ui_delete_files_error Syllabus.pdf',
+        status: 'error',
+      });
+    });
+
+    it('leaves a refused removal to the shared not-allowed toast', () => {
+      failRemoval({ response: { status: 403 } });
+      expect(mockShowToast).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'error' }));
     });
   });
 });

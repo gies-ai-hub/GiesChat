@@ -760,8 +760,30 @@ describe('canvas-import.js', () => {
       expect(text).toBe(
         [
           'Nothing new was added to Case Coach.',
-          'Skipped (already there): b.pdf',
+          'Skipped (listed twice): b.pdf',
           "Couldn't add: a.pdf (Canvas didn't let GiesChat download this file), c.pdf (too large)",
+        ].join('\n'),
+      );
+      expect(tone).toBe('err');
+    });
+
+    it('names the documents it replaced, and any older copy it could not remove', () => {
+      const result = {
+        ok: true,
+        via: 'picker',
+        agentName: 'Case Coach',
+        added: ['a.pdf', 'b.pdf'],
+        replaced: ['a.pdf'],
+        notReplaced: ['b.pdf'],
+        skipped: [],
+        failed: [],
+      };
+      const [text, tone] = s.resultMessage({ sent: true, result, failed: [] });
+      expect(text).toBe(
+        [
+          'Sent 2 items to Case Coach.',
+          'Replaced the older copy of: a.pdf',
+          "Couldn't remove the older copy of: b.pdf. It now appears twice in GiesChat; remove the first one.",
         ].join('\n'),
       );
       expect(tone).toBe('err');
@@ -878,7 +900,7 @@ describe('canvas-relay.js', () => {
     ]);
   });
 
-  it('skips names already on the agent and fills only the room left under the limit', () => {
+  it('replaces names already on the agent, skips a name sent twice, and fills only the room left', () => {
     const existing = [
       ...Array.from({ length: r.DOCUMENT_LIMIT - 1 }, (_, i) => ({ filename: `doc${i}.pdf` })),
       { filename: 'site.md', metadata: { sourceUrl: 'https://example.edu' } },
@@ -887,8 +909,9 @@ describe('canvas-relay.js', () => {
       (name) => new File(['x'], name),
     );
     const plan = r.planUpload(incoming, existing);
-    expect(plan.accepted.map((file: File) => file.name)).toEqual(['new.pdf']);
-    expect(plan.skipped).toEqual(['doc1.pdf', 'new.pdf']);
+    expect(plan.accepted.map((file: File) => file.name)).toEqual(['doc1.pdf', 'new.pdf']);
+    expect([...plan.older.entries()]).toEqual([['doc1.pdf', [existing[1]]]]);
+    expect(plan.skipped).toEqual(['new.pdf']);
     expect(plan.failed).toEqual([
       {
         name: 'more.pdf',
@@ -964,10 +987,18 @@ describe('canvas-relay.js', () => {
       Object.defineProperty(event, 'source', { value: source });
       window.dispatchEvent(event);
     };
+    const callKey = (url: string, init: RequestInit) => {
+      if (url !== '/api/files') {
+        return url;
+      }
+      if (init.method === 'DELETE') {
+        return 'detach';
+      }
+      return `upload:${((init.body as FormData).get('file') as File).name}`;
+    };
     const fakeFetch = (url: string, init: RequestInit = {}) => {
       calls.push({ url, init });
-      const key =
-        url === '/api/files' ? `upload:${((init.body as FormData).get('file') as File).name}` : url;
+      const key = callKey(url, init);
       const { ok = true, status = 200, body = {} } = replies[key] ?? {};
       return Promise.resolve({
         ok,
@@ -996,7 +1027,17 @@ describe('canvas-relay.js', () => {
       replies = {
         '/api/auth/refresh': { body: { token: 'tok' } },
         '/api/admin/usage/agents': { body: { agents } },
-        '/api/files/agent/agent_a': { body: [{ filename: 'b.pdf' }] },
+        '/api/files/agent/agent_a': {
+          body: [
+            {
+              file_id: 'old-b',
+              filename: 'b.pdf',
+              filepath: 'document_parser',
+              source: 'text',
+              embedded: false,
+            },
+          ],
+        },
         'upload:c.pdf': { ok: false, status: 400, body: { message: 'File type not supported' } },
       };
       MemoryChannel.open = [];
@@ -1074,15 +1115,20 @@ describe('canvas-relay.js', () => {
             via: 'picker',
             agentId: 'agent_a',
             agentName: 'Case Coach',
-            added: ['a.pdf'],
-            skipped: ['b.pdf'],
+            added: ['a.pdf', 'b.pdf'],
+            replaced: ['b.pdf'],
+            notReplaced: [],
+            skipped: [],
             failed: [{ name: 'c.pdf', reason: 'File type not supported' }],
           },
           canvas,
         ],
       ]);
       expect(visible()).toEqual(['done']);
-      expect(document.activeElement?.textContent).toBe('Added 1 of 3 items to Case Coach');
+      expect(document.activeElement?.textContent).toBe('Added 2 of 3 items to Case Coach');
+      expect(document.getElementById('outcome')?.textContent).toContain(
+        'Replaced the older copy ofb.pdf',
+      );
       expect(document.getElementById('outcome')?.className).toBe('box warn');
       expect(document.getElementById('open-agent')?.getAttribute('href')).toBe(
         '/admin?agent=agent_a',
@@ -1092,12 +1138,50 @@ describe('canvas-relay.js', () => {
         agentId: 'agent_a',
       });
 
-      const uploads = calls.filter((call) => call.url === '/api/files');
-      expect(uploads).toHaveLength(2);
+      const uploads = calls.filter(
+        (call) => call.url === '/api/files' && call.init.method !== 'DELETE',
+      );
+      expect(uploads).toHaveLength(3);
+      const detach = calls.filter((call) => call.init.method === 'DELETE');
+      expect(detach).toHaveLength(1);
+      expect(JSON.parse(detach[0].init.body as string)).toEqual({
+        agent_id: 'agent_a',
+        tool_resource: 'context',
+        files: [{ file_id: 'old-b', filepath: 'document_parser', source: 'text', embedded: false }],
+      });
       const form = uploads[0].init.body as FormData;
       expect([form.get('agent_id'), form.get('tool_resource')]).toEqual(['agent_a', 'context']);
       expect((uploads[0].init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
       expect(window.close).not.toHaveBeenCalled();
+    });
+
+    it('keeps the older copy when its new copy fails, and says so when removing it fails', async () => {
+      replies['upload:a.pdf'] = { ok: false, status: 400, body: { message: 'too large' } };
+      replies['/api/files/agent/agent_a'] = {
+        body: ['a.pdf', 'b.pdf'].map((filename) => ({
+          file_id: `old-${filename}`,
+          filename,
+          filepath: 'document_parser',
+          source: 'text',
+          embedded: false,
+        })),
+      };
+      replies.detach = { ok: false, status: 500, body: { message: 'boom' } };
+      await toPicker();
+      posted = [];
+      document.getElementById('pick')?.dispatchEvent(new Event('submit', { cancelable: true }));
+      await flush();
+      const detach = calls.filter((call) => call.init.method === 'DELETE');
+      expect(JSON.parse(detach[0].init.body as string).files).toEqual([
+        { file_id: 'old-b.pdf', filepath: 'document_parser', source: 'text', embedded: false },
+      ]);
+      expect(posted[0][0]).toMatchObject({
+        added: ['b.pdf'],
+        replaced: [],
+        notReplaced: ['b.pdf'],
+      });
+      expect(document.getElementById('outcome')?.className).toBe('box warn');
+      expect(document.getElementById('outcome')?.textContent).toContain('b.pdf');
     });
 
     it('asks the professor to sign in, and says so when Try again finds them still signed out', async () => {

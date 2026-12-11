@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useToastContext } from '@librechat/client';
 import { EToolResources } from 'librechat-data-provider';
 import type { ExtendedFile } from '~/common';
@@ -41,6 +41,8 @@ export default function FileRow({
     fileFilter ? fileFilter(file) : true,
   );
 
+  /** Removals are debounced and batched, so the error names the files it is about. */
+  const names = useRef(new Map<string, string>());
   const { mutateAsync } = useDeleteFilesMutation({
     onMutate: async () =>
       logger.log(
@@ -53,8 +55,20 @@ export default function FileRow({
     onSuccess: () => {
       console.log('Files deleted');
     },
-    onError: (error) => {
-      console.log('Error deleting files:', error);
+    onError: (error, { files: failed }) => {
+      if ((error as { response?: { status?: number } } | null)?.response?.status === 403) {
+        return;
+      }
+      const removed = failed
+        .map(({ file_id }) => names.current.get(file_id))
+        .filter(Boolean)
+        .join(', ');
+      showToast({
+        message: removed
+          ? localize('com_ui_delete_files_error', { 0: removed })
+          : localize('com_ui_delete_files_error_unnamed'),
+        status: 'error',
+      });
     },
   });
 
@@ -124,6 +138,7 @@ export default function FileRow({
                   status: 'info',
                 });
               }
+              names.current.set(file.file_id, file.filename || file.file?.name || '');
               deleteFile({ file, setFiles });
             };
             const isImage = file.type?.startsWith('image') ?? false;

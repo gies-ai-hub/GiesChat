@@ -78,7 +78,7 @@ describe('canvasImport', () => {
     });
   });
 
-  it('sorts incoming files into accepted, skipped and failed', () => {
+  it('sorts incoming files into accepted, replaced, skipped and failed', () => {
     const out = partitionIncoming({
       incoming: [f('a.pdf'), f('a.pdf'), f('rubric.docx'), f('big.pdf'), f('c.pdf'), f('d.pdf')],
       existingNames: new Set(['rubric.docx']),
@@ -86,8 +86,9 @@ describe('canvasImport', () => {
       validate: (file) => (file.name === 'big.pdf' ? 'com_error_files_upload' : null),
       limitReason: 'limit',
     });
-    expect(out.accepted.map((x) => x.name)).toEqual(['a.pdf', 'c.pdf']);
-    expect(out.skipped).toEqual(['a.pdf', 'rubric.docx']);
+    expect(out.accepted.map((x) => x.name)).toEqual(['a.pdf', 'rubric.docx', 'c.pdf']);
+    expect(out.replaced).toEqual(['rubric.docx']);
+    expect(out.skipped).toEqual(['a.pdf']);
     expect(out.failed).toEqual([
       { name: 'big.pdf', reason: 'com_error_files_upload' },
       { name: 'd.pdf', reason: 'limit' },

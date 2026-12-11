@@ -1,6 +1,7 @@
 export const CANVAS_CHANNEL = 'gieschat-canvas-import';
 export const CANVAS_URL = 'https://canvas.illinois.edu/';
 
+
 export type CanvasFailure = { name: string; reason: string };
 
 export type CanvasImportResult = {
@@ -59,8 +60,19 @@ type PartitionParams = {
   limitReason: string;
 };
 
-type Partitioned = { accepted: File[]; skipped: string[]; failed: CanvasFailure[] };
+type Partitioned = {
+  accepted: File[];
+  /** Accepted names that are already on the agent; the new copy replaces the old one. */
+  replaced: string[];
+  skipped: string[];
+  failed: CanvasFailure[];
+};
 
+/**
+ * A name already on the agent is replaced, not skipped: professors re-import a Canvas page
+ * to fix an older copy, often one saved as an unreadable PDF under the same title.
+ * Replacements don't count against `remaining`. A repeat within one batch is still skipped.
+ */
 export function partitionIncoming({
   incoming,
   existingNames,
@@ -68,7 +80,7 @@ export function partitionIncoming({
   validate,
   limitReason,
 }: PartitionParams): Partitioned {
-  const seen = new Set(existingNames);
+  const seen = new Set<string>();
   return incoming.reduce<Partitioned>(
     (out, file) => {
       if (seen.has(file.name)) {
@@ -81,13 +93,17 @@ export function partitionIncoming({
         out.failed.push({ name: file.name, reason: error });
         return out;
       }
-      if (out.accepted.length >= remaining) {
+      const replaces = existingNames.has(file.name);
+      if (!replaces && out.accepted.length - out.replaced.length >= remaining) {
         out.failed.push({ name: file.name, reason: limitReason });
         return out;
       }
       out.accepted.push(file);
+      if (replaces) {
+        out.replaced.push(file.name);
+      }
       return out;
     },
-    { accepted: [], skipped: [], failed: [] },
+    { accepted: [], replaced: [], skipped: [], failed: [] },
   );
 }
