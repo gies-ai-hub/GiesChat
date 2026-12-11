@@ -363,6 +363,26 @@ describe('FileContext', () => {
       );
     });
 
+    it('states what was skipped when nothing new was added', async () => {
+      mockPendingFiles = [{ id: 'p1', file: pdf('syllabus.pdf') }];
+      renderCanvas('ephemeral');
+      fireEvent.click(screen.getByRole('button', { name: 'com_files_upload_canvas' }));
+      sendFromCanvas([pdf('syllabus.pdf')]);
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('com_ui_canvas_skipped'),
+      );
+      expect(screen.getByRole('status')).not.toHaveTextContent('com_ui_canvas_added');
+    });
+
+    it('never announces an empty status when Canvas sends no files', async () => {
+      renderCanvas('agent_1');
+      fireEvent.click(screen.getByRole('button', { name: 'com_files_upload_canvas' }));
+      sendFromCanvas([]);
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('com_ui_canvas_none'),
+      );
+    });
+
     it('Add button is labelled com_ui_add_documents', () => {
       renderCanvas('agent_1');
       expect(screen.getByRole('button', { name: 'com_ui_add_documents' })).toHaveAttribute(

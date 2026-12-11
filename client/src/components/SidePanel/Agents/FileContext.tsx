@@ -282,7 +282,7 @@ function FileContext({
           }),
       ]
         .filter(Boolean)
-        .join(' '),
+        .join(' ') || localize('com_ui_canvas_none'),
     );
     return result;
   };

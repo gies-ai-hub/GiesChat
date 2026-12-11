@@ -1051,6 +1051,7 @@
   "com_ui_canvas_limit": "this agent's document limit is reached",
   "com_ui_canvas_moved": "Another GiesChat tab is now waiting for Canvas files, so this one stopped.",
   "com_ui_canvas_new_tab": "(opens in a new tab)",
+  "com_ui_canvas_none": "No documents arrived from Canvas.",
   "com_ui_canvas_open": "Open Canvas",
   "com_ui_canvas_skipped": "Already here, so skipped: {{0}}.",
   "com_ui_canvas_step_bookmark": "Add the Send to GiesChat button to your bookmarks bar. You only do this once.",
