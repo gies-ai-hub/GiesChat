@@ -32,9 +32,11 @@ emails, drafted in `config/updates/`.
 
 **December 2026**
 
-- **Import from Canvas:** pick files, Pages and assignments from a Canvas
-  course and send them to an agent with one bookmark. Items students can't see
-  start unticked.
+- **Import from Canvas:** pick the course's tabs first (Syllabus,
+  Announcements, Modules, Assignments, Discussions, Files, Pages), then the
+  items inside them, and send them to an agent with one bookmark. Items
+  students can't see start unticked, and Pages and other documents can be saved
+  as HTML or PDF.
 - **Prompt builder:** describe what an agent should do, answer two or three
   questions, and GiesChat writes the instructions.
 - **Suggested questions:** up to four one-click questions for students.
@@ -108,8 +110,8 @@ built-in tour walks through it.
 - Add up to 100 documents. Photos of tables and charts are read into text.
 - **File Context:** add documents from your computer, or **import them from
   Canvas** with one bookmark. The bookmark reads your course with your own
-  Canvas login and needs no token. You choose what to send, and items students
-  can't see start unticked.
+  Canvas login and needs no token. You choose the tabs, then the items in
+  them, and items students can't see start unticked.
 - **Websites:** paste an address. GiesChat saves a clean copy of up to 50
   pages and re-checks it every night.
 

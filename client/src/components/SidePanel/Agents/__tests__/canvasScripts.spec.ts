@@ -80,6 +80,15 @@ describe('canvas-import.js', () => {
       expect(hidden({ published: false }, 'page')).toBe(true);
       expect(hidden({ published: true }, 'assignment')).toBe(false);
     });
+
+    it('flags an announcement scheduled to post later', () => {
+      expect(
+        hidden({ published: true, delayed_post_at: '2026-12-15T00:00:00Z' }, 'announcement'),
+      ).toBe(true);
+      expect(
+        hidden({ published: true, delayed_post_at: '2026-12-01T00:00:00Z' }, 'announcement'),
+      ).toBe(false);
+    });
   });
 
   it('drops generic content types so GiesChat infers the type from the extension', () => {
@@ -206,16 +215,17 @@ describe('canvas-import.js', () => {
       ]);
     });
 
-    it('hides files in no module while the Files tab is hidden', () => {
-      const tabHidden = group([mod(1, [fileItem(1)])], { filesTabHidden: true }).loose.rows;
+    it('hides items in no module while their tab is hidden', () => {
+      const hiddenTabKinds = new Set(['file', 'page']);
+      const tabHidden = group([mod(1, [fileItem(1)])], { hiddenTabKinds }).loose.rows;
       expect(rows(tabHidden)).toEqual([
         ['file', 2, true],
         ['file', 4, true],
-        ['page', 'reading', false],
+        ['page', 'reading', true],
         ['assignment', 7, false],
       ]);
-      expect(reasons(tabHidden)).toEqual(['item', 'files-tab', null, null]);
-      const tabShown = group([mod(1, [fileItem(1)])], { filesTabHidden: false }).loose.rows;
+      expect(reasons(tabHidden)).toEqual(['item', 'tab', 'tab', null]);
+      const tabShown = group([mod(1, [fileItem(1)])]).loose.rows;
       expect(rows(tabShown)[1]).toEqual(['file', 4, false]);
     });
 
@@ -262,7 +272,8 @@ describe('canvas-import.js', () => {
   });
 
   it('writes all assignments into one document', () => {
-    const html = s.assignmentsHtml(
+    const html = s.bundleHtml(
+      'assignment',
       [
         {
           name: 'Case Memo 1',
@@ -281,9 +292,233 @@ describe('canvas-import.js', () => {
     expect(html).toContain('100 points');
     expect(html).toContain('No due date');
     expect(html).toContain('<p>Read the case.</p>');
-    expect(s.assignmentsFileName('BADM 350', NOW)).toBe(
+    expect(s.bundleFileName('assignment', 'BADM 350', NOW)).toBe(
       'Assignments (BADM 350, imported Dec 10).html',
     );
+  });
+
+  it('writes discussion prompts into one document, saying replies are left out', () => {
+    const html = s.bundleHtml(
+      'discussion',
+      [
+        {
+          title: 'Airlines <forces>',
+          message: '<p>Pick one force.</p>',
+          posted_at: '2026-09-01T14:00:00Z',
+        },
+      ],
+      'BADM 350',
+      NOW,
+    );
+    expect(html).toContain('Discussion prompts only; student replies are not included.');
+    expect(html).toContain(
+      '<h2>Airlines &lt;forces&gt;</h2><p>Posted Sep 1, 2026</p><p>Pick one force.</p>',
+    );
+    expect(s.bundleFileName('announcement', 'BADM 350', NOW)).toBe(
+      'Announcements (BADM 350, imported Dec 10).html',
+    );
+  });
+
+  describe('PDF documents', () => {
+    it('reads headings, paragraphs, list items and table rows out of Canvas HTML', () => {
+      const blocks = s.htmlBlocks(
+        '<h2>Week 1</h2><p>Read <b>the case</b>.<br>Then post.</p><script>alert(1)</script>' +
+          '<ul><li>Buyers<ul><li>Switching costs</li></ul></li></ul>' +
+          '<table><tr><th>Memo</th><td>50%</td></tr></table>',
+      );
+      expect(
+        blocks.map((b: { text: string; bold: boolean; indent: number }) => [
+          b.text,
+          b.bold,
+          b.indent,
+        ]),
+      ).toEqual([
+        ['Week 1', true, 0],
+        ['Read the case.', false, 0],
+        ['Then post.', false, 0],
+        ['• Buyers', false, 18],
+        ['• Switching costs', false, 36],
+        ['Memo | 50%', false, 0],
+      ]);
+    });
+
+    it('writes a PDF whose cross-reference table points at every object', () => {
+      const pdf: string = s.textPdf('Syllabus (BADM 350)', '<p>It’s due Friday \\ noon.</p>');
+      expect(pdf.startsWith('%PDF-1.4\n')).toBe(true);
+      expect(pdf.endsWith('%%EOF\n')).toBe(true);
+      expect(pdf).toContain('(Syllabus \\(BADM 350\\)) Tj');
+      expect(pdf).toContain('(It\\222s due Friday \\\\ noon.) Tj');
+      expect([...pdf].every((ch) => ch.charCodeAt(0) < 128)).toBe(true);
+      const xref = Number(/startxref\n(\d+)/.exec(pdf)![1]);
+      expect(pdf.slice(xref, xref + 4)).toBe('xref');
+      const offsets = [...pdf.slice(xref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) =>
+        Number(m[1]),
+      );
+      offsets.forEach((at, i) =>
+        expect(pdf.slice(at, at + `${i + 1} 0 obj`.length)).toBe(`${i + 1} 0 obj`),
+      );
+    });
+
+    it('wraps long lines inside the margins and starts new pages', () => {
+      const pdf: string = s.textPdf(
+        'Notes',
+        `<p>${'Buyer power rises when switching costs fall. '.repeat(400)}</p>`,
+      );
+      expect(Number(/\/Count (\d+)/.exec(pdf)![1])).toBeGreaterThan(1);
+      const lines = [...pdf.matchAll(/Td \((.*)\) Tj/g)].map((m) => m[1]);
+      expect(lines.length).toBeGreaterThan(100);
+      expect(Math.max(...lines.map((line) => line.length))).toBeLessThan(110);
+    });
+  });
+
+  describe('course tabs', () => {
+    const tabs = [
+      { id: 'files', label: 'Files', position: 4, hidden: true, visibility: 'admins' },
+      { id: 'home', label: 'Home', position: 1, visibility: 'public' },
+      { id: 'context_external_tool_7', label: 'McGraw-Hill Connect', position: 3 },
+      { id: 'modules', label: 'Modules', position: 2, visibility: 'public' },
+      { id: 'pages', label: 'Course pages', position: 6, hidden: true },
+      { id: 'announcements', label: 'Announcements', position: 5, hidden: true },
+      { id: 'syllabus', label: 'Syllabus', position: 7 },
+    ];
+    const file = (id: number, extra: object = {}) => ({ id, display_name: `F${id}.pdf`, ...extra });
+    const data = {
+      course: {
+        id: 350,
+        name: 'BADM 350',
+        course_code: 'BADM 350',
+        syllabus_body: '<p>Grading</p>',
+      },
+      files: [file(1), file(2), { id: 3, display_name: 'Lecture.mp4' }],
+      pages: [{ url: 'loose', title: 'Loose' }],
+      assignments: [],
+      folders: [],
+      modules: [
+        {
+          id: 1,
+          name: 'Week 1',
+          position: 1,
+          published: true,
+          items: [{ type: 'File', content_id: 1, position: 1, published: true }],
+        },
+      ],
+      announcements: [{ id: 9, title: 'Welcome', published: true }],
+      discussions: null,
+    };
+    const { sendable, other } = s.courseTabs(tabs);
+    const contents = s.tabContents(data, sendable, NOW);
+
+    it("lists the tabs it reads in Canvas order, keeping the course's labels and hidden eyes", () => {
+      expect(sendable).toEqual([
+        { id: 'modules', label: 'Modules', hidden: false },
+        { id: 'files', label: 'Files', hidden: true },
+        { id: 'announcements', label: 'Announcements', hidden: true },
+        { id: 'pages', label: 'Course pages', hidden: true },
+        { id: 'syllabus', label: 'Syllabus', hidden: false },
+      ]);
+      expect(other).toEqual(['Home', 'McGraw-Hill Connect']);
+      expect(s.courseTabs(null).sendable.map((tab: { id: string }) => tab.id)).toEqual([
+        'announcements',
+        'syllabus',
+        'modules',
+        'assignments',
+        'discussions',
+        'pages',
+        'files',
+      ]);
+    });
+
+    it('hides files and Pages in no module behind their hidden tab, but not announcements', () => {
+      type Row = { item: { id?: number; url?: string }; hidden: boolean; reason: string | null };
+      const view = (rows: Row[]) => rows.map((row) => [row.item.id ?? row.item.url, row.reason]);
+      expect(view(contents.file)).toEqual([
+        [1, null],
+        [2, 'tab'],
+      ]);
+      expect(view(contents.page)).toEqual([['loose', 'tab']]);
+      expect(view(contents.announcement)).toEqual([[9, null]]);
+      expect(contents.inModules.has(data.files[0])).toBe(true);
+      expect(contents.unreadable).toBe(1);
+      expect(contents.syllabus).toHaveLength(1);
+    });
+
+    it('applies no tab rule when Canvas did not return the modules', () => {
+      const unknown = s.tabContents({ ...data, modules: null }, sendable, NOW);
+      expect(unknown.modules).toBeNull();
+      expect(unknown.file.map((row: { reason: string | null }) => row.reason)).toEqual([
+        null,
+        null,
+      ]);
+    });
+
+    it('sums up each tab for step 1, and marks tabs with nothing to send', () => {
+      expect(s.tabSummary('modules', contents)).toEqual({
+        meta: '1 module \u00b7 1 item',
+        empty: false,
+      });
+      expect(s.tabSummary('files', contents)).toEqual({
+        meta: '2 files \u00b7 1 not in a module',
+        empty: false,
+      });
+      expect(s.tabSummary('announcements', contents)).toEqual({
+        meta: '1 announcement \u00b7 saved as one document',
+        empty: false,
+      });
+      expect(s.tabSummary('syllabus', contents)).toEqual({ meta: 'One document', empty: false });
+      expect(s.tabSummary('assignments', contents)).toEqual({
+        meta: 'Nothing GiesChat can read here.',
+        empty: true,
+      });
+      expect(s.tabSummary('discussions', contents)).toEqual({
+        meta: "Canvas didn't return this course's discussions.",
+        empty: true,
+      });
+    });
+
+    it('writes the syllabus and bundles as PDFs when PDF is chosen', async () => {
+      const jobs = s.buildJobs(
+        [
+          { kind: 'syllabus', item: data.course },
+          { kind: 'discussion', item: { title: 'Airlines', message: '<p>Pick one.</p>' } },
+        ],
+        '/api/v1/courses/350',
+        data.course,
+        'pdf',
+      );
+      expect(jobs.map((job: { name: string }) => job.name)).toEqual([
+        'Syllabus (BADM 350).pdf',
+        expect.stringMatching(/^Discussions \(BADM 350, imported .+\)\.pdf$/),
+      ]);
+      const file = await jobs[0].load();
+      expect([file.name, file.type]).toEqual(['Syllabus (BADM 350).pdf', 'application/pdf']);
+    });
+
+    it('sends the syllabus and each kind of bundle as one document apiece', async () => {
+      const picked = [
+        { kind: 'syllabus', item: data.course },
+        { kind: 'announcement', item: { title: 'Welcome', message: '<p>Hi</p>' } },
+        { kind: 'announcement', item: { title: 'Memo due', message: '<p>Friday</p>' } },
+        { kind: 'discussion', item: { title: 'Airlines', message: '<p>Pick one.</p>' } },
+      ];
+      const jobs = s.buildJobs(picked, '/api/v1/courses/350', data.course);
+      expect(jobs.map((job: { name: string }) => job.name)).toEqual([
+        'Syllabus (BADM 350).html',
+        expect.stringMatching(/^Announcements \(BADM 350, imported .+\)\.html$/),
+        expect.stringMatching(/^Discussions \(BADM 350, imported .+\)\.html$/),
+      ]);
+      const read = (file: Blob) =>
+        new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.readAsText(file);
+        });
+      expect(await read(await jobs[0].load())).toContain(
+        '<h1>Syllabus: BADM 350</h1><p>Grading</p>',
+      );
+      const announcements = await read(await jobs[1].load());
+      expect(announcements).toContain('<h2>Welcome</h2>');
+      expect(announcements).toContain('<h2>Memo due</h2>');
+    });
   });
 
   it('keeps downloading after an item fails and gives each failure a reason', async () => {
@@ -324,7 +559,9 @@ describe('canvas-import.js', () => {
             ? Promise.reject(new TypeError('Failed to fetch'))
             : answer(false);
         }
-        return url === '/api/v1/courses/350' ? answer(true, '{"name":"BADM 350"}') : answer(true);
+        return url.startsWith('/api/v1/courses/350?include')
+          ? answer(true, '{"name":"BADM 350"}')
+          : answer(true);
       }) as unknown as typeof fetch;
 
     afterEach(() => {
@@ -341,6 +578,8 @@ describe('canvas-import.js', () => {
         folders: [],
         modules: [],
         tabs: [],
+        announcements: [],
+        discussions: [],
       });
     });
 

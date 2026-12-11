@@ -333,11 +333,85 @@ const MODULES = [
   items: m.items.map((ref, j) => moduleItem(ref, j + 1, i + 1)),
 }));
 
+// The course menu of a real Illinois course; true = hidden from students (the eye in Canvas).
 const TABS = [
-  { id: 'home', label: 'Home', position: 1, visibility: 'public' },
-  { id: 'modules', label: 'Modules', position: 2, visibility: 'public' },
-  { id: 'files', label: 'Files', position: 3, visibility: 'admins', hidden: true },
-];
+  ['home', 'Home'],
+  ['announcements', 'Announcements', true],
+  ['syllabus', 'Syllabus'],
+  ['modules', 'Modules'],
+  ['context_external_tool_101', 'Coursera MOOC'],
+  ['context_external_tool_102', 'McGraw-Hill Connect'],
+  ['assignments', 'Assignments'],
+  ['discussions', 'Discussions'],
+  ['context_external_tool_103', 'Course Gallery - Kaltura at Illinois'],
+  ['context_external_tool_104', 'Pope Tech Accessibility', true],
+  ['collaborations', 'Collaborations', true],
+  ['quizzes', 'Quizzes', true],
+  ['files', 'Files', true],
+  ['outcomes', 'Outcomes', true],
+  ['pages', 'Pages', true],
+  ['rubrics', 'Rubrics', true],
+  ['people', 'People', true],
+  ['settings', 'Settings'],
+].map(([id, label, hidden], i) => ({
+  id,
+  label,
+  position: i + 1,
+  type: id.startsWith('context_') ? 'external' : 'internal',
+  visibility: hidden ? 'admins' : 'public',
+  ...(hidden && { hidden: true }),
+}));
+
+const SYLLABUS =
+  '<h2>BADM 350: Business Strategy</h2><p>Tuesdays and Thursdays, 9:30-10:50 am, BIF 2007.</p><p>Grading: two case memos 50%, final exam 40%, participation 10%.</p>';
+
+// Announcements and discussions share Canvas's discussion_topics endpoint.
+const TOPICS = [
+  {
+    id: 401,
+    title: 'Welcome to BADM 350',
+    message: '<p>Read the syllabus and the Week 1 reading guide before our first class.</p>',
+    posted_at: '2026-08-26T14:00:00Z',
+    announcement: true,
+  },
+  {
+    id: 402,
+    title: 'Case memo due Friday',
+    message: '<p>The Netflix case memo is due Friday at 11:59 pm. Use the rubric in Week 2.</p>',
+    posted_at: '2026-10-07T14:00:00Z',
+    announcement: true,
+  },
+  {
+    id: 403,
+    title: 'Final exam logistics',
+    message: '<p>The final is in BIF 1001. Bring a calculator.</p>',
+    posted_at: null,
+    delayed_post_at: new Date(Date.now() + 5 * 86400000).toISOString(), // scheduled: hidden
+    announcement: true,
+  },
+  {
+    id: 411,
+    title: 'Which force matters most for airlines?',
+    message: '<p>Pick one of the five forces and argue it shapes airline profits most.</p>',
+    posted_at: '2026-09-01T14:00:00Z',
+    discussion_subentry_count: 41,
+  },
+  {
+    id: 412,
+    title: 'Is the ad tier a pricing lever?',
+    message: '<p>Use the Netflix case data to argue for or against.</p>',
+    posted_at: '2026-10-01T14:00:00Z',
+    discussion_subentry_count: 38,
+  },
+  {
+    id: 413,
+    title: 'When does multi-homing win?',
+    message: '<p>Draft prompt for Week 4.</p>',
+    posted_at: null,
+    published: false,
+    discussion_subentry_count: 0,
+  },
+].map((t) => ({ published: true, ...t }));
 
 function json(res, body, { prefix = false, link } = {}) {
   res.writeHead(200, {
@@ -391,7 +465,7 @@ function coursePage() {
   return shell(
     COURSE.course_code,
     `<h1>${COURSE.name}</h1>
-<p class="note">Choose <b>Send to GiesChat</b> in your bookmarks bar. The Files tab is hidden from students. Exam prep is an unpublished module, so its answer key is hidden only by the module; Week 4 unlocks in 20 days. Not in any module: a locked solutions file, problem set solutions in a visible Drafts folder inside the hidden Solutions folder, case debrief notes that unlock in 30 days, a Page, two assignments (one unpublished), and three copies from earlier semesters.</p>
+<p class="note">Choose <b>Send to GiesChat</b> in your bookmarks bar. The course menu matches a real Illinois course: Announcements, Files and Pages are hidden from students. There is a syllabus, three announcements (one scheduled) and three discussion prompts (one unpublished). Exam prep is an unpublished module, so its answer key is hidden only by the module; Week 4 unlocks in 20 days. Not in any module: a locked solutions file, problem set solutions in a visible Drafts folder inside the hidden Solutions folder, case debrief notes that unlock in 30 days, a Page, two assignments (one unpublished), and three copies from earlier semesters.</p>
 ${MODULES.map((m) => `<section><h2>${heading(m)}</h2><ul>${m.items.map((i) => `<li>${label(i)}</li>`).join('')}</ul></section>`).join('')}`,
   );
 }
@@ -418,7 +492,18 @@ http
       return res.end(coursePage());
     }
     if (path === api) {
-      return json(res, COURSE);
+      const withSyllabus = url.searchParams.getAll('include[]').includes('syllabus_body');
+      return json(res, withSyllabus ? { ...COURSE, syllabus_body: SYLLABUS } : COURSE);
+    }
+    if (path === `${api}/discussion_topics`) {
+      const announcements = url.searchParams.get('only_announcements') === 'true';
+      return paged(
+        res,
+        url,
+        TOPICS.filter((t) => Boolean(t.announcement) === announcements).map(
+          ({ announcement: _a, ...t }) => t,
+        ),
+      );
     }
     if (path === `${api}/files`) {
       return paged(
