@@ -37,6 +37,9 @@ emails, drafted in `config/updates/`.
   items inside them, and send them to an agent with one bookmark. Items
   students can't see start unticked, and Pages and other documents can be saved
   as HTML or PDF.
+- **Update notice:** a page left open, including an agent embedded in Canvas,
+  asks you to reload once a newer GiesChat is deployed. It never reloads on its
+  own.
 - **Prompt builder:** describe what an agent should do, answer two or three
   questions, and GiesChat writes the instructions.
 - **Suggested questions:** up to four one-click questions for students.
