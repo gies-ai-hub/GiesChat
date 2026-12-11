@@ -17,7 +17,7 @@ const COURSE = {
   name: 'BADM 350: Business Strategy (Fall 2026)',
   course_code: 'BADM 350',
 };
-const PAGE_SIZE = 4; // ponytail: real Canvas caps per_page at 100; 4 makes the 9 files span 3 pages
+const PAGE_SIZE = 4; // ponytail: real Canvas caps per_page at 100; 4 makes the 11 files span 3 pages
 
 function pdf(lines) {
   const text = lines
@@ -104,6 +104,14 @@ function docx(paragraphs) {
   ]);
 }
 
+const FOLDER = { root: 1, week: 2, solutions: 3, drafts: 4 };
+const FOLDERS = [
+  { id: FOLDER.root, name: 'course files', parent_folder_id: null },
+  { id: FOLDER.week, name: 'Week materials', parent_folder_id: FOLDER.root },
+  { id: FOLDER.solutions, name: 'Solutions', parent_folder_id: FOLDER.root, hidden: true },
+  { id: FOLDER.drafts, name: 'Drafts', parent_folder_id: FOLDER.solutions },
+].map((f) => ({ hidden: false, locked: false, lock_at: null, unlock_at: null, ...f }));
+
 const PDF = 'application/pdf';
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const file = (id, display_name, type, bytes, extra = {}) => ({
@@ -166,7 +174,22 @@ const FILES = [
     { hidden: true },
   ),
   file(109, 'Final exam solutions.docx', DOCX, docx(['Final exam solutions']), { locked: true }),
+  file(
+    110,
+    'Problem set 2 solutions.pdf',
+    PDF,
+    pdf(['Problem set 2 solutions', '1. Buyer power is high: switching costs are near zero.']),
+    { folder_id: FOLDER.drafts }, // hidden only because Drafts sits inside the hidden Solutions folder
+  ),
+  file(
+    111,
+    'Case debrief notes.pdf',
+    PDF,
+    pdf(['Netflix case debrief', 'Most memos missed the ad tier as a pricing lever.']),
+    { unlock_at: new Date(Date.now() + 30 * 86400000).toISOString() },
+  ),
 ].map((f) => ({
+  folder_id: FOLDER.week,
   ...f,
   filename: f.display_name,
   size: f.bytes ? f.bytes.length : 48213,
@@ -290,7 +313,7 @@ function coursePage() {
   return shell(
     COURSE.course_code,
     `<h1>${COURSE.name}</h1>
-<p class="note">Choose <b>Send to GiesChat</b> in your bookmarks bar. Not in any module, to test the hidden rules: a hidden answer key, a locked solutions file, an unpublished Page and an unpublished assignment.</p>
+<p class="note">Choose <b>Send to GiesChat</b> in your bookmarks bar. Not in any module, to test the hidden rules: a hidden answer key, a locked solutions file, an unpublished Page, an unpublished assignment, problem set solutions in a visible Drafts folder inside the hidden Solutions folder, and case debrief notes that unlock in 30 days.</p>
 ${MODULES.map((m) => `<section><h2>${m.name}</h2><ul>${m.items.map((i) => `<li>${label(i)}</li>`).join('')}</ul></section>`).join('')}`,
   );
 }
@@ -324,6 +347,9 @@ http
         url,
         FILES.map(({ bytes: _bytes, ...f }) => f),
       );
+    }
+    if (path === `${api}/folders`) {
+      return paged(res, url, FOLDERS);
     }
     if (path === `${api}/pages`) {
       return paged(
