@@ -1,4 +1,10 @@
-import { CANVAS_CHANNEL, bookmarkletHref, partitionIncoming } from '../canvas';
+import {
+  CANVAS_CHANNEL,
+  CANVAS_MEMORY_KEY,
+  bookmarkletHref,
+  partitionIncoming,
+  readCanvasMemory,
+} from '../canvas';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const relay = require('../../../../../public/canvas-relay.js');
@@ -23,6 +29,53 @@ describe('canvasImport', () => {
 
   it('uses the same channel name as the relay window', () => {
     expect(CANVAS_CHANNEL).toBe(relay.CHANNEL);
+  });
+
+  describe('readCanvasMemory', () => {
+    const stored = (value: unknown) => ({
+      getItem: (key: string) => (key === relay.MEMORY_KEY ? JSON.stringify(value) : null),
+    });
+    const host = 'gieschat.azurewebsites.net';
+
+    it('reads the key the relay window writes', () => {
+      expect(CANVAS_MEMORY_KEY).toBe(relay.MEMORY_KEY);
+      const memory = stored({
+        courseUrl: 'https://canvas.illinois.edu/courses/350',
+        course: 'BADM 350',
+        agentId: 'agent_a',
+      });
+      expect(readCanvasMemory(memory, host)).toEqual({
+        courseUrl: 'https://canvas.illinois.edu/courses/350',
+        course: 'BADM 350',
+      });
+    });
+
+    it('returns nothing for any address but a course home on a trusted Canvas', () => {
+      const urls = [
+        'javascript:alert(1)',
+        'https://evil.example/courses/350',
+        'https://canvas.illinois.edu/courses/350/files',
+        'https://canvas.illinois.edu/',
+        'http://localhost:3092/courses/350',
+      ];
+      urls.forEach((courseUrl) =>
+        expect(readCanvasMemory(stored({ courseUrl, course: 'BADM 350' }), host)).toBeNull(),
+      );
+      expect(
+        readCanvasMemory(
+          stored({ courseUrl: 'http://localhost:3092/courses/350', course: 'BADM 350' }),
+          'localhost',
+        ),
+      ).toEqual({ courseUrl: 'http://localhost:3092/courses/350', course: 'BADM 350' });
+    });
+
+    it('returns nothing when the course name is missing or the stored value is not JSON', () => {
+      expect(
+        readCanvasMemory(stored({ courseUrl: 'https://canvas.illinois.edu/courses/350' }), host),
+      ).toBeNull();
+      expect(readCanvasMemory({ getItem: () => '{oops' }, host)).toBeNull();
+      expect(readCanvasMemory({ getItem: () => null }, host)).toBeNull();
+    });
   });
 
   it('sorts incoming files into accepted, skipped and failed', () => {

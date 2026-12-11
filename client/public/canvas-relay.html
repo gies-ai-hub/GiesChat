@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Sending to GiesChat</title>
     <style>
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
       body {
         margin: 0;
         font:
@@ -13,24 +19,264 @@
         color: #1a1a1a;
         background: #fff;
       }
+      header {
+        padding: 10px 20px;
+        background: #13294b;
+        color: #fff;
+        font-weight: 700;
+        border-bottom: 3px solid #ff5f05;
+      }
       main {
-        padding: 28px 24px;
+        padding: 20px 20px 8px;
+        overflow-wrap: anywhere;
       }
       h1 {
-        margin: 0 0 8px;
+        margin: 0 0 6px;
         font-size: 18px;
+        line-height: 1.3;
         color: #13294b;
       }
+      h1:focus {
+        outline: none;
+      }
+      h2 {
+        margin: 12px 0 2px;
+        font-size: 14px;
+      }
       p {
+        margin: 0 0 12px;
+      }
+      .sub,
+      .note,
+      #msg {
+        font-size: 13px;
+        color: #595959;
+      }
+      #msg {
         margin: 0;
+        padding: 0 20px 16px;
+      }
+      fieldset {
+        margin: 0 0 14px;
+        padding: 0;
+        border: 0;
+      }
+      legend {
+        margin-bottom: 6px;
+        padding: 0;
+        font-weight: 600;
+      }
+      .agent {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        margin-bottom: 6px;
+        padding: 9px 12px;
+        border: 1px solid #9fb2cf;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      .agent:has(input:checked) {
+        border-color: #13294b;
+        background: #eef3fb;
+        box-shadow: inset 0 0 0 1px #13294b;
+      }
+      .agent input {
+        margin-top: 4px;
+        accent-color: #13294b;
+      }
+      .agent b {
+        display: block;
+      }
+      .agent small {
+        color: #595959;
+        font-size: 13px;
+      }
+      .sep {
+        font-size: 0;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      button,
+      .button {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 36px;
+        padding: 7px 14px;
+        border: 1px solid #9fb2cf;
+        border-radius: 10px;
+        background: #fff;
+        color: #1a1a1a;
+        font: inherit;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .primary {
+        border-color: #c84113;
+        background: #c84113;
+        color: #fff;
+      }
+      .primary:hover {
+        border-color: #a8360f;
+        background: #a8360f;
+      }
+      [aria-disabled='true'] {
+        opacity: 0.6;
+        cursor: progress;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      a:focus-visible {
+        outline: 2px solid #13294b;
+        outline-offset: 2px;
+      }
+      progress {
+        width: 100%;
+        height: 10px;
+        margin-bottom: 8px;
+        accent-color: #13294b;
+      }
+      .box {
+        margin-bottom: 14px;
+        padding: 10px 12px;
+        border-radius: 10px;
+      }
+      .box p {
+        margin: 0;
+        font-weight: 600;
+      }
+      .box ul {
+        margin: 2px 0 0;
+        padding-left: 18px;
+        font-size: 13px;
+      }
+      .ok {
+        background: #e8f4ec;
+        color: #1d5b33;
+      }
+      .info {
+        background: #eef3fb;
+        color: #13294b;
+      }
+      .warn {
+        background: #fdece4;
+        color: #8a2c0d;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
     </style>
   </head>
   <body>
+    <header>GiesChat</header>
     <main>
-      <h1>Sending to GiesChat</h1>
-      <p id="msg" role="status"></p>
+      <section data-state="waiting">
+        <h1 tabindex="-1">Sending to GiesChat</h1>
+        <p>Waiting for files from Canvas…</p>
+      </section>
+
+      <section data-state="nothing" hidden>
+        <h1 tabindex="-1">Nothing to send</h1>
+        <p>Open this from the Send to GiesChat button in Canvas.</p>
+        <div class="row"><button type="button" data-close>Close</button></div>
+      </section>
+
+      <section data-state="checking" hidden>
+        <h1 tabindex="-1">Finding your agents…</h1>
+        <p class="sub" data-count></p>
+      </section>
+
+      <section data-state="pick" hidden>
+        <h1 tabindex="-1">Which agent should these go to?</h1>
+        <p class="sub" data-count></p>
+        <form id="pick">
+          <fieldset>
+            <legend>Your agents</legend>
+            <div id="agents"></div>
+          </fieldset>
+          <div class="row">
+            <button type="submit" class="primary" id="add">Add items</button>
+            <button type="button" data-cancel>Cancel</button>
+          </div>
+        </form>
+        <p class="note">
+          Agents you can edit on your Agent dashboard, most recently used first. Same rules as File
+          Context: names already on the agent are skipped, and an agent holds up to 100 documents.
+        </p>
+      </section>
+
+      <section data-state="busy" hidden>
+        <h1 tabindex="-1" id="busy-title">Adding items</h1>
+        <p class="sub" id="busy-line"></p>
+        <progress id="bar" max="1" value="0" aria-labelledby="busy-line"></progress>
+        <p class="note">Keep this window open until it finishes.</p>
+      </section>
+
+      <section data-state="done" hidden>
+        <h1 tabindex="-1" id="done-title"></h1>
+        <div id="outcome" class="box"></div>
+        <div class="row">
+          <a id="open-agent" class="button primary" target="_blank" rel="noopener"
+            >Open the agent in GiesChat<span class="sr-only"> (opens in a new tab)</span>
+            <span aria-hidden="true">↗</span></a
+          >
+          <button type="button" data-close>Close</button>
+        </div>
+      </section>
+
+      <section data-state="signedout" hidden>
+        <h1 tabindex="-1">Sign in to choose an agent</h1>
+        <p>
+          <span data-count></span> Sign in opens in a new tab. When you're signed in, come back to
+          this window and choose Try again.
+        </p>
+        <div class="row">
+          <a class="button primary" href="/login" target="_blank" rel="noopener"
+            >Sign in to GiesChat<span class="sr-only"> (opens in a new tab)</span>
+            <span aria-hidden="true">↗</span></a
+          >
+          <button type="button" data-retry>Try again</button>
+          <button type="button" data-cancel>Cancel</button>
+        </div>
+      </section>
+
+      <section data-state="noagents" hidden>
+        <h1 tabindex="-1">No agents to send to yet</h1>
+        <p>
+          Canvas items go into an agent you built on the Agent dashboard. Create one there, then
+          send from Canvas again.
+        </p>
+        <div class="row">
+          <a class="button primary" href="/admin" target="_blank" rel="noopener"
+            >Create an agent in GiesChat<span class="sr-only"> (opens in a new tab)</span>
+            <span aria-hidden="true">↗</span></a
+          >
+          <button type="button" data-cancel>Close</button>
+        </div>
+      </section>
+
+      <section data-state="error" hidden>
+        <h1 tabindex="-1">Couldn't reach GiesChat</h1>
+        <p><span id="error-text"></span> <span data-count></span></p>
+        <div class="row">
+          <button type="button" class="primary" data-retry>Try again</button>
+          <button type="button" data-cancel>Cancel</button>
+        </div>
+      </section>
     </main>
+    <p id="msg" role="status"></p>
     <script src="/canvas-relay.js"></script>
   </body>
 </html>

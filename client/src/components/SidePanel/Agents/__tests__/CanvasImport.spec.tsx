@@ -2,7 +2,7 @@ import React, { createRef } from 'react';
 import { useForm, FormProvider } from 'react-hook-form';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { AgentForm } from '~/common';
-import { CANVAS_CHANNEL } from '../canvas';
+import { CANVAS_CHANNEL, CANVAS_MEMORY_KEY } from '../canvas';
 import CanvasImport from '../CanvasImport';
 
 jest.mock('~/hooks', () => ({
@@ -109,5 +109,46 @@ describe('CanvasImport', () => {
     const { onClose } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_canvas_stop' }));
     expect(onClose).toHaveBeenCalledWith('stopped');
+  });
+
+  describe('after a send from this browser', () => {
+    afterEach(() => localStorage.clear());
+
+    it('shows both setup steps and the tip until something has been sent', () => {
+      setup();
+      expect(screen.getByText('com_ui_canvas_step_bookmark')).toBeInTheDocument();
+      expect(screen.getByText('com_ui_canvas_tip')).toBeInTheDocument();
+      expect(screen.queryByText('com_ui_canvas_bookmark_again')).not.toBeInTheDocument();
+    });
+
+    it('opens the last course and tucks the bookmark into a disclosure', () => {
+      localStorage.setItem(
+        CANVAS_MEMORY_KEY,
+        JSON.stringify({
+          courseUrl: 'https://canvas.illinois.edu/courses/350',
+          course: 'BADM 350',
+          agentId: 'agent_a',
+        }),
+      );
+      setup();
+      expect(screen.queryByText('com_ui_canvas_step_bookmark')).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: /com_ui_canvas_open_course/ }).getAttribute('href'),
+      ).toBe('https://canvas.illinois.edu/courses/350');
+      const summary = screen.getByText('com_ui_canvas_bookmark_again');
+      expect(summary.tagName).toBe('SUMMARY');
+      const bookmark = screen.getByText('com_ui_canvas_bookmark_label').closest('a');
+      expect(bookmark?.closest('details')).toBe(summary.closest('details'));
+      expect(bookmark?.getAttribute('href')).toMatch(/^javascript:/);
+    });
+
+    it('ignores a remembered address that is not a Canvas course', () => {
+      localStorage.setItem(
+        CANVAS_MEMORY_KEY,
+        JSON.stringify({ courseUrl: 'javascript:alert(1)', course: 'BADM 350' }),
+      );
+      setup();
+      expect(screen.getByText('com_ui_canvas_step_bookmark')).toBeInTheDocument();
+    });
   });
 });

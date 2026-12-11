@@ -660,6 +660,65 @@ describe('canvas-import.js', () => {
       await expect(done).resolves.toEqual({ sent: true, result: null, failed: [] });
       expect(win.close).toHaveBeenCalled();
     });
+
+    describe('when GiesChat asks which agent', () => {
+      const fromRelay = (win: object, data: unknown) => {
+        const event = new MessageEvent('message', { data, origin });
+        Object.defineProperty(event, 'source', { value: win });
+        window.dispatchEvent(event);
+      };
+      const start = async (win: object, onChoosing: () => void) => {
+        jest.useFakeTimers();
+        const jobs = [{ name: 'a.pdf', load: () => Promise.resolve(new File(['x'], 'a.pdf')) }];
+        const done = s.handOff(
+          win,
+          origin,
+          { name: 'BADM 350', id: 350 },
+          jobs,
+          controller.signal,
+          onChoosing,
+        );
+        await jest.advanceTimersByTimeAsync(0);
+        fromRelay(win, { type: 'gieschat-canvas-relay-ready' });
+        await jest.advanceTimersByTimeAsync(0);
+        fromRelay(win, { type: 'gieschat-canvas-choosing' });
+        await jest.advanceTimersByTimeAsync(0);
+        return { done };
+      };
+
+      it('sends the course address, then waits past the time limit for the answer', async () => {
+        const win = { ...relayWindow(), closed: false };
+        const onChoosing = jest.fn();
+        const { done } = await start(win, onChoosing);
+        expect(win.postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ courseUrl: `${location.origin}/courses/350` }),
+          origin,
+        );
+        expect(onChoosing).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(60000);
+        expect(win.close).not.toHaveBeenCalled();
+        const answer = {
+          type: 'gieschat-canvas-result',
+          ok: true,
+          via: 'picker',
+          added: ['a.pdf'],
+        };
+        fromRelay(win, answer);
+        await expect(done).resolves.toEqual({ sent: true, result: answer, failed: [] });
+      });
+
+      it('treats a closed GiesChat window as nothing sent', async () => {
+        const win = { ...relayWindow(), closed: false };
+        const { done } = await start(win, jest.fn());
+        win.closed = true;
+        await jest.advanceTimersByTimeAsync(500);
+        await expect(done).resolves.toEqual({
+          sent: true,
+          result: { ok: false, reason: 'closed' },
+          failed: [],
+        });
+      });
+    });
   });
 
   it('takes the GiesChat origin from the real script, not a named element on the Canvas page', () => {
@@ -715,6 +774,37 @@ describe('canvas-import.js', () => {
         'ok',
       ]);
     });
+
+    it('links to the agent when the GiesChat window chose it, since no GiesChat tab is open', () => {
+      const result = {
+        ok: true,
+        via: 'picker',
+        agentId: 'agent a/1',
+        agentName: 'Case Coach',
+        added: ['a.pdf'],
+        skipped: [],
+        failed: [],
+      };
+      expect(
+        s.resultMessage({ sent: true, result, failed: [] }, 'https://gieschat.azurewebsites.net'),
+      ).toEqual([
+        'Sent 1 item to Case Coach.',
+        'ok',
+        {
+          href: 'https://gieschat.azurewebsites.net/admin?agent=agent%20a%2F1',
+          text: 'Open it in GiesChat',
+        },
+      ]);
+    });
+
+    it('says nothing was sent when the professor cancels or closes the GiesChat window', () => {
+      for (const reason of ['cancelled', 'closed']) {
+        expect(s.resultMessage({ sent: true, result: { ok: false, reason }, failed: [] })).toEqual([
+          'Nothing was sent. Choose Send to GiesChat to try again.',
+          '',
+        ]);
+      }
+    });
   });
 
   it('opens the relay window, or reports a blocked popup', () => {
@@ -727,7 +817,7 @@ describe('canvas-import.js', () => {
     expect(open).toHaveBeenCalledWith(
       'https://gieschat.azurewebsites.net/canvas-relay.html',
       'gieschat-canvas-relay',
-      'popup,width=420,height=220',
+      'popup,width=480,height=640',
     );
   });
 });
@@ -756,11 +846,55 @@ describe('canvas-relay.js', () => {
     expect(r.CHANNEL).toBe('gieschat-canvas-import');
     expect(r.ACK_TIMEOUT_MS).toBe(3000);
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    expect(require('../../../../../public/canvas-import.js').CHANNEL_MESSAGES).toEqual({
-      relayReady: 'gieschat-canvas-relay-ready',
-      files: 'gieschat-canvas-files',
-      result: 'gieschat-canvas-result',
-    });
+    expect(require('../../../../../public/canvas-import.js').CHANNEL_MESSAGES).toEqual(r.MESSAGES);
+  });
+
+  it('remembers only a course home on a trusted Canvas', () => {
+    const host = 'gieschat.azurewebsites.net';
+    expect(r.courseUrl('https://canvas.illinois.edu/courses/350/', host)).toBe(
+      'https://canvas.illinois.edu/courses/350',
+    );
+    expect(r.courseUrl('https://canvas.illinois.edu/courses/350/files', host)).toBeNull();
+    expect(r.courseUrl('https://evil.example/courses/350', host)).toBeNull();
+    expect(r.courseUrl('javascript:alert(1)', host)).toBeNull();
+    expect(r.courseUrl(undefined, host)).toBeNull();
+    expect(r.courseUrl('http://localhost:3092/courses/350', host)).toBeNull();
+    expect(r.courseUrl('http://localhost:3092/courses/350', 'localhost')).toBe(
+      'http://localhost:3092/courses/350',
+    );
+  });
+
+  it('leaves out agents the caller only collaborates on, since their edits go through a draft', () => {
+    const rows = [
+      { agent_id: 'own', isAuthor: true, isCoAdmin: false, isCollaborator: false },
+      { agent_id: 'co', isAuthor: false, isCoAdmin: true, isCollaborator: false },
+      { agent_id: 'shared', isAuthor: false, isCoAdmin: false, isCollaborator: false },
+      { agent_id: 'draft', isAuthor: false, isCoAdmin: false, isCollaborator: true },
+    ];
+    expect(r.editableAgents(rows).map((row: { agent_id: string }) => row.agent_id)).toEqual([
+      'own',
+      'co',
+      'shared',
+    ]);
+  });
+
+  it('skips names already on the agent and fills only the room left under the limit', () => {
+    const existing = [
+      ...Array.from({ length: r.DOCUMENT_LIMIT - 1 }, (_, i) => ({ filename: `doc${i}.pdf` })),
+      { filename: 'site.md', metadata: { sourceUrl: 'https://example.edu' } },
+    ];
+    const incoming = ['doc1.pdf', 'new.pdf', 'new.pdf', 'more.pdf'].map(
+      (name) => new File(['x'], name),
+    );
+    const plan = r.planUpload(incoming, existing);
+    expect(plan.accepted.map((file: File) => file.name)).toEqual(['new.pdf']);
+    expect(plan.skipped).toEqual(['doc1.pdf', 'new.pdf']);
+    expect(plan.failed).toEqual([
+      {
+        name: 'more.pdf',
+        reason: expect.stringContaining("this agent's document limit is reached"),
+      },
+    ]);
   });
 
   describe('relay()', () => {
@@ -783,22 +917,91 @@ describe('canvas-relay.js', () => {
       }
     }
 
+    type Reply = { ok?: boolean; status?: number; body?: unknown };
     const canvas = 'https://canvas.illinois.edu';
-    const files = [new File(['x'], 'a.pdf')];
-    const filesMessage = { type: 'gieschat-canvas-files', course: 'BADM 350', files };
+    const markup = (() => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { readFileSync } = require('fs');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { join } = require('path');
+      const html: string = readFileSync(
+        join(__dirname, '../../../../../public/canvas-relay.html'),
+        'utf8',
+      );
+      return html.slice(html.indexOf('<body>') + '<body>'.length, html.indexOf('<script'));
+    })();
+    const files = [new File(['x'], 'a.pdf'), new File(['x'], 'b.pdf'), new File(['x'], 'c.pdf')];
+    const filesMessage = {
+      type: 'gieschat-canvas-files',
+      course: 'BADM 350',
+      courseUrl: `${canvas}/courses/350`,
+      files,
+    };
+    const agents = [
+      {
+        agent_id: 'agent_a',
+        name: 'Case Coach',
+        course: 'BADM 350',
+        isAuthor: true,
+        isCoAdmin: false,
+        isCollaborator: false,
+      },
+      {
+        agent_id: 'agent_b',
+        name: 'Somebody else',
+        course: null,
+        isAuthor: false,
+        isCoAdmin: false,
+        isCollaborator: true,
+      },
+    ];
     let posted: [unknown, string][];
+    let replies: Record<string, Reply>;
+    let calls: { url: string; init: RequestInit }[];
     const opener = { postMessage: (msg: unknown, origin: string) => posted.push([msg, origin]) };
     const send = (data: unknown, origin: string, source: unknown = opener) => {
       const event = new MessageEvent('message', { data, origin });
       Object.defineProperty(event, 'source', { value: source });
       window.dispatchEvent(event);
     };
+    const fakeFetch = (url: string, init: RequestInit = {}) => {
+      calls.push({ url, init });
+      const key =
+        url === '/api/files' ? `upload:${((init.body as FormData).get('file') as File).name}` : url;
+      const { ok = true, status = 200, body = {} } = replies[key] ?? {};
+      return Promise.resolve({
+        ok,
+        status,
+        json: () =>
+          body === 'text' ? Promise.reject(new SyntaxError('not JSON')) : Promise.resolve(body),
+      });
+    };
+    const flush = () => jest.advanceTimersByTimeAsync(20);
+    const visible = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-state]')]
+        .filter((section) => !section.hidden)
+        .map((section) => section.dataset.state);
+    const said = () => document.getElementById('msg')?.textContent;
+    const toPicker = async () => {
+      r.relay({ fetch: fakeFetch });
+      send(filesMessage, canvas);
+      await jest.advanceTimersByTimeAsync(r.ACK_TIMEOUT_MS);
+      await flush();
+    };
 
     beforeEach(() => {
       jest.useFakeTimers();
       posted = [];
+      calls = [];
+      replies = {
+        '/api/auth/refresh': { body: { token: 'tok' } },
+        '/api/admin/usage/agents': { body: { agents } },
+        '/api/files/agent/agent_a': { body: [{ filename: 'b.pdf' }] },
+        'upload:c.pdf': { ok: false, status: 400, body: { message: 'File type not supported' } },
+      };
       MemoryChannel.open = [];
-      document.body.innerHTML = '<p id="msg"></p>';
+      localStorage.clear();
+      document.body.innerHTML = markup;
       Object.defineProperty(window, 'opener', { value: opener, configurable: true });
       Object.defineProperty(window, 'BroadcastChannel', {
         value: MemoryChannel,
@@ -813,9 +1016,10 @@ describe('canvas-relay.js', () => {
       jest.restoreAllMocks();
     });
 
-    it('forwards files only from Canvas and the opener, and reports the result', () => {
-      r.relay();
-      expect(document.getElementById('msg')?.textContent).toBe('Waiting for files from Canvas…');
+    it('forwards files only from Canvas and the opener, reports the result, and remembers the course', () => {
+      r.relay({ fetch: fakeFetch });
+      jest.advanceTimersByTime(20);
+      expect(said()).toBe('Waiting for files from Canvas…');
       expect(posted).toContainEqual([{ type: 'gieschat-canvas-relay-ready' }, canvas]);
 
       send(filesMessage, 'https://canvas.illinois.edu.evil.com');
@@ -841,21 +1045,103 @@ describe('canvas-relay.js', () => {
       ]);
       expect(channel.closed).toBe(true);
       expect(window.close).toHaveBeenCalled();
+      expect(JSON.parse(localStorage.getItem(r.MEMORY_KEY) ?? '{}')).toEqual({
+        courseUrl: `${canvas}/courses/350`,
+        course: 'BADM 350',
+      });
+      expect(calls).toEqual([]);
     });
 
-    it('tells Canvas no GiesChat tab answered after ACK_TIMEOUT_MS', () => {
-      r.relay();
-      send(filesMessage, 'http://localhost:3092');
+    it('asks which agent when no GiesChat tab answers, then adds the files itself', async () => {
+      await toPicker();
+      expect(posted).toContainEqual([{ type: 'gieschat-canvas-choosing' }, canvas]);
+      expect(visible()).toEqual(['pick']);
+      expect(document.activeElement?.textContent).toBe('Which agent should these go to?');
+      const radios = [...document.querySelectorAll<HTMLInputElement>('input[name="agent"]')];
+      expect(radios.map((radio) => [radio.value, radio.checked])).toEqual([['agent_a', true]]);
+      expect(radios[0].closest('label')?.textContent).toBe('Case Coach, BADM 350');
+      expect(document.getElementById('add')?.textContent).toBe('Add 3 items');
+
       posted = [];
-      jest.advanceTimersByTime(r.ACK_TIMEOUT_MS - 1);
-      expect(posted).toEqual([]);
-      jest.advanceTimersByTime(1);
+      document.getElementById('pick')?.dispatchEvent(new Event('submit', { cancelable: true }));
+      await flush();
+
       expect(posted).toEqual([
         [
-          { type: 'gieschat-canvas-result', ok: false, reason: 'no-listener' },
-          'http://localhost:3092',
+          {
+            type: 'gieschat-canvas-result',
+            ok: true,
+            via: 'picker',
+            agentId: 'agent_a',
+            agentName: 'Case Coach',
+            added: ['a.pdf'],
+            skipped: ['b.pdf'],
+            failed: [{ name: 'c.pdf', reason: 'File type not supported' }],
+          },
+          canvas,
         ],
       ]);
+      expect(visible()).toEqual(['done']);
+      expect(document.activeElement?.textContent).toBe('Added 1 of 3 items to Case Coach');
+      expect(document.getElementById('outcome')?.className).toBe('box warn');
+      expect(document.getElementById('open-agent')?.getAttribute('href')).toBe(
+        '/admin?agent=agent_a',
+      );
+      expect(JSON.parse(localStorage.getItem(r.MEMORY_KEY) ?? '{}')).toMatchObject({
+        courseUrl: `${canvas}/courses/350`,
+        agentId: 'agent_a',
+      });
+
+      const uploads = calls.filter((call) => call.url === '/api/files');
+      expect(uploads).toHaveLength(2);
+      const form = uploads[0].init.body as FormData;
+      expect([form.get('agent_id'), form.get('tool_resource')]).toEqual(['agent_a', 'context']);
+      expect((uploads[0].init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+      expect(window.close).not.toHaveBeenCalled();
+    });
+
+    it('asks the professor to sign in, and says so when Try again finds them still signed out', async () => {
+      replies['/api/auth/refresh'] = { body: 'text' };
+      await toPicker();
+      expect(visible()).toEqual(['signedout']);
+      expect(document.activeElement?.textContent).toBe('Sign in to choose an agent');
+
+      const retry = document.querySelector<HTMLButtonElement>(
+        '[data-state="signedout"] [data-retry]',
+      );
+      retry?.focus();
+      retry?.click();
+      await flush();
+      expect(visible()).toEqual(['signedout']);
+      expect(document.activeElement).toBe(retry);
+      expect(said()).toMatch(/^Still signed out/);
+
+      replies['/api/auth/refresh'] = { body: { token: 'tok' } };
+      retry?.click();
+      await flush();
+      expect(visible()).toEqual(['pick']);
+    });
+
+    it('says GiesChat could not be reached when the agent list fails', async () => {
+      replies['/api/admin/usage/agents'] = { ok: false, status: 500 };
+      await toPicker();
+      expect(visible()).toEqual(['error']);
+    });
+
+    it('tells Canvas nothing was sent when the professor cancels', async () => {
+      await toPicker();
+      posted = [];
+      document.querySelector<HTMLButtonElement>('[data-state="pick"] [data-cancel]')?.click();
+      expect(posted).toEqual([
+        [{ type: 'gieschat-canvas-result', ok: false, reason: 'cancelled' }, canvas],
+      ]);
+      expect(window.close).toHaveBeenCalled();
+    });
+
+    it('offers to create an agent when the professor has none they can edit', async () => {
+      replies['/api/admin/usage/agents'] = { body: { agents: [agents[1]] } };
+      await toPicker();
+      expect(visible()).toEqual(['noagents']);
     });
   });
 });

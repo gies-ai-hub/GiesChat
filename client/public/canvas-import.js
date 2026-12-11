@@ -7,6 +7,7 @@
     relayReady: 'gieschat-canvas-relay-ready',
     files: 'gieschat-canvas-files',
     result: 'gieschat-canvas-result',
+    choosing: 'gieschat-canvas-choosing',
   };
   const READABLE = new Set('pdf doc docx pptx xls xlsx csv txt md html htm odt odp ods'.split(' '));
   const TIME_ZONE = 'America/Chicago';
@@ -643,7 +644,7 @@
     const win = open(
       `${origin}/canvas-relay.html`,
       'gieschat-canvas-relay',
-      'popup,width=420,height=220',
+      'popup,width=480,height=640',
     );
     return win ? { win } : { error: 'popup-blocked' };
   }
@@ -689,6 +690,8 @@
     .foot { padding: 10px 16px; border-top: 1px solid #b9c7dc; }
     .msg { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; font-size: 13px; white-space: pre-line; }
     .msg:empty { margin: 0; padding: 0; }
+    .msg a { color: inherit; font-weight: 600; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .busy { background: #eef3fb; color: #13294b; }
     .ok { background: #e8f4ec; color: #1d5b33; }
     .err { background: #fdece4; color: #8a2c0d; }
@@ -699,7 +702,7 @@
     .primary:hover:not([aria-disabled="true"]) { border-color: #a8360f; background: #a8360f; }
     [aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
     .close { flex: none; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: #fff; font-size: 16px; }
-    button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #13294b; outline-offset: 2px; }
+    button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid #13294b; outline-offset: 2px; }
     .close:focus-visible, h2:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   `;
 
@@ -713,13 +716,34 @@
     return node;
   }
 
-  function say(node, text, tone) {
+  /** The last message written while the GiesChat window had focus; screen readers skip it, so it is said again on return. */
+  let unheard = null;
+
+  function newTabLink({ href, text }) {
+    return h('a', { href, target: '_blank', rel: 'noopener' }, [
+      text,
+      h('span', { class: 'sr-only' }, [' (opens in a new tab)']),
+      h('span', { 'aria-hidden': 'true' }, [' \u2197']),
+    ]);
+  }
+
+  function say(node, text, tone, link) {
+    unheard = document.hasFocus() ? null : [node, text, tone, link];
     node.textContent = '';
     node.className = 'msg';
     requestAnimationFrame(() => {
       node.className = `msg ${tone || ''}`;
       node.textContent = text;
+      if (link) {
+        node.append(' ', newTabLink(link));
+      }
     });
+  }
+
+  function sayUnheard() {
+    if (unheard) {
+      say(...unheard);
+    }
   }
 
   function formatSize(bytes) {
@@ -816,6 +840,7 @@
       close();
     });
     dialog.addEventListener('close', close);
+    window.addEventListener('focus', sayUnheard, { signal: abort.signal });
     host.addEventListener('keydown', (event) => event.stopPropagation());
     host.attachShadow({ mode: 'open' }).append(h('style', {}, [STYLES]), dialog);
     document.body.append(host);
@@ -1034,10 +1059,36 @@
     });
   }
 
-  async function handOff(win, origin, course, jobs, signal) {
+  const ASKING = Symbol('asking');
+
+  /** Resolves as if GiesChat cancelled once the professor closes its window; `stop` ends the polling. */
+  function whenClosed(win, signal, everyMs = 500) {
+    let timer;
+    const promise = new Promise((resolve) => {
+      timer = setInterval(() => {
+        if (win.closed) {
+          clearInterval(timer);
+          resolve({ ok: false, reason: 'closed' });
+        }
+      }, everyMs);
+    });
+    const stop = () => clearInterval(timer);
+    signal.addEventListener('abort', stop);
+    return { promise, stop };
+  }
+
+  /**
+   * Downloads, then hands the files to the GiesChat window. Its answer is due within RESULT_TIMEOUT_MS,
+   * unless it says no tab was waiting and it is asking the professor which agent: then there is no
+   * time limit, only their answer, Cancel, or the window being closed.
+   */
+  async function handOff(win, origin, course, jobs, signal, onChoosing) {
     signal.addEventListener('abort', () => win.close());
     const ready = waitForMessage(win, origin, CHANNEL_MESSAGES.relayReady, signal);
     const answer = waitForMessage(win, origin, CHANNEL_MESSAGES.result, signal);
+    const asking = waitForMessage(win, origin, CHANNEL_MESSAGES.choosing, signal).then(
+      () => ASKING,
+    );
     const { files, failed } = await downloadAll(jobs, (job) => job.load());
     if (!files.length) {
       win.close();
@@ -1047,11 +1098,21 @@
       if (signal.aborted) {
         return null;
       }
-      win.postMessage({ type: CHANNEL_MESSAGES.files, course: course.name, files }, origin);
+      const courseUrl = `${location.origin}/courses/${course.id}`;
+      win.postMessage(
+        { type: CHANNEL_MESSAGES.files, course: course.name, courseUrl, files },
+        origin,
+      );
       return answer;
     });
     const timeout = new Promise((resolve) => setTimeout(resolve, RESULT_TIMEOUT_MS, null));
-    const result = await Promise.race([posted, timeout]);
+    let result = await Promise.race([posted, timeout, asking]);
+    if (result === ASKING) {
+      onChoosing?.();
+      const closed = whenClosed(win, signal);
+      result = await Promise.race([answer, closed.promise]);
+      closed.stop();
+    }
     if (!result) {
       win.close();
     }
@@ -1062,7 +1123,7 @@
     return failed.map((f) => `${f.name} (${f.reason})`).join(', ');
   }
 
-  function resultMessage({ sent, result, failed: downloadFailed }) {
+  function resultMessage({ sent, result, failed: downloadFailed }, origin) {
     if (!sent) {
       return [
         `Nothing was sent to GiesChat. Couldn't download: ${failureList(downloadFailed)}. Choose Send to GiesChat to try again.`,
@@ -1072,6 +1133,9 @@
     if (!result) {
       return ["GiesChat didn't answer. Check the GiesChat tab and try again.", 'err'];
     }
+    if (!result.ok && (result.reason === 'cancelled' || result.reason === 'closed')) {
+      return ['Nothing was sent. Choose Send to GiesChat to try again.', ''];
+    }
     if (!result.ok) {
       return [
         "GiesChat isn't waiting for files. In GiesChat, open your agent, choose Add, then From Canvas, and choose Send to GiesChat again.",
@@ -1080,14 +1144,23 @@
     }
     const failed = downloadFailed.concat(result.failed);
     const agent = result.agentName || 'your GiesChat agent';
+    const picked = result.via === 'picker';
     const lines = [
       result.added.length
-        ? `Sent ${plural(result.added.length, 'item')} to ${agent}. Switch back to your GiesChat tab to see them.`
+        ? `Sent ${plural(result.added.length, 'item')} to ${agent}.${picked ? '' : ' Switch back to your GiesChat tab to see them.'}`
         : `Nothing new was added to ${agent}.`,
       result.skipped.length ? `Skipped (already there): ${result.skipped.join(', ')}` : null,
       failed.length ? `Couldn't add: ${failureList(failed)}` : null,
     ];
-    return [lines.filter(Boolean).join('\n'), failed.length ? 'err' : 'ok'];
+    const link =
+      picked && result.agentId && origin
+        ? {
+            href: `${origin}/admin?agent=${encodeURIComponent(result.agentId)}`,
+            text: 'Open it in GiesChat',
+          }
+        : null;
+    const message = [lines.filter(Boolean).join('\n'), failed.length ? 'err' : 'ok'];
+    return link ? [...message, link] : message;
   }
 
   const rowKey = (row) => `${row.kind}:${row.item.id ?? row.item.url}`;
@@ -1328,8 +1401,14 @@
       say(ui.msg, `Downloading ${plural(chosen.length, 'item')} from Canvas…`, 'busy');
       try {
         const jobs = buildJobs(chosen, ctx.api, data.course, writes ? ctx.format : 'html');
-        const handed = await handOff(relay.win, ctx.origin, data.course, jobs, ui.signal);
-        say(ui.msg, ...resultMessage(handed));
+        const handed = await handOff(relay.win, ctx.origin, data.course, jobs, ui.signal, () =>
+          say(
+            ui.msg,
+            "No GiesChat tab was waiting, so GiesChat opened a small window. Choose an agent there. If you can't see it, press Alt+Tab (Windows) or Command+` (Mac).",
+            'busy',
+          ),
+        );
+        say(ui.msg, ...resultMessage(handed, ctx.origin));
       } finally {
         setBusy(false);
       }
