@@ -1,6 +1,6 @@
 import React, { createRef } from 'react';
 import { useForm, FormProvider } from 'react-hook-form';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import type { AgentForm } from '~/common';
 import { CANVAS_CHANNEL, CANVAS_MEMORY_KEY } from '../canvas';
 import CanvasImport from '../CanvasImport';
@@ -150,5 +150,23 @@ describe('CanvasImport', () => {
       setup();
       expect(screen.getByText('com_ui_canvas_step_bookmark')).toBeInTheDocument();
     });
+  });
+
+  it('Watch opens the captioned walkthrough with its steps, and closing returns to Watch', async () => {
+    setup();
+    const watch = screen.getByRole('button', { name: 'com_ui_canvas_video_watch_label' });
+    fireEvent.click(watch);
+    const dialog = await screen.findByRole('dialog', { name: 'com_ui_canvas_video_title' });
+    const video = dialog.querySelector('video');
+    expect(video).toHaveAttribute('aria-label', 'com_ui_canvas_video_title');
+    expect(video).not.toHaveAttribute('autoplay');
+    expect(dialog.querySelector('track')).toHaveAttribute('kind', 'captions');
+    expect(dialog.querySelector('track')?.getAttribute('src')).toMatch(
+      /^\/docs\/videos\/canvas-import\.vtt/,
+    );
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(5);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'com_ui_canvas_video_close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(watch).toHaveFocus());
   });
 });

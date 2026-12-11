@@ -1,11 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { v4 } from 'uuid';
 import { useWatch } from 'react-hook-form';
+import { Play, X } from 'lucide-react';
 import copyToClipboard from 'copy-to-clipboard';
+import { OGDialog, OGDialogTitle, OGDialogContent, OGDialogDescription } from '@librechat/client';
 import type { MouseEvent, RefObject } from 'react';
 import type { CanvasChannelMessage, CanvasImportResult } from './canvas';
+import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { AgentForm } from '~/common';
-import { CANVAS_URL, CANVAS_CHANNEL, bookmarkletHref, readCanvasMemory } from './canvas';
+import {
+  CANVAS_URL,
+  CANVAS_VIDEO,
+  CANVAS_CHANNEL,
+  bookmarkletHref,
+  readCanvasMemory,
+} from './canvas';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -18,6 +27,16 @@ interface CanvasImportProps {
 }
 
 const focusRing = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring-primary';
+
+/** The walkthrough's text alternative: every step the video shows, in order. */
+const VIDEO_STEPS: TranslationKeys[] = [
+  'com_ui_canvas_video_step_1',
+  'com_ui_canvas_video_step_2',
+  'com_ui_canvas_video_step_3',
+  'com_ui_canvas_video_step_4',
+  'com_ui_canvas_video_step_5',
+];
+
 const controlClass = cn(
   'inline-flex h-8 items-center gap-1 rounded-lg border border-border-medium px-3 text-xs font-medium text-text-primary hover:bg-surface-hover',
   focusRing,
@@ -32,6 +51,9 @@ export default function CanvasImport({ onFiles, onClose, headingRef }: CanvasImp
   const addressRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState('');
   const [showAddress, setShowAddress] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const watchRef = useRef<HTMLButtonElement>(null);
+  const videoTitleRef = useRef<HTMLHeadingElement>(null);
   /** Read once: a layout switch while the panel is open would drop keyboard focus. */
   const [memory] = useState(() => readCanvasMemory(window.localStorage, window.location.hostname));
   const address = bookmarkletHref(window.location.origin);
@@ -160,6 +182,102 @@ export default function CanvasImport({ onFiles, onClose, headingRef }: CanvasImp
       >
         {localize('com_ui_canvas_import_title')}
       </h3>
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border-light bg-surface-tertiary p-2">
+        <img
+          src={CANVAS_VIDEO.poster}
+          alt=""
+          width={96}
+          height={54}
+          className="h-auto w-24 shrink-0 rounded border border-border-light"
+        />
+        <p className="min-w-0 flex-1 basis-40 leading-snug">
+          <span className="block font-medium">{localize('com_ui_canvas_video_teaser')}</span>
+          <span className="block text-text-secondary">
+            {localize('com_ui_canvas_video_length')}
+          </span>
+        </p>
+        <button
+          ref={watchRef}
+          type="button"
+          onClick={() => setWatching(true)}
+          aria-label={localize('com_ui_canvas_video_watch_label')}
+          className={cn(controlClass, 'shrink-0 bg-surface-primary')}
+        >
+          <Play className="size-3.5" aria-hidden="true" />
+          {localize('com_ui_canvas_video_watch')}
+        </button>
+      </div>
+      <OGDialog open={watching} onOpenChange={setWatching}>
+        <OGDialogContent
+          data-canvas-walkthrough=""
+          showCloseButton={false}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            videoTitleRef.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            /** Inside the Edit dialog the generic opener restore loses to its focus trap. */
+            event.preventDefault();
+            watchRef.current?.focus();
+          }}
+          className="max-h-[90vh] w-11/12 max-w-4xl overflow-y-auto p-6"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <OGDialogTitle
+              ref={videoTitleRef}
+              tabIndex={-1}
+              className="text-xl font-semibold focus:outline-none"
+            >
+              {localize('com_ui_canvas_video_title')}
+            </OGDialogTitle>
+            <button
+              type="button"
+              onClick={() => setWatching(false)}
+              aria-label={localize('com_ui_canvas_video_close')}
+              className={cn(
+                'inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-text-secondary hover:bg-surface-hover',
+                focusRing,
+              )}
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+          <OGDialogDescription className="text-sm text-text-secondary">
+            {localize('com_ui_canvas_video_intro')}
+          </OGDialogDescription>
+          <video
+            controls={true}
+            preload="metadata"
+            playsInline={true}
+            poster={CANVAS_VIDEO.poster}
+            width={1920}
+            height={1080}
+            aria-label={localize('com_ui_canvas_video_title')}
+            className="mt-3 block h-auto max-h-[50vh] w-full rounded-lg bg-black object-contain"
+          >
+            <source src={CANVAS_VIDEO.src} type="video/mp4" />
+            <track
+              kind="captions"
+              src={CANVAS_VIDEO.captions}
+              srcLang="en"
+              label={localize('com_ui_canvas_video_captions')}
+              default={true}
+            />
+          </video>
+          <details className="mt-3 text-sm">
+            <summary
+              className={cn('cursor-pointer rounded font-medium text-text-primary', focusRing)}
+            >
+              {localize('com_ui_canvas_video_steps')}
+            </summary>
+            <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5 leading-snug text-text-secondary">
+              {VIDEO_STEPS.map((key) => (
+                <li key={key}>{localize(key)}</li>
+              ))}
+            </ol>
+          </details>
+        </OGDialogContent>
+      </OGDialog>
       {memory ? (
         <>
           <p className="leading-snug">{localize('com_ui_canvas_step_open')}</p>

@@ -93,6 +93,7 @@ jest.mock('@ariakit/react', () => {
 });
 
 jest.mock('@librechat/client', () => ({
+  ...jest.requireActual('@librechat/client'),
   useToastContext: () => ({ showToast: jest.fn() }),
   SharePointIcon: () => <span />,
   DropdownPopup: ({

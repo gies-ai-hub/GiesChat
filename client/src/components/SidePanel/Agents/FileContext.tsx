@@ -361,7 +361,9 @@ function FileContext({
     const refocus =
       active == null ||
       active === document.body ||
-      (canvasPanelRef.current?.contains(active) ?? false);
+      (canvasPanelRef.current?.contains(active) ?? false) ||
+      /** The walkthrough is portaled out of the panel, and closes with it. */
+      active.closest('[data-canvas-walkthrough]') != null;
     setCanvasOpen(false);
     if (reason === 'stopped') {
       announce(localize('com_ui_canvas_stopped'));

@@ -1,6 +1,13 @@
 export const CANVAS_CHANNEL = 'gieschat-canvas-import';
 export const CANVAS_URL = 'https://canvas.illinois.edu/';
 
+/** The walkthrough lives on the docs site (shipped and served at /docs). Bump `v` when the file changes: /docs is cached for days. */
+const VIDEO_BASE = '/docs/videos/canvas-import';
+export const CANVAS_VIDEO = {
+  src: `${VIDEO_BASE}.mp4?v=1`,
+  captions: `${VIDEO_BASE}.vtt?v=1`,
+  poster: `${VIDEO_BASE}.jpg?v=1`,
+};
 
 export type CanvasFailure = { name: string; reason: string };
 
