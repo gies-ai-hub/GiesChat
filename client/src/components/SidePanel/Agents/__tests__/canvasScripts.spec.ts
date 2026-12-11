@@ -89,6 +89,113 @@ describe('canvas-import.js', () => {
     expect(s.fileType('application/pdf')).toBe('application/pdf');
   });
 
+  it('labels a PDF that Canvas gives a generic type, since GiesChat cannot infer PDF', () => {
+    expect(s.fileType('unknown/unknown', 'Case.PDF')).toBe('application/pdf');
+    expect(s.fileType('application/octet-stream', 'Syllabus.pdf')).toBe('application/pdf');
+    expect(s.fileType('', 'Rubric.docx')).toBe('');
+  });
+
+  describe('groupByModule', () => {
+    const files = [
+      { id: 1, display_name: 'Syllabus.pdf' },
+      { id: 2, display_name: 'Answer key.pdf', hidden: true },
+      { id: 3, display_name: 'Lecture.mp4' },
+      { id: 4, display_name: 'Old syllabus.pdf' },
+    ];
+    const pages = [{ url: 'reading', title: 'Reading' }];
+    const assignments = [{ id: 7, name: 'Memo' }];
+    const fileItem = (content_id: number, extra: object = {}) => ({
+      type: 'File',
+      content_id,
+      published: true,
+      ...extra,
+    });
+    const mod = (id: number, items: object[], extra: object = {}) => ({
+      id,
+      name: `Module ${id}`,
+      position: id,
+      published: true,
+      unlock_at: null,
+      items: items.map((item, i) => ({ position: i + 1, ...item })),
+      ...extra,
+    });
+    const group = (modules: object[] | null) =>
+      s.groupByModule({
+        modules,
+        files,
+        pages,
+        assignments,
+        isItemHidden: (_kind: string, item: { hidden?: boolean }) => Boolean(item.hidden),
+        now: NOW,
+      });
+    type Row = { kind: string; item: { id?: number; url?: string }; hidden: boolean };
+    const rows = (list: Row[]) =>
+      list.map((row) => [row.kind, row.item.id ?? row.item.url, row.hidden]);
+
+    it('hides an item in an unpublished module', () => {
+      const [section] = group([mod(1, [fileItem(1)], { published: false })]).sections;
+      expect(section.unpublished).toBe(true);
+      expect(rows(section.rows)).toEqual([['file', 1, true]]);
+    });
+
+    it('hides an item in a module that unlocks later', () => {
+      const later = group([mod(1, [fileItem(1)], { unlock_at: '2027-01-09T00:00:00Z' })]);
+      expect(rows(later.sections[0].rows)).toEqual([['file', 1, true]]);
+      const open = group([mod(1, [fileItem(1)], { unlock_at: '2026-12-01T00:00:00Z' })]);
+      expect(rows(open.sections[0].rows)).toEqual([['file', 1, false]]);
+    });
+
+    it('hides an unpublished module item', () => {
+      const [section] = group([mod(1, [fileItem(1, { published: false })])]).sections;
+      expect(rows(section.rows)).toEqual([['file', 1, true]]);
+    });
+
+    it('shows an item in several modules once, under the first module where students see it', () => {
+      const { sections } = group([
+        mod(2, [fileItem(1)]),
+        mod(1, [fileItem(1)], { published: false }),
+      ]);
+      expect(sections.map((section: { id: number }) => section.id)).toEqual([1, 2]);
+      expect(rows(sections[0].rows)).toEqual([]);
+      expect(rows(sections[1].rows)).toEqual([['file', 1, false]]);
+    });
+
+    it('counts quizzes, web links and unreadable files instead of listing them', () => {
+      const [section] = group([
+        mod(1, [
+          { type: 'Quiz', content_id: 50 },
+          { type: 'SubHeader', title: 'Before class' },
+          { type: 'ExternalUrl', external_url: 'https://example.com' },
+          fileItem(3),
+          { type: 'Page', page_url: 'reading', published: true },
+        ]),
+      ]).sections;
+      expect(section.notShown).toEqual({ quiz: 1, discussion: 0, link: 1, tool: 0, unreadable: 1 });
+      expect(rows(section.rows)).toEqual([['page', 'reading', false]]);
+      expect(s.notShownText(section.notShown)).toBe(
+        "Not shown: 1 quiz, 1 web link, 1 file GiesChat can't read.",
+      );
+      expect(s.notShownText({ quiz: 2, discussion: 0, link: 0, tool: 0, unreadable: 2 })).toBe(
+        "Not shown: 2 quizzes, 2 files GiesChat can't read.",
+      );
+    });
+
+    it('puts readable items in no module in loose', () => {
+      const { loose } = group([mod(1, [fileItem(1)])]);
+      expect(rows(loose.rows)).toEqual([
+        ['file', 2, true],
+        ['file', 4, false],
+        ['page', 'reading', false],
+        ['assignment', 7, false],
+      ]);
+    });
+
+    it('returns null when the course has no modules', () => {
+      expect(group([])).toBeNull();
+      expect(group(null)).toBeNull();
+    });
+  });
+
   it('omits the updated date of a Page when Canvas has none', () => {
     expect(s.KINDS.page.meta({ updated_at: '2026-11-10T15:00:00Z' })).toBe('Updated Nov 10');
     expect(s.KINDS.page.meta({})).toBe('');
@@ -178,14 +285,41 @@ describe('canvas-import.js', () => {
         pages: null,
         assignments: [],
         folders: [],
+        modules: [],
+        tabs: [],
       });
+    });
+
+    it('fetches the items of a module Canvas sent without them', async () => {
+      global.fetch = jest.fn((url: string) => {
+        if (url.includes('/modules?include[]=items')) {
+          return answer(true, '[{"id":5,"items_count":120},{"id":6,"items":[]}]');
+        }
+        if (url.includes('/modules/5/items?per_page=100')) {
+          return answer(true, '[{"id":9,"type":"Quiz"}]');
+        }
+        return url === '/api/v1/courses/350' ? answer(true, '{}') : answer(true);
+      }) as unknown as typeof fetch;
+      await expect(s.loadCourse('/api/v1/courses/350')).resolves.toMatchObject({
+        modules: [
+          { id: 5, items_count: 120, items: [{ id: 9, type: 'Quiz' }] },
+          { id: 6, items: [] },
+        ],
+      });
+    });
+
+    it('treats failed modules or tabs calls as no modules and unknown tabs', async () => {
+      global.fetch = fakeFetch('modules');
+      await expect(s.loadCourse('/api/v1/courses/350')).resolves.toMatchObject({ modules: null });
+      global.fetch = fakeFetch('tabs');
+      await expect(s.loadCourse('/api/v1/courses/350')).resolves.toMatchObject({ tabs: null });
     });
 
     it('treats a failed folders list as no folder info', async () => {
       global.fetch = fakeFetch('folders');
       await expect(s.loadCourse('/api/v1/courses/350')).resolves.toMatchObject({
         files: [],
-        folders: [],
+        folders: null,
       });
     });
 

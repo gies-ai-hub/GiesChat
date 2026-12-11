@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Fake Canvas for testing Import from Canvas locally: one course with two modules, the Canvas API
+/* Fake Canvas for testing Import from Canvas locally: one course with four modules, the Canvas API
    endpoints canvas-import.js reads, and a separate storage host that file downloads redirect to
    (like Canvas's inst-fs). The relay accepts http://localhost:3092 only when it runs on localhost.
 
@@ -17,7 +17,7 @@ const COURSE = {
   name: 'BADM 350: Business Strategy (Fall 2026)',
   course_code: 'BADM 350',
 };
-const PAGE_SIZE = 4; // ponytail: real Canvas caps per_page at 100; 4 makes the 11 files span 3 pages
+const PAGE_SIZE = 4; // ponytail: real Canvas caps per_page at 100; 4 makes the 15 files span 4 pages
 
 function pdf(lines) {
   const text = lines
@@ -170,8 +170,7 @@ const FILES = [
     108,
     'Midterm answer key.pdf',
     PDF,
-    pdf(['Midterm answer key', 'Q1: B. Q2: D. Q3: buyer power.']),
-    { hidden: true },
+    pdf(['Midterm answer key', 'Q1: B. Q2: D. Q3: buyer power.']), // visible: only its unpublished module hides it
   ),
   file(109, 'Final exam solutions.docx', DOCX, docx(['Final exam solutions']), { locked: true }),
   file(
@@ -187,6 +186,33 @@ const FILES = [
     PDF,
     pdf(['Netflix case debrief', 'Most memos missed the ad tier as a pricing lever.']),
     { unlock_at: new Date(Date.now() + 30 * 86400000).toISOString() },
+  ),
+  file(
+    112,
+    'Fall 2024 syllabus.pdf',
+    PDF,
+    pdf(['BADM 350: Business Strategy, Fall 2024', 'Grading: two case memos 50%, final exam 40%.']),
+  ),
+  file(
+    113,
+    'Old case - Blockbuster.pdf',
+    PDF,
+    pdf(['Blockbuster case (2019 edition)', 'Why did late fees become a strategic liability?']),
+  ),
+  file(
+    114,
+    'Spring 2025 exam key.docx',
+    DOCX,
+    docx(['Spring 2025 final exam key', 'Q1: threat of substitutes. Q2: network effects.']),
+  ),
+  file(
+    115,
+    'Week 4 slides - Platforms.pdf',
+    PDF,
+    pdf([
+      'Week 4: Platforms and network effects',
+      'Uber vs. Lyft: multi-homing weakens network effects.',
+    ]),
   ),
 ].map((f) => ({
   folder_id: FOLDER.week,
@@ -248,10 +274,36 @@ const ASSIGNMENTS = [
   },
 ].map((a) => ({ published: true, ...a }));
 
+function moduleItem(ref, position, moduleId) {
+  const [kind, key] = ref.split(':');
+  const item = { id: moduleId * 100 + position, module_id: moduleId, position, published: true };
+  if (kind === 'file') {
+    const f = FILES.find((x) => String(x.id) === key);
+    return { ...item, type: 'File', content_id: f.id, title: f.display_name };
+  }
+  if (kind === 'page') {
+    const p = PAGES.find((x) => x.url === key);
+    return { ...item, type: 'Page', page_url: p.url, title: p.title, published: p.published };
+  }
+  if (kind === 'assignment') {
+    const a = ASSIGNMENTS.find((x) => String(x.id) === key);
+    return { ...item, type: 'Assignment', content_id: a.id, title: a.name, published: a.published };
+  }
+  return { ...item, type: kind, title: key }; // Quiz, ExternalUrl, SubHeader: counted or skipped
+}
+
+const LARGE_MODULE = 2; // ponytail: Canvas leaves items out of large modules; Week 2 stands in for one
 const MODULES = [
   {
     name: 'Week 1: Competitive forces',
-    items: ['file:101', 'file:102', 'page:porters-five-forces-reading-guide', 'assignment:201'],
+    items: [
+      'SubHeader:Before class',
+      'file:101',
+      'file:102',
+      'page:porters-five-forces-reading-guide',
+      'assignment:201',
+      'Quiz:Week 1 quiz: five forces',
+    ],
   },
   {
     name: 'Week 2: Case, Netflix',
@@ -262,8 +314,29 @@ const MODULES = [
       'file:107',
       'page:netflix-case-discussion-questions',
       'assignment:202',
+      'ExternalUrl:Netflix investor letters',
     ],
   },
+  {
+    name: 'Week 4: Coming soon',
+    unlock_at: new Date(Date.now() + 20 * 86400000).toISOString(),
+    items: ['file:115'],
+  },
+  { name: 'Exam prep', published: false, items: ['file:108', 'page:exam-review-draft'] },
+].map((m, i) => ({
+  id: i + 1,
+  position: i + 1,
+  published: true,
+  unlock_at: null,
+  ...m,
+  items_count: m.items.length,
+  items: m.items.map((ref, j) => moduleItem(ref, j + 1, i + 1)),
+}));
+
+const TABS = [
+  { id: 'home', label: 'Home', position: 1, visibility: 'public' },
+  { id: 'modules', label: 'Modules', position: 2, visibility: 'public' },
+  { id: 'files', label: 'Files', position: 3, visibility: 'admins', hidden: true },
 ];
 
 function json(res, body, { prefix = false, link } = {}) {
@@ -278,7 +351,12 @@ function paged(res, url, list) {
   const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
   const size = Math.min(PAGE_SIZE, Number(url.searchParams.get('per_page')) || 10);
   const last = Math.max(1, Math.ceil(list.length / size));
-  const at = (p, rel) => `<${base}${url.pathname}?page=${p}&per_page=${size}>; rel="${rel}"`;
+  const at = (p, rel) => {
+    const query = new URLSearchParams(url.searchParams); // keeps include[]=items on every page
+    query.set('page', p);
+    query.set('per_page', size);
+    return `<${base}${url.pathname}?${query}>; rel="${rel}"`;
+  };
   const links = [
     at(page, 'current'),
     page < last && at(page + 1, 'next'),
@@ -299,22 +377,22 @@ li{padding:6px 14px;border-top:1px solid #e8eaec;list-style:none}ul{margin:0;pad
 <body><header><b>Fake Canvas</b> (local test server, not Instructure)</header><main>${body}</main></body></html>`;
 
 function coursePage() {
-  const label = (ref) => {
-    const [kind, key] = ref.split(':');
-    if (kind === 'file') {
-      const f = FILES.find((x) => String(x.id) === key);
-      return `${f.display_name} <small>${f.bytes ? '' : '(storage answers 404: tests a failed download)'}</small>`;
-    }
-    if (kind === 'page') {
-      return `${PAGES.find((p) => p.url === key).title} <small>Page</small>`;
-    }
-    return `${ASSIGNMENTS.find((a) => String(a.id) === key).name} <small>Assignment</small>`;
+  const label = (item) => {
+    const f = item.type === 'File' && FILES.find((x) => x.id === item.content_id);
+    const kind = f ? '' : item.type;
+    const unpublished = item.published === false ? ' (unpublished)' : '';
+    const broken = f && !f.bytes ? ' (storage answers 404: tests a failed download)' : '';
+    return `${item.title} <small>${kind}${unpublished}${broken}</small>`;
   };
+  const heading = (m) =>
+    `${m.name}${m.published ? '' : ' <small>(Unpublished module)</small>'}${
+      m.unlock_at ? ` <small>(Unlocks ${m.unlock_at.slice(0, 10)})</small>` : ''
+    }`;
   return shell(
     COURSE.course_code,
     `<h1>${COURSE.name}</h1>
-<p class="note">Choose <b>Send to GiesChat</b> in your bookmarks bar. Not in any module, to test the hidden rules: a hidden answer key, a locked solutions file, an unpublished Page, an unpublished assignment, problem set solutions in a visible Drafts folder inside the hidden Solutions folder, and case debrief notes that unlock in 30 days.</p>
-${MODULES.map((m) => `<section><h2>${m.name}</h2><ul>${m.items.map((i) => `<li>${label(i)}</li>`).join('')}</ul></section>`).join('')}`,
+<p class="note">Choose <b>Send to GiesChat</b> in your bookmarks bar. The Files tab is hidden from students. Exam prep is an unpublished module, so its answer key is hidden only by the module; Week 4 unlocks in 20 days. Not in any module: a locked solutions file, problem set solutions in a visible Drafts folder inside the hidden Solutions folder, case debrief notes that unlock in 30 days, a Page, two assignments (one unpublished), and three copies from earlier semesters.</p>
+${MODULES.map((m) => `<section><h2>${heading(m)}</h2><ul>${m.items.map((i) => `<li>${label(i)}</li>`).join('')}</ul></section>`).join('')}`,
   );
 }
 
@@ -325,6 +403,7 @@ http
     const api = `/api/v1/courses/${COURSE.id}`;
     const fileDownload = /^\/files\/(\d+)\/download$/.exec(path);
     const page = new RegExp(`^${api}/pages/(.+)$`).exec(path);
+    const moduleItems = new RegExp(`^${api}/modules/(\\d+)/items$`).exec(path);
     if (path === '' || path === '/dashboard') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(
@@ -350,6 +429,23 @@ http
     }
     if (path === `${api}/folders`) {
       return paged(res, url, FOLDERS);
+    }
+    if (path === `${api}/modules`) {
+      const withItems = url.searchParams.getAll('include[]').includes('items');
+      return paged(
+        res,
+        url,
+        MODULES.map(({ items, ...m }) =>
+          withItems && m.id !== LARGE_MODULE ? { ...m, items } : m,
+        ),
+      );
+    }
+    if (moduleItems) {
+      const found = MODULES.find((m) => String(m.id) === moduleItems[1]);
+      return found ? paged(res, url, found.items) : (res.writeHead(404), res.end());
+    }
+    if (path === `${api}/tabs`) {
+      return json(res, TABS);
     }
     if (path === `${api}/pages`) {
       return paged(

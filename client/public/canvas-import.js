@@ -75,8 +75,81 @@
     return false;
   }
 
-  function fileType(contentType) {
-    return GENERIC_TYPES.has(contentType || '') ? '' : contentType;
+  function fileType(contentType, name) {
+    if (!GENERIC_TYPES.has(contentType || '')) {
+      return contentType;
+    }
+    // ponytail: GiesChat infers the other readable types from the extension, but not PDF
+    return extensionOf(name) === 'pdf' ? 'application/pdf' : '';
+  }
+
+  const MODULE_ITEM_KINDS = { File: 'file', Page: 'page', Assignment: 'assignment' };
+  const NOT_SHOWN = {
+    Quiz: 'quiz',
+    Discussion: 'discussion',
+    ExternalUrl: 'link',
+    ExternalTool: 'tool',
+  };
+
+  /** Rows per module (each item once, module rules on top of isItemHidden), plus readable items
+      in no module. Null when the course has no modules, so the caller keeps the type layout. */
+  function groupByModule({ modules, files, pages, assignments, isItemHidden, now }) {
+    if (!modules || !modules.length) {
+      return null;
+    }
+    const byPosition = (a, b) => a.position - b.position;
+    const find = {
+      file: new Map((files || []).map((f) => [f.id, f])),
+      page: new Map((pages || []).map((p) => [p.url, p])),
+      assignment: new Map((assignments || []).map((a) => [a.id, a])),
+    };
+    const placed = new Map();
+    const sections = [...modules].sort(byPosition).map((mod) => {
+      const closed =
+        mod.published === false || Boolean(mod.unlock_at && new Date(mod.unlock_at) > now);
+      const section = {
+        id: mod.id,
+        name: mod.name,
+        unpublished: mod.published === false,
+        rows: [],
+        notShown: { quiz: 0, discussion: 0, link: 0, tool: 0, unreadable: 0 },
+      };
+      [...(mod.items || [])].sort(byPosition).forEach((entry) => {
+        if (NOT_SHOWN[entry.type]) {
+          section.notShown[NOT_SHOWN[entry.type]] += 1;
+          return;
+        }
+        const kind = MODULE_ITEM_KINDS[entry.type];
+        const item = kind && find[kind].get(kind === 'page' ? entry.page_url : entry.content_id);
+        if (!item) {
+          return; // a SubHeader, or something Canvas didn't list
+        }
+        if (kind === 'file' && !isReadableFile(item)) {
+          section.notShown.unreadable += 1;
+          return;
+        }
+        const hidden = closed || entry.published === false || isItemHidden(kind, item);
+        const seen = placed.get(item);
+        if (seen && (hidden || !seen.row.hidden)) {
+          return;
+        }
+        if (seen) {
+          seen.section.rows.splice(seen.section.rows.indexOf(seen.row), 1);
+        }
+        const row = { kind, item, hidden };
+        placed.set(item, { row, section });
+        section.rows.push(row);
+      });
+      return section;
+    });
+    const rows = [
+      ...(files || []).filter(isReadableFile).map((item) => ['file', item]),
+      ...(pages || []).map((item) => ['page', item]),
+      ...(assignments || []).map((item) => ['assignment', item]),
+    ]
+      .filter(([, item]) => !placed.has(item))
+      .map(([kind, item]) => ({ kind, item, hidden: isItemHidden(kind, item) }));
+    return { sections, loose: { rows } };
   }
 
   function safeName(title) {
@@ -122,8 +195,19 @@
     return `Due ${fullDate(dueAt)} ${time}`;
   }
 
-  function plural(n, noun) {
-    return `${n} ${noun}${n === 1 ? '' : 's'}`;
+  function plural(n, noun, nouns = `${noun}s`) {
+    return `${n} ${n === 1 ? noun : nouns}`;
+  }
+
+  function notShownText({ quiz, discussion, link, tool, unreadable }) {
+    const parts = [
+      quiz && plural(quiz, 'quiz', 'quizzes'),
+      discussion && plural(discussion, 'discussion'),
+      link && plural(link, 'web link'),
+      tool && plural(tool, 'external tool'),
+      unreadable && `${plural(unreadable, 'file')} GiesChat can't read`,
+    ].filter(Boolean);
+    return parts.length ? `Not shown: ${parts.join(', ')}.` : null;
   }
 
   function pointsText(points) {
@@ -192,6 +276,10 @@
     input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: #13294b; }
     .meta { display: block; font-size: 12px; color: #595959; }
     .flag { margin-left: 4px; padding: 0 7px; border-radius: 999px; font-size: 11px; white-space: nowrap; color: #8a2c0d; background: #fdece4; }
+    .kind { margin-left: 4px; padding: 0 6px; border-radius: 4px; font-size: 11px; color: #13294b; background: #eef3fb; }
+    details { margin: 14px 0 0; border: 1px solid #dfe5ee; border-radius: 8px; }
+    summary { padding: 8px 10px; font-size: 13px; font-weight: 600; color: #13294b; cursor: pointer; }
+    details .inner { padding: 0 10px 8px; }
     .foot { padding: 10px 16px; border-top: 1px solid #b9c7dc; }
     .msg { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; font-size: 13px; white-space: pre-line; }
     .msg:empty { margin: 0; padding: 0; }
@@ -205,7 +293,7 @@
     .primary:hover:not([aria-disabled="true"]) { border-color: #a8360f; background: #a8360f; }
     [aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
     .close { flex: none; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: #fff; font-size: 16px; }
-    button:focus-visible, input:focus-visible { outline: 2px solid #13294b; outline-offset: 2px; }
+    button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #13294b; outline-offset: 2px; }
     .close:focus-visible, h2:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   `;
 
@@ -243,6 +331,7 @@
     },
     page: {
       title: 'Pages',
+      chip: 'Page',
       flag: 'Unpublished',
       name: (p) => p.title,
       meta: (p) =>
@@ -250,6 +339,7 @@
     },
     assignment: {
       title: 'Assignments',
+      chip: 'Assignment',
       flag: 'Unpublished',
       name: (a) => a.name,
       meta: (a) =>
@@ -300,11 +390,13 @@
     return { dialog, sub, msg, foot, close, signal: abort.signal };
   }
 
-  function renderRow(kind, item, flagged) {
-    const [nameId, flagId, metaId] = [uid(), uid(), uid()];
+  /** mixed: the group holds several kinds, so Pages and assignments carry a kind chip. */
+  function renderRow(kind, item, flagged, mixed) {
+    const [nameId, kindId, flagId, metaId] = [uid(), uid(), uid(), uid()];
+    const chip = mixed ? KINDS[kind].chip : null;
     const input = h('input', {
       type: 'checkbox',
-      'aria-labelledby': flagged ? `${nameId} ${flagId}` : nameId,
+      'aria-labelledby': [nameId, chip && kindId, flagged && flagId].filter(Boolean).join(' '),
       'aria-describedby': metaId,
     });
     input.checked = !flagged;
@@ -312,6 +404,7 @@
       input,
       h('span', {}, [
         h('span', { id: nameId }, [KINDS[kind].name(item)]),
+        chip ? h('span', { id: kindId, class: 'kind' }, [chip]) : null,
         flagged ? h('span', { id: flagId, class: 'flag' }, [KINDS[kind].flag]) : null,
         h('span', { id: metaId, class: 'meta' }, [KINDS[kind].meta(item)]),
       ]),
@@ -319,8 +412,8 @@
     return { kind, item, input, flagged, label };
   }
 
-  function renderGroup(kind, items, note, hidden) {
-    const rows = items.map((item) => renderRow(kind, item, hidden(kind, item)));
+  /** The note, Select all and rows of one group; the caller wraps them in a fieldset or details. */
+  function selectGroup(rows, note, allText) {
     const selectable = rows.filter((row) => !row.flagged);
     const noteId = note ? uid() : null;
     const all = selectable.length
@@ -331,15 +424,75 @@
         selectable.forEach((row) => (row.input.checked = all.checked)),
       );
     }
-    const fieldset = h('fieldset', {}, [
+    return {
+      rows,
+      selectable,
+      all,
+      note: note ? h('p', { id: noteId, class: 'note' }, [note]) : null,
+      select: all ? h('label', { class: 'all' }, [all, allText]) : null,
+      labels: rows.map((row) => row.label),
+    };
+  }
+
+  function renderGroup(kind, items, note, hidden) {
+    const group = selectGroup(
+      items.map((item) => renderRow(kind, item, hidden(kind, item))),
+      note,
+      `Select all ${KINDS[kind].title.toLowerCase()}`,
+    );
+    const node = h('fieldset', {}, [
       h('legend', {}, [`${KINDS[kind].title} (${items.length})`]),
-      note ? h('p', { id: noteId, class: 'note' }, [note]) : null,
-      all
-        ? h('label', { class: 'all' }, [all, `Select all ${KINDS[kind].title.toLowerCase()}`])
-        : null,
-      ...rows.map((row) => row.label),
+      group.note,
+      group.select,
+      ...group.labels,
     ]);
-    return { fieldset, rows, selectable, all };
+    return { ...group, node };
+  }
+
+  /** courseNote: course-wide warnings, added to the first module's note. */
+  function renderModules({ sections, loose }, tabs, courseNote) {
+    const groups = sections.map((section, i) => {
+      const note = [notShownText(section.notShown), i === 0 ? courseNote : null]
+        .filter(Boolean)
+        .join(' ');
+      const group = selectGroup(
+        section.rows.map((row) => renderRow(row.kind, row.item, row.hidden, true)),
+        note || null,
+        `Select all in ${section.name}`,
+      );
+      const legend = h('legend', {}, [
+        `${section.name} (${section.rows.length})`,
+        ...(section.unpublished ? [' ', h('span', { class: 'flag' }, ['Unpublished module'])] : []),
+      ]);
+      return {
+        ...group,
+        node: h('fieldset', {}, [legend, group.select, ...group.labels, group.note]),
+      };
+    });
+    if (!loose.rows.length) {
+      return groups;
+    }
+    const count = (kind) => loose.rows.filter((row) => row.kind === kind).length;
+    const summary = [
+      ['file', 'file'],
+      ['page', 'Page'],
+      ['assignment', 'assignment'],
+    ]
+      .filter(([kind]) => count(kind))
+      .map(([kind, noun]) => plural(count(kind), noun))
+      .join(', ');
+    const filesTabHidden = (tabs || []).some((tab) => tab.id === 'files' && tab.hidden);
+    const group = selectGroup(
+      loose.rows.map((row) => renderRow(row.kind, row.item, row.hidden, true)),
+      `${filesTabHidden && count('file') ? "Students can't open these files while your Files tab is hidden. " : ''}Usually copies from earlier semesters.`,
+      'Select all not in a module',
+    );
+    group.rows.forEach((row) => (row.input.checked = false));
+    const node = h('details', {}, [
+      h('summary', {}, [`Not in any module: ${summary}`]),
+      h('div', { class: 'inner' }, [group.note, group.select, ...group.labels]),
+    ]);
+    return [...groups, { ...group, node }];
   }
 
   async function canvasGet(url) {
@@ -353,16 +506,37 @@
     return { items: parseCanvasJson(await res.text()), link: res.headers.get('Link') };
   }
 
+  /** Null when any modules call fails: the checklist then keeps the type layout. */
+  async function loadModules(api) {
+    try {
+      const modules = await fetchAll(`${api}/modules?include[]=items&per_page=100`, canvasGet);
+      return await Promise.all(
+        modules.map(async (mod) =>
+          mod.items
+            ? mod
+            : {
+                ...mod,
+                items: await fetchAll(`${api}/modules/${mod.id}/items?per_page=100`, canvasGet),
+              },
+        ),
+      );
+    } catch {
+      return null;
+    }
+  }
+
   async function loadCourse(api) {
     const list = (what) => fetchAll(`${api}/${what}?per_page=100`, canvasGet).catch(() => null);
-    const [course, files, pages, assignments, folders] = await Promise.all([
+    const [course, files, pages, assignments, folders, modules, tabs] = await Promise.all([
       canvasGet(api).then((res) => res.items),
       list('files'),
       list('pages'),
       list('assignments'),
       list('folders'),
+      loadModules(api),
+      fetchAll(`${api}/tabs`, canvasGet).catch(() => null),
     ]);
-    return { course, files, pages, assignments, folders: folders || [] };
+    return { course, files, pages, assignments, folders, modules, tabs };
   }
 
   async function fileFromCanvas(file) {
@@ -374,7 +548,7 @@
       throw new Error(`Canvas answered ${res.status}`);
     }
     return new File([await res.blob()], file.display_name, {
-      type: fileType(file['content-type']),
+      type: fileType(file['content-type'], file.display_name),
     });
   }
 
@@ -473,33 +647,65 @@
     return [lines.filter(Boolean).join('\n'), failed.length ? 'err' : 'ok'];
   }
 
-  function renderChecklist(ui, origin, api, { course, files, pages, assignments, folders }) {
-    const foldersById = new Map(folders.map((folder) => [folder.id, folder]));
+  function renderChecklist(
+    ui,
+    origin,
+    api,
+    { course, files, pages, assignments, folders, modules, tabs },
+  ) {
+    const foldersById = new Map((folders || []).map((folder) => [folder.id, folder]));
     const now = new Date();
     const hidden = (kind, item) => isHidden(kind, item, foldersById, now);
     const missing = (what) => `Canvas didn't return the course's ${what}.`;
+    const foldersNote =
+      files && !folders
+        ? "Couldn't check Canvas folder settings, so double-check files before sending."
+        : null;
+    const grouped = groupByModule({
+      modules,
+      files,
+      pages,
+      assignments,
+      isItemHidden: hidden,
+      now,
+    });
     const readable = (files || []).filter(isReadableFile);
     const unreadable = files ? files.length - readable.length : 0;
-    const fileNote = unreadable
-      ? `Not shown: ${plural(unreadable, 'file')} GiesChat can't read (videos, images, archives).`
-      : null;
-    const groups = [
-      renderGroup('file', readable, files ? fileNote : missing('files'), hidden),
-      renderGroup('page', pages || [], pages ? null : missing('pages'), hidden),
-      renderGroup(
-        'assignment',
-        assignments || [],
-        assignments
-          ? 'Saved together as one document. Due dates are copied as of today; if they change in Canvas, import again.'
-          : missing('assignments'),
-        hidden,
-      ),
-    ];
+    const fileNote = [
+      unreadable
+        ? `Not shown: ${plural(unreadable, 'file')} GiesChat can't read (videos, images, archives, older .ppt slides).`
+        : null,
+      foldersNote,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const courseNote = [
+      files ? null : missing('files'),
+      pages ? null : missing('pages'),
+      assignments ? null : missing('assignments'),
+      foldersNote,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const groups = grouped
+      ? renderModules(grouped, tabs, courseNote)
+      : [
+          renderGroup('file', readable, files ? fileNote || null : missing('files'), hidden),
+          renderGroup('page', pages || [], pages ? null : missing('pages'), hidden),
+          renderGroup(
+            'assignment',
+            assignments || [],
+            assignments
+              ? 'Saved together as one document. Due dates are copied as of today; if they change in Canvas, import again.'
+              : missing('assignments'),
+            hidden,
+          ),
+        ];
     const rows = groups.flatMap((group) => group.rows);
     const list = h(
       'div',
       { class: 'list' },
-      groups.map((group) => group.fieldset),
+      groups.map((group) => group.node),
     );
     const count = h('span', { id: 'gc-count', class: 'count', role: 'status' });
     const cancel = h('button', { type: 'button' }, ['Cancel']);
@@ -570,7 +776,7 @@
     ui.dialog.setAttribute('aria-describedby', 'gc-sub gc-intro');
     ui.foot.before(
       h('p', { id: 'gc-intro', class: 'intro' }, [
-        "Choose what to send to the GiesChat agent you're editing. Items hidden from students start unticked, and Select all leaves them out.",
+        "Choose what to send to the GiesChat agent you're editing. Items students can't see start unticked, and Select all leaves them out.",
       ]),
       list,
     );
@@ -619,6 +825,8 @@
       isReadableFile,
       isHidden,
       fileType,
+      groupByModule,
+      notShownText,
       KINDS,
       safeName,
       escapeHtml,
