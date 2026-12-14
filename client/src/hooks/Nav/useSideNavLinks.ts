@@ -35,6 +35,14 @@ import FilesPanel from '~/components/SidePanel/Files/Panel';
 import { PromptsAccordion } from '~/components/Prompts';
 import { SkillsAccordion } from '~/components/Skills';
 
+/**
+ * The Skills, Memories and MCP sidebar buttons are switched off for now (2026-12-14); the
+ * features themselves stay on. Flip one to `true` to bring its button back.
+ */
+const SKILLS_LINK_ENABLED = false;
+const MEMORIES_LINK_ENABLED = false;
+const MCP_LINK_ENABLED = false;
+
 export default function useSideNavLinks({
   hidePanel,
   keyProvided,
@@ -130,7 +138,7 @@ export default function useSideNavLinks({
       });
     }
 
-    if (hasAccessToSkills && skillsEnabled) {
+    if (SKILLS_LINK_ENABLED && hasAccessToSkills && skillsEnabled) {
       links.push({
         title: 'com_ui_skills',
         label: '',
@@ -150,7 +158,7 @@ export default function useSideNavLinks({
       });
     }
 
-    if (hasAccessToMemories && hasAccessToReadMemories) {
+    if (MEMORIES_LINK_ENABLED && hasAccessToMemories && hasAccessToReadMemories) {
       links.push({
         title: 'com_ui_memories',
         label: '',
@@ -194,8 +202,9 @@ export default function useSideNavLinks({
     }
 
     if (
-      (hasAccessToUseMCPSettings && availableMCPServers && availableMCPServers.length > 0) ||
-      hasAccessToCreateMCP
+      MCP_LINK_ENABLED &&
+      ((hasAccessToUseMCPSettings && availableMCPServers && availableMCPServers.length > 0) ||
+        hasAccessToCreateMCP)
     ) {
       links.push({
         title: 'com_nav_setting_mcp',
