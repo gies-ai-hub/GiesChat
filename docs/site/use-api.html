@@ -142,6 +142,7 @@ follow_up = client.responses.create(
   <ul>
     <li>Send only the user's new message. GiesChat keeps the history, and it uses only the last user message you send. <code>system</code> and <code>assistant</code> messages are ignored: change the agent's <code>instructions</code> instead.</li>
     <li>A key can only continue conversations it started, with the same agent and the same user.</li>
+    <li>To read a past reply again, call <code>GET /responses/{id}</code> with its <code>response.id</code>. With an anyone key, add the same user's id: <code>GET /responses/{id}?user=your-app-user-42</code> (leave it out only if the chat was sent without <code>user</code>). With an Illinois sign-in key, send the student's token as usual.</li>
     <li>With an Illinois sign-in key, students see these chats in their own GiesChat sidebar, tagged with the key's name.</li>
     <li>The chats count in your Agent dashboard like any other. Use the <b>Source</b> filter to see API traffic alone, or one key.</li>
   </ul>
@@ -160,6 +161,8 @@ follow_up = client.responses.create(
   <table>
     <thead><tr><th scope="col">Status</th><th scope="col">Code</th><th scope="col">What to do</th></tr></thead>
     <tbody>
+      <tr><td>400</td><td style="white-space:nowrap"><code>invalid_request</code></td><td>GiesChat refused a value (for example, suggested questions that aren't a list of text) or couldn't read a document (empty, too large or unreadable). The <code>message</code> says why.</td></tr>
+      <tr><td>400</td><td style="white-space:nowrap"><code>missing_file</code></td><td>The upload has no file. Send the document as the multipart field <code>file</code>, with <code>agent_id</code>.</td></tr>
       <tr><td>400</td><td style="white-space:nowrap"><code>unsupported_field</code></td><td>The API can't set that field (<code>param</code> names it). See the field table in step 2.</td></tr>
       <tr><td>400</td><td style="white-space:nowrap"><code>model_not_allowed</code></td><td>Give the agent a model from <code>GET /models</code>.</td></tr>
       <tr><td>400</td><td style="white-space:nowrap"><code>missing_model</code></td><td>Creating an agent needs a <code>model</code>.</td></tr>
@@ -172,6 +175,7 @@ follow_up = client.responses.create(
       <tr><td>404</td><td style="white-space:nowrap"><code>agent_not_found</code></td><td>This key didn't make that agent.</td></tr>
       <tr><td>404</td><td style="white-space:nowrap"><code>file_not_found</code></td><td>This key didn't upload that document.</td></tr>
       <tr><td>404</td><td style="white-space:nowrap"><code>model_not_found</code></td><td>In a chat, <code>model</code> must be one of the key's agents (or, for an agent key, an allowed model).</td></tr>
+      <tr><td>404</td><td style="white-space:nowrap"><code>response_not_found</code></td><td>Reading a past reply: the id is wrong, another key or user started it, or (anyone keys) that <code>user</code> has never chatted. Check the <code>?user=</code> value.</td></tr>
       <tr><td>404</td><td style="white-space:nowrap"><code>conversation_not_found</code></td><td>The conversation id is wrong, or it belongs to another key, agent or user. Start a new conversation.</td></tr>
       <tr><td>429</td><td style="white-space:nowrap"><code>daily_cap_reached</code></td><td>The key used today's tokens. Calls work again after midnight Central time.</td></tr>
       <tr><td>429</td><td style="white-space:nowrap"><code>rate_limit_exceeded</code></td><td>Wait for the number of seconds in <code>Retry-After</code>.</td></tr>

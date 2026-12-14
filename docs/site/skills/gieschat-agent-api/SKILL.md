@@ -133,6 +133,10 @@ export async function ask(agentId, message, appUserId, previousResponseId) {
 Conversations: a key continues only conversations it started, with the same agent and the
 same user (or student). An anyone key must not send `X-GiesChat-User-Token`: it is refused.
 
+To read a past reply again, `GET /responses/{id}` with its `response.id`. With an anyone key,
+add the same user's id as a query parameter (`?user=<app_user_id>`; leave it out only if the
+chat was sent without `user`). With an Illinois key, send the student's token as usual.
+
 ## Illinois sign-in
 
 Register the app in Microsoft Entra (University of Illinois directory), sign users in with
@@ -158,6 +162,8 @@ Errors use the OpenAI shape `{"error": {"message", "type", "code"}}`.
 
 | Status | Code | Fix |
 |---|---|---|
+| 400 | `invalid_request` | GiesChat refused a value or couldn't read a document (empty, too large, unreadable); `message` says why. |
+| 400 | `missing_file` | Send the document as multipart field `file`, together with `agent_id`. |
 | 400 | `unsupported_field` | Only the allowed agent fields can be set; `param` names the bad one. |
 | 400 | `model_not_allowed` / `missing_model` | Give the agent a model from `GET /models`. |
 | 400 | `too_many_documents` | The agent holds 100 documents, the most allowed. Remove one first. |
@@ -168,6 +174,7 @@ Errors use the OpenAI shape `{"error": {"message", "type", "code"}}`.
 | 401 | `app_key_required` | Agent and document calls need an app key. |
 | 404 | `agent_not_found` / `file_not_found` | This key didn't make that agent or upload that document. |
 | 404 | `model_not_found` | In a chat, `model` must be one of this key's agents. |
+| 404 | `response_not_found` | Reading a past reply: wrong id, another key or user, or (anyone key) that `user` never chatted. Check `?user=`. |
 | 404 | `conversation_not_found` | Wrong id, or another key, agent or user. Start a new conversation. |
 | 429 | `daily_cap_reached` | The key used today's tokens; it resets at midnight Central. |
 | 429 | `rate_limit_exceeded` | Wait `Retry-After` seconds. |
