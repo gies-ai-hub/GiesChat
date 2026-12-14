@@ -25,6 +25,7 @@ const {
 const SteerController = require('~/server/controllers/agents/steer');
 const { saveMessage } = require('~/models');
 const responses = require('./responses');
+const appKeys = require('./appKeys');
 const openai = require('./openai');
 const { v1 } = require('./v1');
 const chat = require('./chat');
@@ -45,6 +46,12 @@ const router = express.Router();
  * @see https://openresponses.org/specification
  */
 router.use('/v1/responses', responses);
+
+/**
+ * App keys: agents and documents an app manages with its key (routes in appKeys.js; their
+ * paths are their own, so other /v1 calls pass through untouched).
+ */
+router.use('/v1', appKeys);
 
 /**
  * OpenAI-compatible API routes (API key authentication handled in route file)
