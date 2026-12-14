@@ -255,7 +255,9 @@ export function createAgentApiKeyMethods(mongoose: typeof import('mongoose')): {
   }
 
   async function getAppKey(keyId: string): Promise<AppKeyRecord | null> {
-    const key = (await appKeyModel().findOne({ _id: keyId, ...APP }).lean()) as IAgentApiKey | null;
+    const key = (await appKeyModel()
+      .findOne({ _id: keyId, ...APP })
+      .lean()) as IAgentApiKey | null;
     return key ? toAppKey(key) : null;
   }
 

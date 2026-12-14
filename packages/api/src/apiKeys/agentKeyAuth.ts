@@ -514,7 +514,10 @@ export function agentKeyModelList(agentKey: AgentKeyContext): {
       object: 'list',
       data: [
         ...agentKey.agents.map(toAgentEntry),
-        ...agentKey.allowedModels.map((entry) => ({ ...toModelEntry(entry), type: 'model' as const })),
+        ...agentKey.allowedModels.map((entry) => ({
+          ...toModelEntry(entry),
+          type: 'model' as const,
+        })),
       ],
     };
   }

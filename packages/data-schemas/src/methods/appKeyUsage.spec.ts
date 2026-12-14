@@ -36,7 +36,12 @@ async function convo(conversationId: string, apiKeyId: string, agentId: string, 
   });
 }
 
-async function tx(conversationId: string, tokenType: string, rawAmount: number, createdAt = inside) {
+async function tx(
+  conversationId: string,
+  tokenType: string,
+  rawAmount: number,
+  createdAt = inside,
+) {
   await mongoose.models.Transaction.collection.insertOne({
     conversationId,
     tokenType,

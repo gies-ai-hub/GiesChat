@@ -85,7 +85,6 @@ const { getMCPManager } = require('~/config');
 const { logViolation } = require('~/cache');
 const db = require('~/models');
 
-
 /** App keys: tokens in + out toward the key's daily cap. Never fails the turn. */
 const countAppKeyTokens = (agentKey, collectedUsage) => {
   if (agentKey?.kind !== 'app') {

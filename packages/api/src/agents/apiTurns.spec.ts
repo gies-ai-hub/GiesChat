@@ -104,7 +104,7 @@ describe('openApiConversation', () => {
     expect(deps.getMessages).not.toHaveBeenCalled();
   });
 
-  it('openApiConversation refuses another agent\'s conversation', async () => {
+  it("openApiConversation refuses another agent's conversation", async () => {
     const deps = makeDeps(convos, messages);
     expect(
       await openApiConversation(deps, { userId: 'u1', keyId: 'k1', id: 'c1', agentId: 'agent_b' }),
@@ -266,7 +266,11 @@ describe('sumUsageTokens', () => {
   });
 
   it('counts cached input the way billing does', () => {
-    const cached = { input_tokens: 100, input_token_details: { cache_read: 40 }, output_tokens: 10 };
+    const cached = {
+      input_tokens: 100,
+      input_token_details: { cache_read: 40 },
+      output_tokens: 10,
+    };
     expect(sumUsageTokens([{ ...cached, provider: 'openAI' }])).toBe(110);
     expect(sumUsageTokens([cached])).toBe(150);
   });

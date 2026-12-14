@@ -332,7 +332,10 @@ describe('createAgentKeyAuth: app keys', () => {
       findOrCreateApiGuest: jest.fn(async (keyId: string, user: string | null) => {
         const id = `${keyId}:${user ?? ''}`;
         if (!guests.has(id)) {
-          guests.set(id, { _id: `guest-${guests.size + 1}`, provider: 'guest' } as unknown as IUser);
+          guests.set(id, {
+            _id: `guest-${guests.size + 1}`,
+            provider: 'guest',
+          } as unknown as IUser);
         }
         return { ...guests.get(id) } as IUser;
       }),
@@ -433,9 +436,11 @@ describe('createAgentKeyAuth: app keys', () => {
     expect(yesterday).toHaveBeenCalled();
 
     const override = makeRes();
-    await createAgentKeyAuth(
-      appDeps({ usageDay: today, usageTokens: 1500, dailyTokenCap: 2000 }),
-    )(anyone({}), override, jest.fn());
+    await createAgentKeyAuth(appDeps({ usageDay: today, usageTokens: 1500, dailyTokenCap: 2000 }))(
+      anyone({}),
+      override,
+      jest.fn(),
+    );
     expect(override.status).not.toHaveBeenCalled();
   });
 

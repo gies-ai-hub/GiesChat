@@ -130,7 +130,11 @@ export async function openApiConversation(
   const [response] = await deps.getMessages({ user: userId, messageId: id }, 'conversationId');
   const conversationId = response?.conversationId ?? id;
   const convo = await deps.getConvo(userId, conversationId);
-  if (convo == null || convo.apiKeyId !== keyId || (agentId != null && convo.agent_id !== agentId)) {
+  if (
+    convo == null ||
+    convo.apiKeyId !== keyId ||
+    (agentId != null && convo.agent_id !== agentId)
+  ) {
     return null;
   }
   const messages = await deps.getMessages(

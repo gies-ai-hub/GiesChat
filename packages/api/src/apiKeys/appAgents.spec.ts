@@ -38,7 +38,9 @@ const agentRow = (id: string, extra: Row = {}): Row => ({
 function makeDeps(overrides: Partial<AppAgentDeps> = {}) {
   const agents: Row[] = [agentRow('agent_x'), agentRow('agent_other')];
   const deps: AppAgentDeps = {
-    getAgent: jest.fn(async ({ id }: { id: string }) => (agents.find((a) => a.id === id) as never) ?? null),
+    getAgent: jest.fn(
+      async ({ id }: { id: string }) => (agents.find((a) => a.id === id) as never) ?? null,
+    ),
     getAgents: jest.fn(async (filter: Row) => {
       const ids = (filter.id as { $in: string[] }).$in;
       return agents.filter((a) => ids.includes(a.id as string)) as never;
@@ -50,7 +52,10 @@ function makeDeps(overrides: Partial<AppAgentDeps> = {}) {
         { file_id: 'f-builder', filename: 'notes.docx', bytes: 800, createdAt: created },
       ].filter((f) => ids.includes(f.file_id)) as never;
     }),
-    getModelsConfig: jest.fn(async () => ({ openAI: ['gpt-6-luna'], anthropic: ['claude-sonnet-5-5'] })),
+    getModelsConfig: jest.fn(async () => ({
+      openAI: ['gpt-6-luna'],
+      anthropic: ['claude-sonnet-5-5'],
+    })),
     builder: {
       create: jest.fn(async (req, res) => {
         res.status(201).json(agentRow('agent_new', req.body));
@@ -230,7 +235,10 @@ describe('createAppAgentHandlers', () => {
     const builderReq = (deps.builder.update as jest.Mock).mock.calls[0][0];
     expect(builderReq.params).toEqual({ id: 'agent_x' });
     expect(builderReq.body).toEqual({ model: 'claude-sonnet-5-5', provider: 'anthropic' });
-    expect(sent(res)).toMatchObject({ status: 200, body: { id: 'agent_x', model: 'claude-sonnet-5-5' } });
+    expect(sent(res)).toMatchObject({
+      status: 200,
+      body: { id: 'agent_x', model: 'claude-sonnet-5-5' },
+    });
   });
 
   it('deleteAgent deletes through the builder and drops it from the key', async () => {
@@ -299,7 +307,10 @@ describe('createAppAgentHandlers', () => {
   it('deleteFile removes only a file this key uploaded', async () => {
     const deps = makeDeps();
     const missing = makeRes();
-    await createAppAgentHandlers(deps).deleteFile(makeReq({ params: { file_id: 'f-builder' } }), missing);
+    await createAppAgentHandlers(deps).deleteFile(
+      makeReq({ params: { file_id: 'f-builder' } }),
+      missing,
+    );
     expect(sent(missing).status).toBe(404);
     expect(deps.removeAgentFile).not.toHaveBeenCalled();
 
@@ -326,7 +337,12 @@ describe('createAppKeyAuth', () => {
   };
 
   it('appKeyAuth refuses a per-agent key', async () => {
-    const { res, next } = await run({ userId: 'prof', keyId: 'k', name: 'site', agentId: 'agent_a' });
+    const { res, next } = await run({
+      userId: 'prof',
+      keyId: 'k',
+      name: 'site',
+      agentId: 'agent_a',
+    });
     expect(next).not.toHaveBeenCalled();
     expect(sent(res).status).toBe(401);
     expect(sent(res).body.error.code).toBe('app_key_required');

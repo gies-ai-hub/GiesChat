@@ -132,9 +132,9 @@ describe('app keys', () => {
     const updated = await methods.getAppKey(app.id);
     expect(updated?.name).toBe('new');
     expect(updated?.audience).toBeUndefined();
-    expect(
-      await methods.updateAppKey(app.id, String(student), { name: 'x', audience: null }),
-    ).toBe(false);
+    expect(await methods.updateAppKey(app.id, String(student), { name: 'x', audience: null })).toBe(
+      false,
+    );
   });
 
   it('deleteAppKey with another userId returns false', async () => {

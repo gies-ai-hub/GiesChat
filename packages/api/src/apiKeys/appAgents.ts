@@ -157,7 +157,9 @@ function builderError(res: Response, status: number, body: unknown): Response {
 }
 
 /** Key-only routes: create, read, change and delete the agents an app key made, and their documents. */
-export function createAppAgentHandlers(deps: AppAgentDeps): Record<
+export function createAppAgentHandlers(
+  deps: AppAgentDeps,
+): Record<
   | 'createAgent'
   | 'listAgents'
   | 'getAgent'
@@ -334,7 +336,12 @@ export function createAppAgentHandlers(deps: AppAgentDeps): Record<
         });
       }
       /** The form the builder's Documents section sends, which its upload checks read. */
-      req.body = { agent_id: agentId, file_id: req.file_id, endpoint: 'agents', tool_resource: CONTEXT };
+      req.body = {
+        agent_id: agentId,
+        file_id: req.file_id,
+        endpoint: 'agents',
+        tool_resource: CONTEXT,
+      };
       const { status, body } = await deps.processUpload(req, {
         agent_id: agentId,
         tool_resource: CONTEXT,
@@ -368,7 +375,12 @@ export function createAppAgentHandlers(deps: AppAgentDeps): Record<
       try {
         const fileId = req.params.file_id;
         if (typeof fileId !== 'string' || !scope(req).fileIds.includes(fileId)) {
-          return fail(res, 404, 'file_not_found', `No document ${String(fileId)} was uploaded with this key`);
+          return fail(
+            res,
+            404,
+            'file_not_found',
+            `No document ${String(fileId)} was uploaded with this key`,
+          );
         }
         const agents = await deps.getAgents({ id: { $in: scope(req).agentIds } });
         for (const agent of agents) {

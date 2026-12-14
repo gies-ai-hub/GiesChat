@@ -67,8 +67,7 @@ const agentKeyAuth = createAgentKeyAuth({
   getAgents: db.getAgents,
   findOrCreateApiGuest: createFindOrCreateApiGuest({
     findUser: db.findUser,
-    createUser: async (data) =>
-      db.createUser(data, (await getAppConfig()).balance, true, true),
+    createUser: async (data) => db.createUser(data, (await getAppConfig()).balance, true, true),
   }),
   defaultDailyTokenCap,
   verifyUserToken: (token, audience) =>

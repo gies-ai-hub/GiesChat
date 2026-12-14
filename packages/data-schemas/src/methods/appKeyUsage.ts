@@ -104,13 +104,15 @@ export function createAppKeyUsageMethods(mongoose: typeof import('mongoose')): A
     ]);
     return {
       byAgent: result?.byAgent ?? [],
-      byKey: (result?.byKey ?? []).map(({ apiKeyId, tokensIn, tokensOut, conversations, users }) => ({
-        apiKeyId,
-        tokensIn,
-        tokensOut,
-        conversations,
-        users,
-      })),
+      byKey: (result?.byKey ?? []).map(
+        ({ apiKeyId, tokensIn, tokensOut, conversations, users }) => ({
+          apiKeyId,
+          tokensIn,
+          tokensOut,
+          conversations,
+          users,
+        }),
+      ),
     };
   }
 
