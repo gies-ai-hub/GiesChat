@@ -35,7 +35,7 @@
 
   <h2>Two kinds of key</h2>
   <ul>
-    <li><b>App key</b> (most apps): made in the <b>API keys</b> panel in GiesChat's left sidebar. Your app uses it to create its own agents and chat with any of them. Make one key per app. This page covers app keys first.</li>
+    <li><b>App key</b> (most apps): made on GiesChat's <b>API keys</b> page (the key icon in the left sidebar). Your app uses it to create its own agents and chat with any of them. Make one key per app. This page covers app keys first.</li>
     <li><b>Agent key</b>: made in the Agent dashboard for one agent you built there by hand. See <a href="#agent-keys">Agent keys</a> at the end.</li>
   </ul>
 
@@ -50,7 +50,7 @@
       </ul>
     </li>
   </ul>
-  <p>Copy the key right away and store it in your server's settings. GiesChat shows it only once. The panel then lists the key with the agents it made, their tokens and conversations, and today's use against the key's daily cap.</p>
+  <p>Copy the key right away and store it in your server's settings. GiesChat shows it only once. The page then lists the key with today's use against its daily cap, its tokens and conversations; choose the key's name to see the agents it made.</p>
 
   <h2>2. Create an agent</h2>
   <p>Base URL for every call:</p>
@@ -180,7 +180,7 @@ follow_up = client.responses.create(
 
   <h2>Turning it off</h2>
   <ul>
-    <li><b>Regenerate</b> (in the API keys panel) when a key may have leaked: the old key stops working at once and you get a new one. The key keeps its agents, conversations and usage.</li>
+    <li><b>Regenerate</b> (on the API keys page) when a key may have leaked: the old key stops working at once and you get a new one. The key keeps its agents, conversations and usage.</li>
     <li><b>Revoke</b> when the app is retired: the key stops working for good. The agents it made stay in your dashboard and agent builder; no app can reach them.</li>
   </ul>
 

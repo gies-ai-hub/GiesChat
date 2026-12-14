@@ -85,7 +85,7 @@ function readKeyForm(
   return { name, audience: raw === '' ? null : raw };
 }
 
-/** The API keys panel: a signed-in user's app keys with their usage; admins see everyone's. */
+/** The API keys page: a signed-in user's app keys with their usage; admins see everyone's. */
 export function createAppKeyHandlers(
   deps: AppKeyHandlerDeps,
 ): Record<

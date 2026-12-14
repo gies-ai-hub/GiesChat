@@ -16,7 +16,7 @@ stores the agents, their documents and the conversations.
 
 Ask the professor which kind of key they made. Both start with `sk-` and are shown once.
 
-- **App key** (most apps): made in GiesChat's left sidebar, **API keys** panel. This app
+- **App key** (most apps): made on GiesChat's **API keys** page (key icon in the left sidebar). This app
   creates its own agents with it and chats with any of them. Sections 1–4 below.
 - **Agent key**: made in the Agent dashboard's **API access** dialog for one agent the
   professor built by hand (agent id: `agent_YOUR_AGENT_ID`). It can only chat with that

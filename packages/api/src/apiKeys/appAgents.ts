@@ -441,7 +441,7 @@ export function createAppKeyAuth(deps: {
           res,
           401,
           'app_key_required',
-          "This call needs an app key, made in GiesChat's API keys panel",
+          "This call needs an app key, made on GiesChat's API keys page",
         );
       }
       const owner = await deps.findUser({ _id: key.userId });

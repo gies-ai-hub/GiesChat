@@ -1,5 +1,5 @@
 /**
- * The API keys panel: a signed-in user's app keys, their agents and usage. Admins with
+ * The API keys page: a signed-in user's app keys, their agents and usage. Admins with
  * `manage:agents` also see everyone's keys and may regenerate, revoke or re-cap them.
  */
 const express = require('express');
