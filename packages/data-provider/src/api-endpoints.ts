@@ -523,6 +523,11 @@ export const adminApiKeys = (params: Pick<q.AdminUsageParams, 'view'> = {}) =>
 
 export const adminApiKey = (keyId: string) => `${adminApiKeys()}/${encodeURIComponent(keyId)}`;
 
+/** The API keys panel: app keys, one per app. */
+const appKeysEndpoint = `${BASE_URL}/api/app-keys`;
+export const appKeys = (params: q.AppKeysParams = {}) => `${appKeysEndpoint}${buildQuery(params)}`;
+export const appKey = (keyId: string) => `${appKeysEndpoint}/${encodeURIComponent(keyId)}`;
+
 export const adminAgentApiKeys = (agentId: string) =>
   `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/api-keys`;
 

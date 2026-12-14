@@ -286,6 +286,8 @@ export type AppKey = {
   audience: string | null;
   lastUsedAt: string | null;
   createdAt: string;
+  /** The caller's own key; only the owner edits a key, admins regenerate and revoke any. */
+  mine: boolean;
   /** Set in the admin view: whose key this is. */
   owner?: { id: string; name: string };
   dailyTokenCap: number;

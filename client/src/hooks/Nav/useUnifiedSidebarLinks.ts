@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import { useRecoilValue } from 'recoil';
-import { Bot, GraduationCap, Lightbulb, MessagesSquare } from 'lucide-react';
+import { Bot, GraduationCap, KeyRound, Lightbulb, MessagesSquare } from 'lucide-react';
 import { useUserKeyQuery } from 'librechat-data-provider/react-query';
 import { EModelEndpoint, getConfigDefaults, getEndpointField } from 'librechat-data-provider';
 import type { TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import BrainstormPanel from '~/components/Brainstorm/BrainstormPanel';
+import AppKeysPanel from '~/components/SidePanel/AppKeys/AppKeysPanel';
 import ConversationsSection from '~/components/UnifiedSidebar/ConversationsSection';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import useSideNavLinks from '~/hooks/Nav/useSideNavLinks';
@@ -96,6 +97,16 @@ export default function useUnifiedSidebarLinks() {
           href: '/admin',
         }
       : null;
+    /** App keys: an app's server creates and chats with its own agents (2026-12-14). */
+    const appKeysLink: NavLink | null = signedIn
+      ? {
+          title: 'com_ui_app_keys',
+          label: '',
+          icon: KeyRound,
+          id: 'api-keys',
+          Component: AppKeysPanel,
+        }
+      : null;
     const panelLinks = sideNavLinks.filter((link) => link.id !== EModelEndpoint.agents);
 
     return [
@@ -103,6 +114,7 @@ export default function useUnifiedSidebarLinks() {
       ...(brainstormLink ? [brainstormLink] : []),
       ...(agentsLink ? [agentsLink] : []),
       ...(adminLink ? [adminLink] : []),
+      ...(appKeysLink ? [appKeysLink] : []),
       ...panelLinks,
     ];
   }, [sideNavLinks, brainstormEnabled, showAgentMarketplace, signedIn]);

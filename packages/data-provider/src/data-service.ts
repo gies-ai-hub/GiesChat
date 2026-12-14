@@ -1361,6 +1361,37 @@ export function revokeAdminApiKey(keyId: string): Promise<{ deleted: boolean }> 
   return request.delete(endpoints.adminApiKey(keyId));
 }
 
+export function getAppKeys(params?: q.AppKeysParams): Promise<q.AppKeysResponse> {
+  return request.get(endpoints.appKeys(params));
+}
+
+export function createAppKey(params: q.AppKeyCreateParams): Promise<q.AppKeySecretResponse> {
+  return request.post(endpoints.appKeys(), params);
+}
+
+export function updateAppKey(
+  keyId: string,
+  params: q.AppKeyCreateParams,
+): Promise<{ updated: boolean }> {
+  return request.patch(endpoints.appKey(keyId), params);
+}
+
+export function regenerateAppKey(keyId: string): Promise<q.AppKeyRegenerateResponse> {
+  return request.post(`${endpoints.appKey(keyId)}/regenerate`);
+}
+
+export function revokeAppKey(keyId: string): Promise<{ deleted: boolean }> {
+  return request.delete(endpoints.appKey(keyId));
+}
+
+/** Admins only. `null` puts the key back on the configured default. */
+export function setAppKeyCap(
+  keyId: string,
+  dailyTokenCap: number | null,
+): Promise<{ updated: boolean }> {
+  return request.put(`${endpoints.appKey(keyId)}/cap`, { dailyTokenCap });
+}
+
 export function getAdminAgentDrafts(agentId: string): Promise<q.AdminAgentDraftsResponse> {
   return request.get(endpoints.adminAgentDrafts(agentId));
 }

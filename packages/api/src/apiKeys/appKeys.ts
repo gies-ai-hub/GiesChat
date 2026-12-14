@@ -86,7 +86,9 @@ function readKeyForm(
 }
 
 /** The API keys panel: a signed-in user's app keys with their usage; admins see everyone's. */
-export function createAppKeyHandlers(deps: AppKeyHandlerDeps): Record<
+export function createAppKeyHandlers(
+  deps: AppKeyHandlerDeps,
+): Record<
   | 'listAppKeys'
   | 'createAppKey'
   | 'updateAppKey'
@@ -97,6 +99,7 @@ export function createAppKeyHandlers(deps: AppKeyHandlerDeps): Record<
 > {
   function toAppKey(
     key: AppKeyRecord,
+    callerId: string,
     agents: Map<string, AgentRow>,
     usage: { byKey: Map<string, AppKeyUsageRow>; byAgent: Map<string, AppKeyAgentUsageRow> },
     owners?: Map<string, string>,
@@ -126,6 +129,7 @@ export function createAppKeyHandlers(deps: AppKeyHandlerDeps): Record<
       audience: key.audience ?? null,
       lastUsedAt: iso(key.lastUsedAt),
       createdAt: iso(key.createdAt) ?? '',
+      mine: key.userId === callerId,
       ...(owners ? { owner: { id: key.userId, name: owners.get(key.userId) ?? '' } } : {}),
       dailyTokenCap: appKeyCap(key, deps.defaultDailyTokenCap),
       capIsDefault: key.dailyTokenCap == null,
@@ -148,9 +152,7 @@ export function createAppKeyHandlers(deps: AppKeyHandlerDeps): Record<
     if (key == null) {
       return null;
     }
-    return key.userId === String(req.user._id) || (await deps.isAgentAdmin(req.user))
-      ? key
-      : null;
+    return key.userId === String(req.user._id) || (await deps.isAgentAdmin(req.user)) ? key : null;
   }
 
   const notFound = (res: Response) => res.status(404).json({ error: 'API key not found' });
@@ -187,9 +189,7 @@ export function createAppKeyHandlers(deps: AppKeyHandlerDeps): Record<
             { _id: { $in: [...new Set(keys.map((key) => key.userId))] } },
             'name email',
           );
-          owners = new Map(
-            users.map((user) => [String(user._id), user.name || user.email || '']),
-          );
+          owners = new Map(users.map((user) => [String(user._id), user.name || user.email || '']));
         }
         const folded = {
           byKey: new Map(usage.byKey.map((row) => [row.apiKeyId, row])),
@@ -197,7 +197,7 @@ export function createAppKeyHandlers(deps: AppKeyHandlerDeps): Record<
         };
         const byId = new Map(agents.map((agent) => [agent.id, agent]));
         return res.status(200).json({
-          keys: keys.map((key) => toAppKey(key, byId, folded, owners)),
+          keys: keys.map((key) => toAppKey(key, String(req.user?._id), byId, folded, owners)),
           usageAvailable,
           defaultDailyTokenCap: deps.defaultDailyTokenCap,
           isAdmin,
@@ -234,7 +234,7 @@ export function createAppKeyHandlers(deps: AppKeyHandlerDeps): Record<
         const empty = { byKey: new Map(), byAgent: new Map() };
         return res
           .status(201)
-          .json({ key: created.key, appKey: toAppKey(record, new Map(), empty) });
+          .json({ key: created.key, appKey: toAppKey(record, record.userId, new Map(), empty) });
       } catch (error) {
         logger.error('[appKeys] create error:', error);
         return res.status(500).json({ error: 'Failed to create API key' });

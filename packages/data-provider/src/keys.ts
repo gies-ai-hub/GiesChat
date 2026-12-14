@@ -102,6 +102,7 @@ export enum QueryKeys {
   adminAgentDrafts = 'adminAgentDrafts',
   /* API keys on the agents the caller authors or co-runs */
   adminApiKeys = 'adminApiKeys',
+  appKeys = 'appKeys',
   /* What bringing one draft up to date with production would change */
   adminDraftUpdate = 'adminDraftUpdate',
 }
