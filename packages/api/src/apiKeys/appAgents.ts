@@ -28,7 +28,7 @@ export interface AppKeyRequest extends Request {
   user?: IUser & { id: string };
   appKey?: AppKeyScope;
   config?: { endpoints?: { agents?: { allowedProviders?: unknown[] } } };
-  file?: { path: string };
+  /** Set by multer's storage: the id the upload is saved under. */
   file_id?: string;
 }
 

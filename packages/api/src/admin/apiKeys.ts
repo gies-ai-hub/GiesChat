@@ -34,7 +34,7 @@ export interface AdminApiKeyHandlers {
 const DASHBOARD_ORIGIN = 'dashboard';
 const NAME_MAX = 100;
 /** An Entra application (client) id. */
-const APP_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const APP_ID_PATTERN: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const iso = (date?: Date | null): string | null => (date ? new Date(date).toISOString() : null);
 

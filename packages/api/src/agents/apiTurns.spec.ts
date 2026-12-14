@@ -264,4 +264,10 @@ describe('sumUsageTokens', () => {
     ).toBe(2350);
     expect(sumUsageTokens([])).toBe(0);
   });
+
+  it('counts cached input the way billing does', () => {
+    const cached = { input_tokens: 100, input_token_details: { cache_read: 40 }, output_tokens: 10 };
+    expect(sumUsageTokens([{ ...cached, provider: 'openAI' }])).toBe(110);
+    expect(sumUsageTokens([cached])).toBe(150);
+  });
 });

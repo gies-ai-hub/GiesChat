@@ -130,6 +130,12 @@ function splitUsage(usage: UsageMetadata): SplitUsage {
   };
 }
 
+/** Tokens in + out of one model call, counted as billing counts them (cache per provider). */
+export function usageTokenTotal(usage: UsageMetadata): number {
+  const { totalInput, completion } = splitUsage(usage);
+  return totalInput + completion;
+}
+
 export interface RecordUsageDeps {
   spendTokens: SpendTokensFn;
   spendStructuredTokens: SpendStructuredTokensFn;

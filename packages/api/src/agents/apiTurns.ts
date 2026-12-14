@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Constants, EModelEndpoint } from 'librechat-data-provider';
 import type { IMessage } from '@librechat/data-schemas';
+import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { AllowedModel } from '~/apiKeys/agentKeyAuth';
+import { usageTokenTotal } from './usage';
 
 type StoredMessage = Pick<IMessage, 'messageId' | 'conversationId' | 'isCreatedByUser' | 'text'> & {
   content?: unknown;
@@ -159,13 +161,14 @@ export function lastUserMessage<T extends { role?: unknown }>(messages: T[]): T 
   return null;
 }
 
-/** Tokens in + out across a run's model calls, for an app key's daily cap. */
-export function sumUsageTokens(
-  usages: Array<{ input_tokens?: number; output_tokens?: number } | null | undefined>,
-): number {
+/**
+ * Tokens in + out across a run's model calls, for an app key's daily cap. Counted as the
+ * transactions count them, so the cap and the panel's usage agree.
+ */
+export function sumUsageTokens(usages: Array<Partial<UsageMetadata> | null | undefined>): number {
   let total = 0;
   for (const usage of usages) {
-    total += (usage?.input_tokens ?? 0) + (usage?.output_tokens ?? 0);
+    total += usage == null ? 0 : usageTokenTotal(usage as UsageMetadata);
   }
   return total;
 }

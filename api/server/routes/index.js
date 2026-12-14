@@ -21,6 +21,7 @@ const skills = require('./skills');
 const balance = require('./balance');
 const actions = require('./actions');
 const apiKeys = require('./apiKeys');
+const appKeys = require('./appKeys');
 const banner = require('./banner');
 const search = require('./search');
 const models = require('./models');
@@ -58,6 +59,7 @@ module.exports = {
   adminAuditLog,
   keys,
   apiKeys,
+  appKeys,
   user,
   tags,
   roles,

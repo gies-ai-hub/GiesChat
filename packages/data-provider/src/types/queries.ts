@@ -265,6 +265,56 @@ export type AdminApiKeyCreateParams = { name: string; audience: string };
 /** `key` is the full secret. It is returned here, once, and never again. */
 export type AdminApiKeyCreateResponse = { key: string; apiKey: AdminAgentApiKey };
 
+/** An agent an app key made, with its usage in the chosen window. */
+export type AppKeyAgent = {
+  id: string;
+  name: string;
+  model: string;
+  /** Documents the agent uses (the builder's Documents, the app's uploads and website copies). */
+  documents: number;
+  tokensIn: number;
+  tokensOut: number;
+  conversations: number;
+};
+
+/** One app key in the API keys panel; usage covers the chosen window, `tokensToday` the cap's day. */
+export type AppKey = {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  /** The site's Entra app id: users sign in with Illinois. `null`: anyone may use the app. */
+  audience: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+  /** Set in the admin view: whose key this is. */
+  owner?: { id: string; name: string };
+  dailyTokenCap: number;
+  capIsDefault: boolean;
+  tokensToday: number;
+  tokensIn: number;
+  tokensOut: number;
+  conversations: number;
+  users: number;
+  agents: AppKeyAgent[];
+};
+
+export type AppKeysParams = { days?: 7 | 30 | 90; view?: 'admin' };
+
+export type AppKeysResponse = {
+  keys: AppKey[];
+  /** `false` when token transactions are switched off, so usage cannot be counted. */
+  usageAvailable: boolean;
+  defaultDailyTokenCap: number;
+  isAdmin: boolean;
+};
+
+export type AppKeyCreateParams = { name: string; audience: string | null };
+
+/** `key` is the full secret. It is returned here, once, and never again. */
+export type AppKeySecretResponse = { key: string; appKey: AppKey };
+
+export type AppKeyRegenerateResponse = { key: string; keyPrefix: string };
+
 /** Activity counters common to every admin usage row. */
 export type AdminUsageCounts = {
   conversationCount: number;
