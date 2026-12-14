@@ -78,6 +78,11 @@ const loadAdminDashboard = () =>
     Component: m.default,
   }));
 
+const loadAppKeys = () =>
+  import('~/components/AppKeys/AppKeysPage').then((m) => ({
+    Component: m.default,
+  }));
+
 const baseEl = document.querySelector('base');
 const baseHref = baseEl?.getAttribute('href') || '/';
 
@@ -231,6 +236,10 @@ export const router = createBrowserRouter(
             {
               path: 'admin',
               lazy: loadAdminDashboard,
+            },
+            {
+              path: 'api-keys',
+              lazy: loadAppKeys,
             },
             {
               path: 'agents',

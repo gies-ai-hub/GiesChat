@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { RecoilRoot } from 'recoil';
 import type { AppKey, AppKeysResponse } from 'librechat-data-provider';
-import AppKeysPanel from '../AppKeysPanel';
+import AppKeysPage from '../AppKeysPage';
 
 const mockCopy = jest.fn((_text: string) => true);
 jest.mock('copy-to-clipboard', () => (text: string) => mockCopy(text));
@@ -59,6 +59,15 @@ const appKey = (overrides: Partial<AppKey> = {}): AppKey => ({
       tokensOut: 188_000,
       conversations: 214,
     },
+    {
+      id: 'agent_exam',
+      name: 'FIN 300 Exam Review',
+      model: 'gpt-6.2-sol',
+      documents: 5,
+      tokensIn: 2_050_000,
+      tokensOut: 240_000,
+      conversations: 96,
+    },
   ],
   ...overrides,
 });
@@ -71,13 +80,13 @@ const response = (keys: AppKey[], extra: Partial<AppKeysResponse> = {}): AppKeys
   ...extra,
 });
 
-function renderPanel() {
+function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <RecoilRoot>
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <AppKeysPanel />
+          <AppKeysPage />
         </MemoryRouter>
       </QueryClientProvider>
     </RecoilRoot>,
@@ -95,53 +104,40 @@ beforeEach(() => {
   mockGetAppKeys.mockResolvedValue(response([appKey()]));
 });
 
-it("lists keys with their agents and today's use", async () => {
-  renderPanel();
-  const card = await screen.findByRole('article', { name: 'FIN 300 Study Hub' });
-  expect(within(card).getByText('Anyone')).toBeInTheDocument();
-  expect(within(card).getByText(/Today: 412K of 1M tokens/)).toBeInTheDocument();
-  await userEvent.click(
-    within(card).getByRole('button', { name: /Agents made by this key \(1\)/ }),
-  );
-  const link = within(card).getByRole('link', { name: 'FIN 300 Flashcards' });
-  expect(link).toHaveAttribute('href', '/c/new?agent_id=agent_flash');
-  expect(
-    within(card).getByText(/1.42M in · 188K out · 214 conversations · 3 documents/),
-  ).toBeInTheDocument();
+it('shows usage tiles and one table row per key with its daily cap', async () => {
+  renderPage();
+  expect(await screen.findByRole('heading', { name: 'API keys', level: 1 })).toBeInTheDocument();
+  const table = await screen.findByRole('table', { name: 'Your app keys' });
+  const row = within(table).getByRole('row', { name: /FIN 300 Study Hub/ });
+  expect(within(row).getByText('Anyone')).toBeInTheDocument();
+  expect(within(row).getByText('Live')).toBeInTheDocument();
+  expect(within(row).getByText('412K of 1M today')).toBeInTheDocument();
+  expect(within(row).getByText('3.47M')).toBeInTheDocument();
+  const usage = screen.getByRole('region', { name: 'How your apps are being used' });
+  expect(within(usage).getByText('Tokens in').closest('div')).toHaveTextContent('3.47M');
   expect(mockGetAppKeys).toHaveBeenCalledWith({ days: 30 });
 });
 
-it('uses singular words for one', async () => {
-  mockGetAppKeys.mockResolvedValue(
-    response([
-      appKey({
-        conversations: 1,
-        users: 1,
-        agents: [
-          {
-            id: 'agent_one',
-            name: 'Solo',
-            model: 'gpt-6-luna',
-            documents: 1,
-            tokensIn: 900,
-            tokensOut: 40,
-            conversations: 1,
-          },
-        ],
-      }),
-    ]),
-  );
-  renderPanel();
-  const card = await screen.findByRole('article', { name: 'FIN 300 Study Hub' });
-  expect(within(card).getByText(/1 conversation · 1 user$/)).toBeInTheDocument();
-  await userEvent.click(within(card).getByRole('button', { name: /Agents made by this key/ }));
+it("opens a key's agents and goes back", async () => {
+  renderPage();
+  await userEvent.click(await screen.findByRole('button', { name: 'FIN 300 Study Hub' }));
+  const heading = await screen.findByRole('heading', { name: 'FIN 300 Study Hub', level: 2 });
+  await waitFor(() => expect(heading).toHaveFocus());
+  const agents = screen.getByRole('table', { name: 'Agents made by this key' });
+  const flash = within(agents).getByRole('row', { name: /FIN 300 Flashcards/ });
+  expect(within(flash).getByText('gpt-6-luna')).toBeInTheDocument();
+  expect(within(flash).getByText('1.42M')).toBeInTheDocument();
+  expect(within(flash).getByText('41%')).toBeInTheDocument();
   expect(
-    within(card).getByText('900 in · 40 out · 1 conversation · 1 document'),
-  ).toBeInTheDocument();
+    within(flash).getByRole('link', { name: 'Open FIN 300 Flashcards in chat' }),
+  ).toHaveAttribute('href', '/c/new?agent_id=agent_flash');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Back to keys' }));
+  expect(await screen.findByRole('table', { name: 'Your app keys' })).toBeInTheDocument();
 });
 
 it('new key: Entra app ID appears only for Illinois sign-in and is required there', async () => {
-  renderPanel();
+  renderPage();
   await userEvent.click(await screen.findByRole('button', { name: 'New key' }));
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).queryByLabelText("Site's Entra app ID")).not.toBeInTheDocument();
@@ -171,7 +167,7 @@ it('anyone key create sends audience null and shows the key once', async () => {
     key: 'sk-secret-anyone',
     appKey: appKey({ id: 'k2', name: 'Case Coach' }),
   });
-  renderPanel();
+  renderPage();
   await userEvent.click(await screen.findByRole('button', { name: 'New key' }));
   const dialog = await screen.findByRole('dialog');
   await userEvent.type(within(dialog).getByLabelText('Key name'), 'Case Coach');
@@ -185,17 +181,16 @@ it('anyone key create sends audience null and shows the key once', async () => {
     within(secret).getByText("Copy this key now. You won't see it again."),
   ).toBeInTheDocument();
   expect(within(secret).getByText('sk-secret-anyone')).toBeInTheDocument();
-  expect(within(secret).getByText(/"user":/)).toBeInTheDocument();
   await userEvent.click(within(secret).getByRole('button', { name: 'Copy key' }));
   expect(mockCopy).toHaveBeenCalledWith('sk-secret-anyone');
   await userEvent.click(within(secret).getByRole('button', { name: 'Done' }));
   await waitFor(() => expect(screen.queryByText('sk-secret-anyone')).not.toBeInTheDocument());
 });
 
-it('All users switch shows only for admins', async () => {
-  renderPanel();
-  await screen.findByRole('article', { name: 'FIN 300 Study Hub' });
-  expect(screen.queryByRole('switch', { name: 'All users' })).not.toBeInTheDocument();
+it('shows the All users view and cap controls only to admins', async () => {
+  renderPage();
+  await screen.findByRole('table', { name: 'Your app keys' });
+  expect(screen.queryByRole('tab', { name: 'All users' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Change daily cap/ })).not.toBeInTheDocument();
 });
 
@@ -212,14 +207,15 @@ it('admins see everyone and can change a cap', async () => {
       : response([appKey()], { isAdmin: true }),
   );
   mockSetCap.mockResolvedValue({ updated: true });
-  renderPanel();
-  await userEvent.click(await screen.findByRole('switch', { name: 'All users' }));
-  const card = await screen.findByRole('article', { name: 'Case Interview Buddy' });
-  expect(within(card).getByText('Jordan Lee')).toBeInTheDocument();
-  expect(within(card).queryByRole('button', { name: /Edit key/ })).not.toBeInTheDocument();
+  renderPage();
+  await userEvent.click(await screen.findByRole('tab', { name: 'All users' }));
+  const table = await screen.findByRole('table', { name: "Everyone's app keys" });
+  const row = await within(table).findByRole('row', { name: /Case Interview Buddy/ });
+  expect(within(row).getByText('Jordan Lee')).toBeInTheDocument();
+  expect(within(row).queryByRole('button', { name: /^Edit key/ })).not.toBeInTheDocument();
 
   await userEvent.click(
-    within(card).getByRole('button', { name: 'Change daily cap for Case Interview Buddy' }),
+    within(row).getByRole('button', { name: 'Change daily cap for Case Interview Buddy' }),
   );
   const dialog = await screen.findByRole('dialog');
   const input = within(dialog).getByLabelText('Tokens per day (in + out)');
@@ -235,28 +231,37 @@ it('admins see everyone and can change a cap', async () => {
 
 it('revoke asks first', async () => {
   mockRevoke.mockResolvedValue({ deleted: true });
-  renderPanel();
-  const card = await screen.findByRole('article', { name: 'FIN 300 Study Hub' });
-  await userEvent.click(within(card).getByRole('button', { name: 'Revoke key FIN 300 Study Hub' }));
+  renderPage();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Revoke key FIN 300 Study Hub' }),
+  );
   const dialog = await screen.findByRole('dialog', { name: 'Revoke FIN 300 Study Hub?' });
   expect(mockRevoke).not.toHaveBeenCalled();
-  expect(within(dialog).getByText(/Its 1 agent stays/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/Its 2 agents stay/)).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke key' }));
   await waitFor(() => expect(mockRevoke).toHaveBeenCalledWith('k1'));
 });
 
-it('cap at limit shows the paused message', async () => {
+it('marks a key at its cap as paused', async () => {
   mockGetAppKeys.mockResolvedValue(response([appKey({ tokensToday: 1_000_000 })]));
-  renderPanel();
-  expect(
-    await screen.findByText(
-      'Daily cap reached (1M tokens). The app is paused until midnight Central time.',
-    ),
-  ).toBeInTheDocument();
+  renderPage();
+  const row = await screen.findByRole('row', { name: /FIN 300 Study Hub/ });
+  expect(within(row).getByText('Paused: daily cap')).toBeInTheDocument();
+  expect(within(row).getByText('Paused until midnight · 1M cap')).toBeInTheDocument();
+  expect(screen.getByText('Paused today').closest('div')).toHaveTextContent('1');
 });
 
 it('says when usage cannot be counted', async () => {
   mockGetAppKeys.mockResolvedValue(response([appKey()], { usageAvailable: false }));
-  renderPanel();
+  renderPage();
   expect(await screen.findByText(/Usage isn't available/)).toBeInTheDocument();
+  expect(screen.queryByText('Tokens in')).not.toBeInTheDocument();
+});
+
+it('suggests a first key when there are none', async () => {
+  mockGetAppKeys.mockResolvedValue(response([]));
+  renderPage();
+  expect(
+    await screen.findByText('No app keys yet. Choose New key to make one for your app.'),
+  ).toBeInTheDocument();
 });

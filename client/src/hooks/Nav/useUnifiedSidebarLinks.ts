@@ -6,7 +6,6 @@ import { EModelEndpoint, getConfigDefaults, getEndpointField } from 'librechat-d
 import type { TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import BrainstormPanel from '~/components/Brainstorm/BrainstormPanel';
-import AppKeysPanel from '~/components/SidePanel/AppKeys/AppKeysPanel';
 import ConversationsSection from '~/components/UnifiedSidebar/ConversationsSection';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import useSideNavLinks from '~/hooks/Nav/useSideNavLinks';
@@ -104,7 +103,7 @@ export default function useUnifiedSidebarLinks() {
           label: '',
           icon: KeyRound,
           id: 'api-keys',
-          Component: AppKeysPanel,
+          href: '/api-keys',
         }
       : null;
     const panelLinks = sideNavLinks.filter((link) => link.id !== EModelEndpoint.agents);
