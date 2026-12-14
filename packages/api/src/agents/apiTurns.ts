@@ -8,7 +8,10 @@ type StoredMessage = Pick<IMessage, 'messageId' | 'conversationId' | 'isCreatedB
 };
 
 export interface ApiTurnDeps {
-  getConvo: (user: string, conversationId: string) => Promise<{ apiKeyId?: string } | null>;
+  getConvo: (
+    user: string,
+    conversationId: string,
+  ) => Promise<{ apiKeyId?: string; agent_id?: string } | null>;
   getMessages: (filter: Record<string, unknown>, select?: string) => Promise<StoredMessage[]>;
   saveMessage: (
     ctx: { userId: string },
@@ -96,13 +99,19 @@ export function outputText(response: { output?: unknown[] }): string {
  * Opens the conversation an agent-key request continues, or starts one. `id` is a
  * conversation id (Chat Completions) or any response id in it (Responses API, which
  * sends the latest `response.id`). Only conversations this key started resolve, so a site
- * can never read or extend a student's own GiesChat chats.
+ * can never read or extend a student's own GiesChat chats. With `agentId` (an app key's
+ * chat), a conversation with another of the key's agents does not resolve either.
  * ponytail: history is the whole conversation, oldest first; make it branch-aware if a
  * caller ever continues from an older response on purpose.
  */
 export async function openApiConversation(
   deps: ApiTurnDeps,
-  { userId, keyId, id }: { userId: string; keyId: string; id?: string | null },
+  {
+    userId,
+    keyId,
+    id,
+    agentId,
+  }: { userId: string; keyId: string; id?: string | null; agentId?: string },
 ): Promise<ApiConversation | null> {
   if (id == null) {
     return {
@@ -119,7 +128,7 @@ export async function openApiConversation(
   const [response] = await deps.getMessages({ user: userId, messageId: id }, 'conversationId');
   const conversationId = response?.conversationId ?? id;
   const convo = await deps.getConvo(userId, conversationId);
-  if (convo == null || convo.apiKeyId !== keyId) {
+  if (convo == null || convo.apiKeyId !== keyId || (agentId != null && convo.agent_id !== agentId)) {
     return null;
   }
   const messages = await deps.getMessages(
@@ -148,6 +157,17 @@ export function lastUserMessage<T extends { role?: unknown }>(messages: T[]): T 
     }
   }
   return null;
+}
+
+/** Tokens in + out across a run's model calls, for an app key's daily cap. */
+export function sumUsageTokens(
+  usages: Array<{ input_tokens?: number; output_tokens?: number } | null | undefined>,
+): number {
+  let total = 0;
+  for (const usage of usages) {
+    total += (usage?.input_tokens ?? 0) + (usage?.output_tokens ?? 0);
+  }
+  return total;
 }
 
 /** Agent-key calls never connect MCP servers: several run on the student's own accounts. */

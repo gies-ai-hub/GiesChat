@@ -12,6 +12,8 @@ const {
   createAgentKeyAuth,
   createAgentKeyModel,
   generateCheckAccess,
+  DEFAULT_DAILY_TOKEN_CAP,
+  createFindOrCreateApiGuest,
   normalizeOpenIdIssuer,
   preAuthTenantMiddleware,
   createRequireApiKeyAuth,
@@ -55,9 +57,20 @@ const checkAgentPermission = createCheckRemoteAgentAccess({
  * Per-agent keys from the dashboard. The student's ID token is checked against GiesChat's
  * own tenant (`OPENID_ISSUER`) and the site app the key names.
  */
+/** App keys' default daily token cap; an admin can override it per key. */
+const defaultDailyTokenCap =
+  Number(process.env.AGENT_API_DAILY_TOKEN_CAP) || DEFAULT_DAILY_TOKEN_CAP;
+
 const agentKeyAuth = createAgentKeyAuth({
   validateAgentApiKey: db.validateAgentApiKey,
   getAgent: db.getAgent,
+  getAgents: db.getAgents,
+  findOrCreateApiGuest: createFindOrCreateApiGuest({
+    findUser: db.findUser,
+    createUser: async (data) =>
+      db.createUser(data, (await getAppConfig()).balance, true, true),
+  }),
+  defaultDailyTokenCap,
   verifyUserToken: (token, audience) =>
     verifyIssuerToken(token, process.env.OPENID_ISSUER ?? '', audience),
   findUser: db.findUser,
@@ -85,6 +98,7 @@ const agentKeyAuth = createAgentKeyAuth({
 const agentKeyModel = createAgentKeyModel({ getModelsConfig });
 
 module.exports = {
+  defaultDailyTokenCap,
   agentKeyAuth,
   agentKeyModel,
   skipIfAgentKey,

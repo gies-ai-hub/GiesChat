@@ -9,6 +9,10 @@ import { getOpenIdEmail } from '../auth/openid';
 export const USER_TOKEN_HEADER = 'x-gieschat-user-token';
 const DASHBOARD_ORIGIN = 'dashboard';
 const AGENT_ID_PREFIX = 'agent_';
+/** OpenAI's name for the caller's own id for its end user. */
+const USER_MAX = 128;
+export const DEFAULT_DAILY_TOKEN_CAP = 1_000_000;
+const CAP_TIME_ZONE = 'America/Chicago';
 
 export interface AllowedModel {
   model: string;
@@ -18,7 +22,14 @@ export interface AllowedModel {
 export interface AgentKeyContext {
   id: string;
   name: string;
+  /** The agent this turn runs; `''` on an app key's GET calls, which pick none. */
   agentId: string;
+  /** `agent`: a dashboard key for one agent. `app`: one key per app, for the agents it made. */
+  kind: 'agent' | 'app';
+  /** App keys: every agent the key made, for `GET /v1/models`. */
+  agents: { id: string; name: string }[];
+  /** An anyone key called without `user`: every user of the app shares one guest. */
+  sharedUser: boolean;
   /** What the caller sent in `model`; `null` = the agent's own model. */
   requestedModel: string | null;
   /** The resolved override for this turn; `null` = the agent's own model. */
@@ -43,7 +54,18 @@ export interface AgentKeyModelEntry {
   object: 'model';
   created: number;
   owned_by: string;
+  /** App keys only: an agent to chat with, or a model to give an agent. */
+  type?: 'agent' | 'model';
+  name?: string;
 }
+
+type KeyAgent = {
+  _id: unknown;
+  id: string;
+  name?: string | null;
+  author?: unknown;
+  createdVia?: string;
+};
 
 export interface AgentKeyAuthDeps {
   validateAgentApiKey: (apiKey: string) => Promise<AgentApiKeyValidation | null>;
@@ -70,6 +92,36 @@ export interface AgentKeyAuthDeps {
   }) => Promise<void>;
   /** GiesChat's own SSO issuer, stamped on accounts made here so the student's real sign-in links. */
   openidIssuer?: string;
+  /** App keys: their agents, by id. */
+  getAgents?: (filter: Record<string, unknown>, select?: string) => Promise<KeyAgent[]>;
+  /** App keys without Illinois sign-in: the guest account for (key, `user`); `null` = shared. */
+  findOrCreateApiGuest?: (keyId: string, user: string | null) => Promise<IUser>;
+  /** App keys: tokens a day when the key has no admin override. */
+  defaultDailyTokenCap?: number;
+}
+
+/** YYYY-MM-DD in Central time, the day an app key's cap counts. */
+export function chicagoDay(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: CAP_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+export function appKeyCap(
+  key: Pick<AgentApiKeyValidation, 'dailyTokenCap'>,
+  defaultCap: number = DEFAULT_DAILY_TOKEN_CAP,
+): number {
+  return key.dailyTokenCap ?? defaultCap;
+}
+
+export function appKeyTokensToday(
+  key: Pick<AgentApiKeyValidation, 'usageDay' | 'usageTokens'>,
+  day: string = chicagoDay(),
+): number {
+  return key.usageDay === day ? (key.usageTokens ?? 0) : 0;
 }
 
 export function sendApiError(
@@ -138,8 +190,171 @@ async function findOrCreateStudent(
 }
 
 /**
- * Per-agent keys only. Anything else (no bearer, an unknown key, an upstream per-user key)
- * falls through to upstream auth, which `interface.remoteAgents` keeps switched off.
+ * The signed-in student behind an Illinois key, from their ID token for the key's site app.
+ * Sends the error and returns `null` when there is none.
+ */
+async function studentFromToken(
+  deps: AgentKeyAuthDeps,
+  req: AgentKeyRequest,
+  res: Response,
+  key: AgentApiKeyValidation,
+): Promise<IUser | null> {
+  const token = req.headers[USER_TOKEN_HEADER];
+  if (typeof token !== 'string' || token === '' || !key.audience) {
+    sendApiError(
+      res,
+      401,
+      'invalid_user_token',
+      "Send the student's Illinois ID token in the X-GiesChat-User-Token header",
+    );
+    return null;
+  }
+  let payload: JwtPayload;
+  try {
+    payload = await deps.verifyUserToken(token, key.audience);
+  } catch (error) {
+    logger.warn(`[agentKeyAuth] student token rejected for key ${String(key.keyId)}`, error);
+    sendApiError(
+      res,
+      401,
+      'invalid_user_token',
+      'The student token is expired, or was not issued to the app this key accepts',
+    );
+    return null;
+  }
+  const oid = typeof payload.oid === 'string' ? payload.oid : '';
+  if (oid === '') {
+    sendApiError(res, 401, 'invalid_user_token', 'The student token has no oid claim');
+    return null;
+  }
+  const user = await findOrCreateStudent(deps, payload, oid);
+  if (user == null) {
+    sendApiError(
+      res,
+      401,
+      'invalid_user_token',
+      'This Illinois account cannot be matched to a GiesChat user',
+    );
+  }
+  return user;
+}
+
+async function ensureView(deps: AgentKeyAuthDeps, user: IUser, agent: KeyAgent): Promise<void> {
+  const userId = String(user._id);
+  if (!(await deps.canViewAgent({ userId, role: user.role, agentDbId: agent._id }))) {
+    await deps.grantAgentView({
+      userId,
+      agentDbId: agent._id,
+      grantedBy: String(agent.author ?? userId),
+    });
+  }
+}
+
+/**
+ * App keys: the chat picks one of the key's agents with `model`; the user is the Illinois
+ * student (key with an Entra app id) or a guest per `user` (anyone key). Always answers or
+ * sets `req.agentKey`, so an app key never reaches upstream auth as its owner.
+ */
+async function authenticateAppKey(
+  deps: AgentKeyAuthDeps,
+  key: AgentApiKeyValidation,
+  req: AgentKeyRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<Response | void> {
+  if (deps.getAgents == null || deps.findOrCreateApiGuest == null) {
+    throw new Error('App keys are not wired');
+  }
+  const isChat = req.method !== 'GET';
+  const body = (req.body ?? {}) as Record<string, unknown>;
+
+  if (isChat && appKeyTokensToday(key) >= appKeyCap(key, deps.defaultDailyTokenCap)) {
+    return sendApiError(
+      res,
+      429,
+      'daily_cap_reached',
+      "This app has used today's AI allowance. It resets at midnight Central time.",
+      'rate_limit_error',
+    );
+  }
+
+  const agents = await deps.getAgents(
+    { id: { $in: key.agentIds ?? [] }, createdVia: DASHBOARD_ORIGIN },
+    '_id id name author createdVia',
+  );
+  let agent: KeyAgent | null = null;
+  if (isChat) {
+    const model = typeof body.model === 'string' ? body.model.trim() : '';
+    agent = agents.find((entry) => entry.id === model) ?? null;
+    if (agent == null) {
+      return sendApiError(
+        res,
+        404,
+        'model_not_found',
+        `Not one of this key's agents: ${model}. GET /v1/models lists them.`,
+      );
+    }
+  }
+
+  let user: IUser | null;
+  let sharedUser = false;
+  if (key.audience) {
+    user = await studentFromToken(deps, req, res, key);
+    if (user == null) {
+      return;
+    }
+  } else {
+    const token = req.headers[USER_TOKEN_HEADER];
+    if (typeof token === 'string' && token !== '') {
+      return sendApiError(
+        res,
+        400,
+        'user_token_not_accepted',
+        'This key has no Illinois sign-in, so it does not check user tokens. Send `user` instead.',
+      );
+    }
+    const query = (req.query ?? {}) as Record<string, unknown>;
+    const raw = isChat ? body.user : query.user;
+    if (raw != null && (typeof raw !== 'string' || raw === '' || raw.length > USER_MAX)) {
+      return sendApiError(
+        res,
+        400,
+        'invalid_user',
+        `user must be a string of 1 to ${USER_MAX} characters`,
+      );
+    }
+    sharedUser = raw == null;
+    user = await deps.findOrCreateApiGuest(String(key.keyId), (raw as string | undefined) ?? null);
+  }
+
+  if (agent != null) {
+    await ensureView(deps, user, agent);
+  }
+  user.id = String(user._id);
+  req.user = user as IUser & { id: string };
+  if (isChat) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { manualSkills, ephemeralAgent, user: _appUser, ...callerBody } = body;
+    req.body = { ...callerBody, model: agent?.id };
+  }
+  req.agentKey = {
+    id: String(key.keyId),
+    name: key.name,
+    agentId: agent?.id ?? '',
+    kind: 'app',
+    agents: agents.map((entry) => ({ id: entry.id, name: entry.name ?? '' })),
+    sharedUser,
+    requestedModel: null,
+    model: null,
+    allowedModels: [],
+  };
+  return next();
+}
+
+/**
+ * Dashboard per-agent keys and app keys. Anything else (no bearer, an unknown key, an
+ * upstream per-user key) falls through to upstream auth, which `interface.remoteAgents`
+ * keeps switched off.
  */
 export function createAgentKeyAuth(deps: AgentKeyAuthDeps): AgentKeyMiddleware {
   return async (req, res, next) => {
@@ -149,6 +364,9 @@ export function createAgentKeyAuth(deps: AgentKeyAuthDeps): AgentKeyMiddleware {
     }
     try {
       const key = await deps.validateAgentApiKey(header.slice(7).trim());
+      if (key?.kind === 'app') {
+        return await authenticateAppKey(deps, key, req, res, next);
+      }
       if (key?.agentId == null) {
         return next();
       }
@@ -171,51 +389,13 @@ export function createAgentKeyAuth(deps: AgentKeyAuthDeps): AgentKeyMiddleware {
         );
       }
 
-      const token = req.headers[USER_TOKEN_HEADER];
-      if (typeof token !== 'string' || token === '' || !key.audience) {
-        return sendApiError(
-          res,
-          401,
-          'invalid_user_token',
-          "Send the student's Illinois ID token in the X-GiesChat-User-Token header",
-        );
-      }
-      let payload: JwtPayload;
-      try {
-        payload = await deps.verifyUserToken(token, key.audience);
-      } catch (error) {
-        logger.warn(`[agentKeyAuth] student token rejected for key ${String(key.keyId)}`, error);
-        return sendApiError(
-          res,
-          401,
-          'invalid_user_token',
-          'The student token is expired, or was not issued to the app this key accepts',
-        );
-      }
-      const oid = typeof payload.oid === 'string' ? payload.oid : '';
-      if (oid === '') {
-        return sendApiError(res, 401, 'invalid_user_token', 'The student token has no oid claim');
-      }
-
-      const user = await findOrCreateStudent(deps, payload, oid);
+      const user = await studentFromToken(deps, req, res, key);
       if (user == null) {
-        return sendApiError(
-          res,
-          401,
-          'invalid_user_token',
-          'This Illinois account cannot be matched to a GiesChat user',
-        );
+        return;
       }
-      const userId = String(user._id);
-      if (!(await deps.canViewAgent({ userId, role: user.role, agentDbId: agent._id }))) {
-        await deps.grantAgentView({
-          userId,
-          agentDbId: agent._id,
-          grantedBy: String(agent.author ?? userId),
-        });
-      }
+      await ensureView(deps, user, agent);
 
-      user.id = userId;
+      user.id = String(user._id);
       req.user = user as IUser & { id: string };
       /**
        * The controllers keep reading the agent id from `model`; the override travels
@@ -229,6 +409,9 @@ export function createAgentKeyAuth(deps: AgentKeyAuthDeps): AgentKeyMiddleware {
         id: String(key.keyId),
         name: key.name,
         agentId: key.agentId,
+        kind: 'agent',
+        agents: [],
+        sharedUser: false,
         requestedModel: requested,
         model: null,
         allowedModels: [],
@@ -309,11 +492,32 @@ const toModelEntry = (entry: AllowedModel): AgentKeyModelEntry => ({
   owned_by: entry.provider,
 });
 
-/** `GET /v1/models` for an agent key: the models it may pick, never other agents. */
+const toAgentEntry = (agent: { id: string; name: string }): AgentKeyModelEntry => ({
+  id: agent.id,
+  object: 'model',
+  created: 0,
+  owned_by: 'gieschat',
+  type: 'agent',
+  name: agent.name,
+});
+
+/**
+ * `GET /v1/models`. A per-agent key: the models it may pick, never other agents. An app key:
+ * its agents (chat with these), then the models an agent may be given.
+ */
 export function agentKeyModelList(agentKey: AgentKeyContext): {
   object: 'list';
   data: AgentKeyModelEntry[];
 } {
+  if (agentKey.kind === 'app') {
+    return {
+      object: 'list',
+      data: [
+        ...agentKey.agents.map(toAgentEntry),
+        ...agentKey.allowedModels.map((entry) => ({ ...toModelEntry(entry), type: 'model' as const })),
+      ],
+    };
+  }
   return { object: 'list', data: agentKey.allowedModels.map(toModelEntry) };
 }
 
@@ -321,6 +525,5 @@ export function agentKeyModelEntry(
   agentKey: AgentKeyContext,
   model: string,
 ): AgentKeyModelEntry | null {
-  const found = agentKey.allowedModels.find((entry) => entry.model === model);
-  return found ? toModelEntry(found) : null;
+  return agentKeyModelList(agentKey).data.find((entry) => entry.id === model) ?? null;
 }

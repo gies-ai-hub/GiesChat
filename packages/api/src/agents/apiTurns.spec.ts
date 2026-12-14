@@ -9,6 +9,7 @@ import {
   withoutMcpTools,
   withoutMcpToolNames,
   withModel,
+  sumUsageTokens,
 } from './apiTurns';
 
 type Row = Record<string, unknown>;
@@ -43,7 +44,7 @@ function makeDeps(
 }
 
 const convos = [
-  { user: 'u1', conversationId: 'c1', apiKeyId: 'k1' },
+  { user: 'u1', conversationId: 'c1', apiKeyId: 'k1', agent_id: 'agent_a' },
   { user: 'u1', conversationId: 'plain' },
   { user: 'u1', conversationId: 'c2', apiKeyId: 'k2' },
 ];
@@ -101,6 +102,17 @@ describe('openApiConversation', () => {
     const id = ['c1', 'plain'] as unknown as string;
     expect(await openApiConversation(deps, { userId: 'u1', keyId: 'k1', id })).toBeNull();
     expect(deps.getMessages).not.toHaveBeenCalled();
+  });
+
+  it('openApiConversation refuses another agent\'s conversation', async () => {
+    const deps = makeDeps(convos, messages);
+    expect(
+      await openApiConversation(deps, { userId: 'u1', keyId: 'k1', id: 'c1', agentId: 'agent_b' }),
+    ).toBeNull();
+    expect(
+      (await openApiConversation(deps, { userId: 'u1', keyId: 'k1', id: 'c1', agentId: 'agent_a' }))
+        ?.conversationId,
+    ).toBe('c1');
   });
 
   it.each([['plain'], ['c2'], ['missing']])('never opens %s for this key', async (id) => {
@@ -237,5 +249,19 @@ describe('turn helpers', () => {
       model: 'claude-sonnet-5-5',
       model_parameters: { model: 'claude-sonnet-5-5' },
     });
+  });
+});
+
+describe('sumUsageTokens', () => {
+  it('sumUsageTokens adds input and output across entries', () => {
+    expect(
+      sumUsageTokens([
+        { input_tokens: 1200, output_tokens: 300 },
+        null,
+        { input_tokens: 800 },
+        { output_tokens: 50 },
+      ]),
+    ).toBe(2350);
+    expect(sumUsageTokens([])).toBe(0);
   });
 });

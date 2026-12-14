@@ -6,6 +6,7 @@ import {
   createAgentKeyModel,
   resolveAllowedModels,
   agentKeyModelList,
+  chicagoDay,
 } from './agentKeyAuth';
 
 jest.mock('@librechat/data-schemas', () => ({
@@ -301,5 +302,169 @@ describe('createAgentKeyModel', () => {
       next,
     );
     expect(next).toHaveBeenCalled();
+  });
+});
+
+describe('createAgentKeyAuth: app keys', () => {
+  const today = chicagoDay();
+  const appAgents = [
+    { _id: 'db-x', id: 'agent_x', name: 'Study Hub', author: 'prof', createdVia: 'dashboard' },
+    { _id: 'db-y', id: 'agent_y', name: 'Coach', author: 'prof', createdVia: 'dashboard' },
+  ];
+  const guests = new Map<string, IUser>();
+
+  function appDeps(key: Record<string, unknown> = {}, overrides: Partial<AgentKeyAuthDeps> = {}) {
+    guests.clear();
+    return makeDeps({
+      validateAgentApiKey: jest.fn().mockResolvedValue({
+        userId: 'prof',
+        keyId: 'app-1',
+        name: 'FIN 300 app',
+        kind: 'app',
+        agentIds: ['agent_x', 'agent_y'],
+        fileIds: [],
+        usageTokens: 0,
+        ...key,
+      }),
+      getAgents: jest.fn(async (filter: Record<string, unknown>) =>
+        appAgents.filter((agent) => (filter.id as { $in: string[] }).$in.includes(agent.id)),
+      ),
+      findOrCreateApiGuest: jest.fn(async (keyId: string, user: string | null) => {
+        const id = `${keyId}:${user ?? ''}`;
+        if (!guests.has(id)) {
+          guests.set(id, { _id: `guest-${guests.size + 1}`, provider: 'guest' } as unknown as IUser);
+        }
+        return { ...guests.get(id) } as IUser;
+      }),
+      defaultDailyTokenCap: 1000,
+      ...overrides,
+    });
+  }
+
+  const anyone = (body: Record<string, unknown>) =>
+    makeReq({ model: 'agent_x', input: 'hi', ...body }, { 'x-gieschat-user-token': '' });
+
+  it('app key: anyone key chats as a guest per user', async () => {
+    const deps = appDeps();
+    const auth = createAgentKeyAuth(deps);
+    const first = anyone({ user: 'u1' });
+    const again = anyone({ user: 'u1' });
+    const other = anyone({ user: 'u2' });
+    for (const req of [first, again, other]) {
+      const next = jest.fn();
+      await auth(req, makeRes(), next);
+      expect(next).toHaveBeenCalled();
+    }
+    expect(first.user?.id).toBe(again.user?.id);
+    expect(other.user?.id).not.toBe(first.user?.id);
+    expect(first.agentKey).toMatchObject({
+      kind: 'app',
+      agentId: 'agent_x',
+      sharedUser: false,
+      requestedModel: null,
+    });
+    expect(first.body.model).toBe('agent_x');
+    expect(first.body.user).toBeUndefined();
+    expect(deps.findOrCreateApiGuest).toHaveBeenCalledWith('app-1', 'u1');
+    expect(deps.grantAgentView).toHaveBeenCalledWith(
+      expect.objectContaining({ agentDbId: 'db-x', grantedBy: 'prof' }),
+    );
+  });
+
+  it('app key without user shares one guest and sets sharedUser', async () => {
+    const deps = appDeps();
+    const req = anyone({ model: 'agent_y' });
+    await createAgentKeyAuth(deps)(req, makeRes(), jest.fn());
+    expect(deps.findOrCreateApiGuest).toHaveBeenCalledWith('app-1', null);
+    expect(req.agentKey).toMatchObject({ agentId: 'agent_y', sharedUser: true });
+  });
+
+  it('app key refuses an Illinois token on an anyone key', async () => {
+    const res = makeRes();
+    const next = jest.fn();
+    await createAgentKeyAuth(appDeps())(makeReq({ model: 'agent_x', input: 'hi' }), res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(errorCode(res)).toBe('user_token_not_accepted');
+  });
+
+  it.each([[123], [{}], [''], ['x'.repeat(129)]])(
+    'app key rejects malformed user %p',
+    async (user) => {
+      const res = makeRes();
+      await createAgentKeyAuth(appDeps())(anyone({ user }), res, jest.fn());
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(errorCode(res)).toBe('invalid_user');
+    },
+  );
+
+  it("app key: model must be one of the key's agents", async () => {
+    const bodies: unknown[] = [];
+    for (const model of ['agent_builder', 'agent_missing', 'gpt-6-luna']) {
+      const res = makeRes();
+      const next = jest.fn();
+      await createAgentKeyAuth(appDeps())(anyone({ model }), res, next);
+      expect(next).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(404);
+      expect(errorCode(res)).toBe('model_not_found');
+      bodies.push(res.json.mock.calls[0][0].error.type);
+    }
+    expect(new Set(bodies).size).toBe(1);
+  });
+
+  it('app key at the cap is refused', async () => {
+    const res = makeRes();
+    const next = jest.fn();
+    await createAgentKeyAuth(appDeps({ usageDay: today, usageTokens: 1000 }))(
+      anyone({}),
+      res,
+      next,
+    );
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(429);
+    expect(errorCode(res)).toBe('daily_cap_reached');
+
+    const yesterday = jest.fn();
+    await createAgentKeyAuth(appDeps({ usageDay: '2000-01-01', usageTokens: 5000 }))(
+      anyone({}),
+      makeRes(),
+      yesterday,
+    );
+    expect(yesterday).toHaveBeenCalled();
+
+    const override = makeRes();
+    await createAgentKeyAuth(
+      appDeps({ usageDay: today, usageTokens: 1500, dailyTokenCap: 2000 }),
+    )(anyone({}), override, jest.fn());
+    expect(override.status).not.toHaveBeenCalled();
+  });
+
+  it('app key with an Entra app id checks the Illinois token as today', async () => {
+    const deps = appDeps({ audience: AUDIENCE });
+    const req = makeReq({ model: 'agent_x', input: 'hi', user: 'ignored' });
+    const next = jest.fn();
+    await createAgentKeyAuth(deps)(req, makeRes(), next);
+    expect(next).toHaveBeenCalled();
+    expect(deps.verifyUserToken).toHaveBeenCalledWith('id-token', AUDIENCE);
+    expect(req.user?.id).toBe('u1');
+    expect(deps.findOrCreateApiGuest).not.toHaveBeenCalled();
+
+    const missing = makeRes();
+    await createAgentKeyAuth(appDeps({ audience: AUDIENCE }))(anyone({}), missing, jest.fn());
+    expect(missing.status).toHaveBeenCalledWith(401);
+    expect(errorCode(missing)).toBe('invalid_user_token');
+  });
+
+  it('app key never falls through to upstream auth', async () => {
+    const next = jest.fn();
+    const req = { ...anyone({}), method: 'GET', body: undefined, query: {} } as AgentKeyRequest;
+    await createAgentKeyAuth(appDeps())(req, makeRes(), next);
+    expect(next).toHaveBeenCalled();
+    expect(req.agentKey).toMatchObject({ kind: 'app', agentId: '' });
+    expect(req.agentKey?.agents.map((agent) => agent.id)).toEqual(['agent_x', 'agent_y']);
+    expect(agentKeyModelList(req.agentKey!).data.map((entry) => entry.id)).toEqual([
+      'agent_x',
+      'agent_y',
+    ]);
   });
 });

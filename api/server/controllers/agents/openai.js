@@ -27,6 +27,8 @@ const {
   agentKeyModelList,
   agentKeyModelEntry,
   openApiConversation,
+  sumUsageTokens,
+  chicagoDay,
   getBalanceConfig,
   injectSkillPrimes,
   extractManualSkills,
@@ -67,6 +69,20 @@ const {
 const { getModelsConfig } = require('~/server/controllers/ModelController');
 const { logViolation } = require('~/cache');
 const db = require('~/models');
+
+
+/** App keys: tokens in + out toward the key's daily cap. Never fails the turn. */
+const countAppKeyTokens = (agentKey, collectedUsage) => {
+  if (agentKey?.kind !== 'app') {
+    return;
+  }
+  const tokens = sumUsageTokens(collectedUsage ?? []);
+  if (tokens > 0) {
+    db.addAppKeyTokens(agentKey.id, tokens, chicagoDay()).catch((err) =>
+      logger.error('[OpenAI API] Error counting app key tokens:', err),
+    );
+  }
+};
 
 /** @type {import('@librechat/api').ApiTurnDeps} */
 const apiTurnDeps = {
@@ -266,6 +282,7 @@ const OpenAIChatCompletionController = async (req, res) => {
         userId: req.user.id,
         keyId: agentKey.id,
         id: request.conversation_id ?? null,
+        agentId: agentKey.agentId,
       });
       if (!apiConversation) {
         return sendErrorResponse(
@@ -861,6 +878,7 @@ const OpenAIChatCompletionController = async (req, res) => {
     // Record token usage against balance
     const balanceConfig = getBalanceConfig(appConfig);
     const transactionsConfig = getTransactionsConfig(appConfig);
+    countAppKeyTokens(req.agentKey, collectedUsage);
     recordCollectedUsage(
       {
         spendTokens: db.spendTokens,

@@ -13,7 +13,7 @@ function makeApp() {
   const app = express();
   app.use((req, res, next) => {
     if (req.query.key) {
-      req.agentKey = { id: req.query.key };
+      req.agentKey = { id: req.query.key, sharedUser: req.query.shared === '1' };
       req.user = { id: req.query.user };
     }
     next();
@@ -49,5 +49,21 @@ describe('agent API limiters', () => {
       statuses.push((await request(app).get('/')).status);
     }
     expect(statuses).toEqual([200, 200, 200, 200, 200]);
+  });
+
+  it("a request the student limiter refuses does not use the key's count", async () => {
+    const app = makeApp();
+    await request(app).get('/?key=k3&user=a').expect(200);
+    await request(app).get('/?key=k3&user=a').expect(200);
+    await request(app).get('/?key=k3&user=a').expect(429);
+    await request(app).get('/?key=k3&user=b').expect(200);
+  });
+
+  it('perStudent skips sharedUser', async () => {
+    const app = makeApp();
+    await request(app).get('/?key=k4&user=guest&shared=1').expect(200);
+    await request(app).get('/?key=k4&user=guest&shared=1').expect(200);
+    await request(app).get('/?key=k4&user=guest&shared=1').expect(200);
+    await request(app).get('/?key=k4&user=guest&shared=1').expect(429);
   });
 });

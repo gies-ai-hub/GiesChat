@@ -56,6 +56,8 @@ const {
   saveAgentApiTurn,
   agentKeyModelList,
   openApiConversation,
+  sumUsageTokens,
+  chicagoDay,
 } = require('@librechat/api');
 const {
   createResponsesToolEndCallback,
@@ -82,6 +84,20 @@ const { resolveConfigServers } = require('~/server/services/MCP');
 const { getMCPManager } = require('~/config');
 const { logViolation } = require('~/cache');
 const db = require('~/models');
+
+
+/** App keys: tokens in + out toward the key's daily cap. Never fails the turn. */
+const countAppKeyTokens = (agentKey, collectedUsage) => {
+  if (agentKey?.kind !== 'app') {
+    return;
+  }
+  const tokens = sumUsageTokens(collectedUsage ?? []);
+  if (tokens > 0) {
+    db.addAppKeyTokens(agentKey.id, tokens, chicagoDay()).catch((err) =>
+      logger.error('[Responses API] Error counting app key tokens:', err),
+    );
+  }
+};
 
 /** @type {import('@librechat/api').ApiTurnDeps} */
 const apiTurnDeps = {
@@ -386,6 +402,7 @@ const createResponse = async (req, res) => {
         userId: req.user.id,
         keyId: agentKey.id,
         id: request.previous_response_id ?? null,
+        agentId: agentKey.agentId,
       });
       if (!apiConversation) {
         return sendResponsesErrorResponse(
@@ -900,6 +917,7 @@ const createResponse = async (req, res) => {
       // Record token usage against balance
       const balanceConfig = getBalanceConfig(appConfig);
       const transactionsConfig = getTransactionsConfig(appConfig);
+      countAppKeyTokens(req.agentKey, collectedUsage);
       recordCollectedUsage(
         {
           spendTokens: db.spendTokens,
@@ -1087,6 +1105,7 @@ const createResponse = async (req, res) => {
       // Record token usage against balance
       const balanceConfig = getBalanceConfig(appConfig);
       const transactionsConfig = getTransactionsConfig(appConfig);
+      countAppKeyTokens(req.agentKey, collectedUsage);
       recordCollectedUsage(
         {
           spendTokens: db.spendTokens,

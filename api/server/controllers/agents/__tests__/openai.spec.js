@@ -562,6 +562,7 @@ describe('OpenAIChatCompletionController', () => {
         userId: 'user-123',
         keyId: 'key-1',
         id: null,
+        agentId: 'agent-123',
       });
       expect(res.setHeader).toHaveBeenCalledWith('X-GiesChat-Conversation-Id', 'convo-new');
       expect(mockSaveAgentApiTurn).toHaveBeenCalledWith(

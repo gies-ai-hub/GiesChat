@@ -766,6 +766,7 @@ describe('createResponse controller', () => {
         userId: 'user-123',
         keyId: 'key-1',
         id: null,
+        agentId: 'agent-123',
       });
       expect(mockSaveAgentApiTurn).toHaveBeenCalledWith(
         expect.any(Object),

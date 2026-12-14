@@ -31,13 +31,15 @@ const perKey = rateLimit({
   handler,
 });
 
+/** An app called without `user` runs every user as one guest, so only the key's limit applies. */
 const perStudent = rateLimit({
   windowMs,
   max: AGENT_API_USER_MAX,
-  skip,
+  skip: (req) => skip(req) || req.agentKey.sharedUser === true,
   keyGenerator: (req) => `${req.agentKey.id}:${req.user.id}`,
   store: limiterCache('agent_api_user_limiter'),
   handler,
 });
 
-module.exports = [perKey, perStudent];
+/** Student first: a request it refuses must not use up the whole key's count. */
+module.exports = [perStudent, perKey];
