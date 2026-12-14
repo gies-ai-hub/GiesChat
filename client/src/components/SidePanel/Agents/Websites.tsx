@@ -175,7 +175,9 @@ export default function Websites({ agent_id }: { agent_id: string }) {
       >
         {localize('com_agents_websites_label')}
       </label>
-      <p className="text-xs text-text-tertiary">{localize('com_agents_websites_description')}</p>
+      <p className="text-xs font-semibold text-text-tertiary">
+        {localize('com_agents_websites_description')}
+      </p>
       <div className="flex gap-2">
         <input
           id="agent-website-url"
