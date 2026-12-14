@@ -95,6 +95,8 @@ const handlers = createAppAgentHandlers({
     db.removeAgentResourceFiles({ agent_id, files: [{ tool_resource: 'context', file_id }] }),
   addAppKeyRef: db.addAppKeyRef,
   removeAppKeyRef: db.removeAppKeyRef,
+  /** The dashboard builder's limit (`DASHBOARD_DOCUMENT_LIMIT` in client Admin/Dashboard.tsx). */
+  documentLimit: 100,
 });
 
 const guard = [preAuthTenantMiddleware, appKeyAuth, configMiddleware, manageLimiter];

@@ -22,7 +22,8 @@ function store() {
 describe('createFindOrCreateApiGuest', () => {
   it('gives each (key, user) its own guest and reuses it', async () => {
     const db = store();
-    const guest = createFindOrCreateApiGuest(db);
+    const find = createFindOrCreateApiGuest(db);
+    const guest = async (keyId: string, user: string | null) => (await find(keyId, user)) as IUser;
     const a = await guest('key1', 'student-42');
     const again = await guest('key1', 'student-42');
     const otherKey = await guest('key2', 'student-42');
@@ -38,7 +39,8 @@ describe('createFindOrCreateApiGuest', () => {
 
   it('never matches a non-guest account with the same email', async () => {
     const db = store();
-    const guest = createFindOrCreateApiGuest(db);
+    const find = createFindOrCreateApiGuest(db);
+    const guest = async (keyId: string, user: string | null) => (await find(keyId, user)) as IUser;
     const first = await guest('key1', 'x');
     db.users[0] = { ...db.users[0], provider: 'local' } as IUser;
     const second = await guest('key1', 'x');
@@ -46,11 +48,17 @@ describe('createFindOrCreateApiGuest', () => {
     expect(second).not.toBe(db.users[0]);
   });
 
+  it('returns null without creating when create is false', async () => {
+    const db = store();
+    expect(await createFindOrCreateApiGuest(db)('key1', 'x', false)).toBeNull();
+    expect(db.createUser).not.toHaveBeenCalled();
+  });
+
   it('re-reads after a duplicate-key race', async () => {
     const db = store();
     const existing = { _id: 'winner', email: '', provider: 'guest' } as unknown as IUser;
     db.findUser.mockResolvedValueOnce(null).mockResolvedValueOnce(existing);
     db.createUser.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 11000 }));
-    expect((await createFindOrCreateApiGuest(db)('key1', 'x'))._id).toBe('winner');
+    expect((await createFindOrCreateApiGuest(db)('key1', 'x'))?._id).toBe('winner');
   });
 });

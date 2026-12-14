@@ -30,6 +30,10 @@ export interface AgentKeyContext {
   agents: { id: string; name: string }[];
   /** An anyone key called without `user`: every user of the app shares one guest. */
   sharedUser: boolean;
+  /** Anyone app keys: the app's own id for its user (`null` = shared), until the guest step. */
+  appUser?: string | null;
+  /** Anyone app keys: the chat's agent, which the guest is given VIEW on. */
+  viewAgent?: KeyAgent;
   /** What the caller sent in `model`; `null` = the agent's own model. */
   requestedModel: string | null;
   /** The resolved override for this turn; `null` = the agent's own model. */
@@ -94,8 +98,15 @@ export interface AgentKeyAuthDeps {
   openidIssuer?: string;
   /** App keys: their agents, by id. */
   getAgents?: (filter: Record<string, unknown>, select?: string) => Promise<KeyAgent[]>;
-  /** App keys without Illinois sign-in: the guest account for (key, `user`); `null` = shared. */
-  findOrCreateApiGuest?: (keyId: string, user: string | null) => Promise<IUser>;
+  /**
+   * App keys without Illinois sign-in: the guest account for (key, `user`); `null` = shared.
+   * With `create` false it only looks one up, and resolves `null` when there is none.
+   */
+  findOrCreateApiGuest?: (
+    keyId: string,
+    user: string | null,
+    create?: boolean,
+  ) => Promise<IUser | null>;
   /** App keys: tokens a day when the key has no admin override. */
   defaultDailyTokenCap?: number;
 }
@@ -239,7 +250,11 @@ async function studentFromToken(
   return user;
 }
 
-async function ensureView(deps: AgentKeyAuthDeps, user: IUser, agent: KeyAgent): Promise<void> {
+async function ensureView(
+  deps: Pick<AgentKeyAuthDeps, 'canViewAgent' | 'grantAgentView'>,
+  user: IUser,
+  agent: KeyAgent,
+): Promise<void> {
   const userId = String(user._id);
   if (!(await deps.canViewAgent({ userId, role: user.role, agentDbId: agent._id }))) {
     await deps.grantAgentView({
@@ -266,6 +281,8 @@ async function authenticateAppKey(
     throw new Error('App keys are not wired');
   }
   const isChat = req.method !== 'GET';
+  /** `GET /models` is part of setting up: it needs the key alone, never an end user. */
+  const listing = !isChat && (req.path ?? '').startsWith('/models');
   const body = (req.body ?? {}) as Record<string, unknown>;
 
   if (isChat && appKeyTokensToday(key) >= appKeyCap(key, deps.defaultDailyTokenCap)) {
@@ -296,13 +313,41 @@ async function authenticateAppKey(
     }
   }
 
-  let user: IUser | null;
-  let sharedUser = false;
+  const context: AgentKeyContext = {
+    id: String(key.keyId),
+    name: key.name,
+    agentId: agent?.id ?? '',
+    kind: 'app',
+    agents: agents.map((entry) => ({ id: entry.id, name: entry.name ?? '' })),
+    sharedUser: false,
+    requestedModel: null,
+    model: null,
+    allowedModels: [],
+  };
+  const setUser = (user: IUser) => {
+    user.id = String(user._id);
+    req.user = user as IUser & { id: string };
+  };
+
+  if (listing) {
+    const owner = await deps.findUser({ _id: key.userId });
+    if (owner == null) {
+      return sendApiError(res, 401, 'invalid_api_key', "This key's owner no longer exists");
+    }
+    setUser(owner);
+    req.agentKey = { ...context, sharedUser: true };
+    return next();
+  }
+
   if (key.audience) {
-    user = await studentFromToken(deps, req, res, key);
-    if (user == null) {
+    const student = await studentFromToken(deps, req, res, key);
+    if (student == null) {
       return;
     }
+    if (agent != null) {
+      await ensureView(deps, student, agent);
+    }
+    setUser(student);
   } else {
     const token = req.headers[USER_TOKEN_HEADER];
     if (typeof token === 'string' && token !== '') {
@@ -323,32 +368,69 @@ async function authenticateAppKey(
         `user must be a string of 1 to ${USER_MAX} characters`,
       );
     }
-    sharedUser = raw == null;
-    user = await deps.findOrCreateApiGuest(String(key.keyId), (raw as string | undefined) ?? null);
+    /** The guest account is found or made by `createAgentKeyGuest`, after the rate limiters. */
+    context.appUser = (raw as string | undefined) ?? null;
+    context.sharedUser = raw == null;
+    context.viewAgent = agent ?? undefined;
   }
 
-  if (agent != null) {
-    await ensureView(deps, user, agent);
-  }
-  user.id = String(user._id);
-  req.user = user as IUser & { id: string };
   if (isChat) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { manualSkills, ephemeralAgent, user: _appUser, ...callerBody } = body;
     req.body = { ...callerBody, model: agent?.id };
   }
-  req.agentKey = {
-    id: String(key.keyId),
-    name: key.name,
-    agentId: agent?.id ?? '',
-    kind: 'app',
-    agents: agents.map((entry) => ({ id: entry.id, name: entry.name ?? '' })),
-    sharedUser,
-    requestedModel: null,
-    model: null,
-    allowedModels: [],
-  };
+  req.agentKey = context;
   return next();
+}
+
+/**
+ * Anyone app keys: the guest account for (key, `user`). Runs after the rate limiters, so a
+ * refused call never makes an account; a GET only looks one up, since a user who never
+ * chatted has nothing to read.
+ */
+export function createAgentKeyGuest(
+  deps: Pick<AgentKeyAuthDeps, 'findOrCreateApiGuest' | 'canViewAgent' | 'grantAgentView'>,
+): AgentKeyMiddleware {
+  return async (req, res, next) => {
+    const agentKey = req.agentKey;
+    if (agentKey?.kind !== 'app' || req.user != null) {
+      return next();
+    }
+    try {
+      if (deps.findOrCreateApiGuest == null) {
+        throw new Error('App keys are not wired');
+      }
+      const guest = await deps.findOrCreateApiGuest(
+        agentKey.id,
+        agentKey.appUser ?? null,
+        req.method !== 'GET',
+      );
+      if (guest == null) {
+        return sendApiError(
+          res,
+          404,
+          'response_not_found',
+          'Nothing found for this user',
+          'not_found',
+        );
+      }
+      if (agentKey.viewAgent != null) {
+        await ensureView(deps, guest, agentKey.viewAgent);
+      }
+      guest.id = String(guest._id);
+      req.user = guest as IUser & { id: string };
+      return next();
+    } catch (error) {
+      logger.error('[agentKeyGuest] error resolving the app user', error);
+      return sendApiError(
+        res,
+        500,
+        'internal_error',
+        'Internal server error during authentication',
+        'server_error',
+      );
+    }
+  };
 }
 
 /**

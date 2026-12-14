@@ -36,7 +36,8 @@ const perStudent = rateLimit({
   windowMs,
   max: AGENT_API_USER_MAX,
   skip: (req) => skip(req) || req.agentKey.sharedUser === true,
-  keyGenerator: (req) => `${req.agentKey.id}:${req.user.id}`,
+  /** Anyone app keys are limited per the app's own user id, before any guest account exists. */
+  keyGenerator: (req) => `${req.agentKey.id}:${req.agentKey.appUser ?? req.user.id}`,
   store: limiterCache('agent_api_user_limiter'),
   handler,
 });

@@ -16,8 +16,8 @@ export interface ApiGuestDeps {
  */
 export function createFindOrCreateApiGuest(
   deps: ApiGuestDeps,
-): (keyId: string, user: string | null) => Promise<IUser> {
-  return async (keyId, user) => {
+): (keyId: string, user: string | null, create?: boolean) => Promise<IUser | null> {
+  return async (keyId, user, create = true) => {
     const digest = createHash('sha256')
       .update(user ?? '')
       .digest('hex')
@@ -25,7 +25,7 @@ export function createFindOrCreateApiGuest(
     const email = `api-${keyId}-${digest}@gieschat.local`;
     const filter = { email, provider: GUEST_PROVIDER };
     const found = await deps.findUser(filter);
-    if (found != null) {
+    if (found != null || !create) {
       return found;
     }
     try {

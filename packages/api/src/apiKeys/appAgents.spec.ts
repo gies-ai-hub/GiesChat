@@ -74,6 +74,7 @@ function makeDeps(overrides: Partial<AppAgentDeps> = {}) {
     removeAgentFile: jest.fn(async () => undefined),
     addAppKeyRef: jest.fn(async () => undefined),
     removeAppKeyRef: jest.fn(async () => undefined),
+    documentLimit: 100,
     ...overrides,
   };
   return deps;
@@ -258,6 +259,18 @@ describe('createAppAgentHandlers', () => {
       res,
     );
     expect(sent(res).status).toBe(404);
+    expect(deps.processUpload).not.toHaveBeenCalled();
+  });
+
+  it("refuses a document past the builder's per-agent limit", async () => {
+    const deps = makeDeps({ documentLimit: 2 });
+    const res = makeRes();
+    await createAppAgentHandlers(deps).uploadFile(
+      makeReq({ body: { agent_id: 'agent_x' }, file: { path: '/tmp/x' }, file_id: 'f-new' }),
+      res,
+    );
+    expect(sent(res).status).toBe(400);
+    expect(sent(res).body.error.code).toBe('too_many_documents');
     expect(deps.processUpload).not.toHaveBeenCalled();
   });
 

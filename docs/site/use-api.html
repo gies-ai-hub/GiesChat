@@ -89,7 +89,7 @@
   -H "Authorization: Bearer $GIESCHAT_API_KEY" \
   -F agent_id=agent_abc123 \
   -F file=@syllabus.pdf</code></pre>
-  <p>GiesChat reads the document exactly as the agent builder does, with the same file types and size limits. With one document, the agent reads all of it. With two or more, GiesChat searches them for each question.</p>
+  <p>GiesChat reads the document exactly as the agent builder does, with the same file types and size limits, and up to 100 documents per agent. With one document, the agent reads all of it. With two or more, GiesChat searches them for each question.</p>
   <ul>
     <li><code>GET /agents/{id}/files</code> lists the documents this key uploaded to that agent.</li>
     <li><code>DELETE /files/{file_id}</code> removes one from the agent.</li>
@@ -163,6 +163,7 @@ follow_up = client.responses.create(
       <tr><td>400</td><td style="white-space:nowrap"><code>unsupported_field</code></td><td>The API can't set that field (<code>param</code> names it). See the field table in step 2.</td></tr>
       <tr><td>400</td><td style="white-space:nowrap"><code>model_not_allowed</code></td><td>Give the agent a model from <code>GET /models</code>.</td></tr>
       <tr><td>400</td><td style="white-space:nowrap"><code>missing_model</code></td><td>Creating an agent needs a <code>model</code>.</td></tr>
+      <tr><td>400</td><td style="white-space:nowrap"><code>too_many_documents</code></td><td>The agent already holds 100 documents, the most one agent can have. Remove one first.</td></tr>
       <tr><td>400</td><td style="white-space:nowrap"><code>invalid_user</code></td><td><code>user</code> must be text of 1 to 128 characters.</td></tr>
       <tr><td>400</td><td style="white-space:nowrap"><code>user_token_not_accepted</code></td><td>The key is an anyone key. Send <code>user</code> instead of a token, or edit the key to use Illinois sign-in.</td></tr>
       <tr><td>401</td><td style="white-space:nowrap"><code>invalid_user_token</code></td><td>The student token is missing, expired, or was issued to a different app than the key's. Get a fresh ID token, and check the key's app ID.</td></tr>

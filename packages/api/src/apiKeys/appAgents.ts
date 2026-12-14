@@ -49,6 +49,8 @@ export interface AppAgentDeps {
   removeAgentFile: (params: { agent_id: string; file_id: string }) => Promise<void>;
   addAppKeyRef: (keyId: string, field: 'agentIds' | 'fileIds', id: string) => Promise<void>;
   removeAppKeyRef: (keyId: string, field: 'agentIds' | 'fileIds', id: string) => Promise<void>;
+  /** Documents one agent may hold: the dashboard builder's own limit, enforced here on the server. */
+  documentLimit: number;
 }
 
 function fail(
@@ -327,8 +329,19 @@ export function createAppAgentHandlers(
 
     async uploadFile(req, res) {
       const agentId = (req.body as Row | undefined)?.agent_id;
-      if ((await ownAgent(req, agentId)) == null) {
+      const agent = await ownAgent(req, agentId);
+      if (agent == null) {
         return notFound(res, agentId);
+      }
+      const documents = agent.tool_resources?.[CONTEXT]?.file_ids?.length ?? 0;
+      if (documents >= deps.documentLimit) {
+        return fail(
+          res,
+          400,
+          'too_many_documents',
+          `This agent already has ${documents} documents, the most one agent can hold. Remove one first.`,
+          { param: 'file' },
+        );
       }
       if (req.file == null || req.file_id == null) {
         return fail(res, 400, 'missing_file', 'Send the document as multipart field "file"', {

@@ -11,6 +11,7 @@ const {
   verifyIssuerToken,
   createAgentKeyAuth,
   createAgentKeyModel,
+  createAgentKeyGuest,
   generateCheckAccess,
   DEFAULT_DAILY_TOKEN_CAP,
   createFindOrCreateApiGuest,
@@ -61,7 +62,7 @@ const checkAgentPermission = createCheckRemoteAgentAccess({
 const defaultDailyTokenCap =
   Number(process.env.AGENT_API_DAILY_TOKEN_CAP) || DEFAULT_DAILY_TOKEN_CAP;
 
-const agentKeyAuth = createAgentKeyAuth({
+const agentKeyDeps = {
   validateAgentApiKey: db.validateAgentApiKey,
   getAgent: db.getAgent,
   getAgents: db.getAgents,
@@ -92,13 +93,18 @@ const agentKeyAuth = createAgentKeyAuth({
       grantedBy,
     }),
   openidIssuer: normalizeOpenIdIssuer(process.env.OPENID_ISSUER),
-});
+};
+const agentKeyAuth = createAgentKeyAuth(agentKeyDeps);
 
 const agentKeyModel = createAgentKeyModel({ getModelsConfig });
+
+/** After the rate limiters: an anyone app key's guest account, so a refused call makes none. */
+const agentKeyGuest = createAgentKeyGuest(agentKeyDeps);
 
 module.exports = {
   defaultDailyTokenCap,
   agentKeyAuth,
+  agentKeyGuest,
   agentKeyModel,
   skipIfAgentKey,
   checkAgentPermission,

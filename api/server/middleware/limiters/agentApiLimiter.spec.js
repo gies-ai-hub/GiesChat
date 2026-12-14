@@ -13,8 +13,15 @@ function makeApp() {
   const app = express();
   app.use((req, res, next) => {
     if (req.query.key) {
-      req.agentKey = { id: req.query.key, sharedUser: req.query.shared === '1' };
-      req.user = { id: req.query.user };
+      req.agentKey = {
+        id: req.query.key,
+        sharedUser: req.query.shared === '1',
+        ...(req.query.app ? { appUser: req.query.app } : {}),
+      };
+      /** An anyone key's guest is resolved after the limiters, so there is no user yet. */
+      if (!req.query.app) {
+        req.user = { id: req.query.user };
+      }
     }
     next();
   });
@@ -56,7 +63,14 @@ describe('agent API limiters', () => {
     await request(app).get('/?key=k3&user=a').expect(200);
     await request(app).get('/?key=k3&user=a').expect(200);
     await request(app).get('/?key=k3&user=a').expect(429);
-    await request(app).get('/?key=k3&user=b').expect(200);
+    expect((await request(app).get('/?key=k3&user=b')).status).toBe(200);
+  });
+
+  it("counts an anyone key's users by the app's user id, before any account exists", async () => {
+    const app = makeApp();
+    await request(app).get('/?key=k5&app=a').expect(200);
+    await request(app).get('/?key=k5&app=a').expect(200);
+    expect((await request(app).get('/?key=k5&app=a')).status).toBe(429);
   });
 
   it('perStudent skips sharedUser', async () => {
@@ -64,6 +78,6 @@ describe('agent API limiters', () => {
     await request(app).get('/?key=k4&user=guest&shared=1').expect(200);
     await request(app).get('/?key=k4&user=guest&shared=1').expect(200);
     await request(app).get('/?key=k4&user=guest&shared=1').expect(200);
-    await request(app).get('/?key=k4&user=guest&shared=1').expect(429);
+    expect((await request(app).get('/?key=k4&user=guest&shared=1')).status).toBe(429);
   });
 });

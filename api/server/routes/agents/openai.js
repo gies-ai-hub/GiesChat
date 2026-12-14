@@ -25,6 +25,7 @@ const {
 const { configMiddleware, agentApiLimiters } = require('~/server/middleware');
 const {
   agentKeyAuth,
+  agentKeyGuest,
   agentKeyModel,
   skipIfAgentKey,
   checkAgentPermission,
@@ -39,6 +40,8 @@ router.use(preAuthTenantMiddleware);
 /** Per-agent keys authenticate here as the student; upstream auth sees everything else. */
 router.use(agentKeyAuth);
 router.use(agentApiLimiters);
+/** After the limiters, so a refused call never makes a guest account. */
+router.use(agentKeyGuest);
 router.use(skipIfAgentKey(requireRemoteAgentAuth));
 router.use(configMiddleware);
 router.use(skipIfAgentKey(checkRemoteAgentsFeature));

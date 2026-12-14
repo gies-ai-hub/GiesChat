@@ -7,6 +7,7 @@ import {
   resolveAllowedModels,
   agentKeyModelList,
   chicagoDay,
+  createAgentKeyGuest,
 } from './agentKeyAuth';
 
 jest.mock('@librechat/data-schemas', () => ({
@@ -329,9 +330,12 @@ describe('createAgentKeyAuth: app keys', () => {
       getAgents: jest.fn(async (filter: Record<string, unknown>) =>
         appAgents.filter((agent) => (filter.id as { $in: string[] }).$in.includes(agent.id)),
       ),
-      findOrCreateApiGuest: jest.fn(async (keyId: string, user: string | null) => {
+      findOrCreateApiGuest: jest.fn(async (keyId: string, user: string | null, create = true) => {
         const id = `${keyId}:${user ?? ''}`;
         if (!guests.has(id)) {
+          if (!create) {
+            return null;
+          }
           guests.set(id, {
             _id: `guest-${guests.size + 1}`,
             provider: 'guest',
@@ -347,15 +351,25 @@ describe('createAgentKeyAuth: app keys', () => {
   const anyone = (body: Record<string, unknown>) =>
     makeReq({ model: 'agent_x', input: 'hi', ...body }, { 'x-gieschat-user-token': '' });
 
+  /** Auth, then (where the rate limiters sit in the routers) the guest step. */
+  async function run(deps: AgentKeyAuthDeps, req: AgentKeyRequest) {
+    const res = makeRes();
+    const authed = jest.fn();
+    await createAgentKeyAuth(deps)(req, res, authed);
+    const next = jest.fn();
+    if (authed.mock.calls.length > 0) {
+      await createAgentKeyGuest(deps)(req, res, next);
+    }
+    return { res, next };
+  }
+
   it('app key: anyone key chats as a guest per user', async () => {
     const deps = appDeps();
-    const auth = createAgentKeyAuth(deps);
     const first = anyone({ user: 'u1' });
     const again = anyone({ user: 'u1' });
     const other = anyone({ user: 'u2' });
     for (const req of [first, again, other]) {
-      const next = jest.fn();
-      await auth(req, makeRes(), next);
+      const { next } = await run(deps, req);
       expect(next).toHaveBeenCalled();
     }
     expect(first.user?.id).toBe(again.user?.id);
@@ -368,7 +382,7 @@ describe('createAgentKeyAuth: app keys', () => {
     });
     expect(first.body.model).toBe('agent_x');
     expect(first.body.user).toBeUndefined();
-    expect(deps.findOrCreateApiGuest).toHaveBeenCalledWith('app-1', 'u1');
+    expect(deps.findOrCreateApiGuest).toHaveBeenCalledWith('app-1', 'u1', true);
     expect(deps.grantAgentView).toHaveBeenCalledWith(
       expect.objectContaining({ agentDbId: 'db-x', grantedBy: 'prof' }),
     );
@@ -377,8 +391,8 @@ describe('createAgentKeyAuth: app keys', () => {
   it('app key without user shares one guest and sets sharedUser', async () => {
     const deps = appDeps();
     const req = anyone({ model: 'agent_y' });
-    await createAgentKeyAuth(deps)(req, makeRes(), jest.fn());
-    expect(deps.findOrCreateApiGuest).toHaveBeenCalledWith('app-1', null);
+    await run(deps, req);
+    expect(deps.findOrCreateApiGuest).toHaveBeenCalledWith('app-1', null, true);
     expect(req.agentKey).toMatchObject({ agentId: 'agent_y', sharedUser: true });
   });
 
@@ -460,10 +474,26 @@ describe('createAgentKeyAuth: app keys', () => {
     expect(errorCode(missing)).toBe('invalid_user_token');
   });
 
+  const owner = { _id: 'prof', role: 'USER', provider: 'local' } as unknown as IUser;
+  const withOwner = (deps: AgentKeyAuthDeps) => {
+    deps.findUser = jest.fn(async (filter: Record<string, unknown>) =>
+      filter._id === 'prof' ? ({ ...owner } as IUser) : null,
+    );
+    return deps;
+  };
+  const getReq = (path: string, query: Record<string, unknown> = {}, token = '') =>
+    ({
+      ...makeReq(undefined, { 'x-gieschat-user-token': token }),
+      method: 'GET',
+      path,
+      body: undefined,
+      query,
+    }) as unknown as AgentKeyRequest;
+
   it('app key never falls through to upstream auth', async () => {
     const next = jest.fn();
-    const req = { ...anyone({}), method: 'GET', body: undefined, query: {} } as AgentKeyRequest;
-    await createAgentKeyAuth(appDeps())(req, makeRes(), next);
+    const req = getReq('/models');
+    await createAgentKeyAuth(withOwner(appDeps()))(req, makeRes(), next);
     expect(next).toHaveBeenCalled();
     expect(req.agentKey).toMatchObject({ kind: 'app', agentId: '' });
     expect(req.agentKey?.agents.map((agent) => agent.id)).toEqual(['agent_x', 'agent_y']);
@@ -471,5 +501,50 @@ describe('createAgentKeyAuth: app keys', () => {
       'agent_x',
       'agent_y',
     ]);
+  });
+
+  it('Illinois app key lists models with the key alone', async () => {
+    const deps = withOwner(appDeps({ audience: AUDIENCE }));
+    const req = getReq('/models');
+    const next = jest.fn();
+    await createAgentKeyAuth(deps)(req, makeRes(), next);
+    expect(next).toHaveBeenCalled();
+    expect(deps.verifyUserToken).not.toHaveBeenCalled();
+    expect(req.user?.id).toBe('prof');
+    expect(req.agentKey?.sharedUser).toBe(true);
+    expect(deps.findOrCreateApiGuest).not.toHaveBeenCalled();
+  });
+
+  it('auth creates no guest; the guest step does, after the limiters', async () => {
+    const deps = appDeps();
+    const req = anyone({ user: 'u1' });
+    const next = jest.fn();
+    await createAgentKeyAuth(deps)(req, makeRes(), next);
+    expect(next).toHaveBeenCalled();
+    expect(deps.findOrCreateApiGuest).not.toHaveBeenCalled();
+    expect(deps.grantAgentView).not.toHaveBeenCalled();
+    expect(req.user).toBeUndefined();
+    expect(req.agentKey).toMatchObject({ appUser: 'u1', sharedUser: false });
+  });
+
+  it('a GET never creates a guest', async () => {
+    const deps = appDeps();
+    const { res, next } = await run(deps, getReq('/resp_1', { user: 'never-chatted' }));
+    expect(next).not.toHaveBeenCalled();
+    expect(deps.findOrCreateApiGuest).toHaveBeenCalledWith('app-1', 'never-chatted', false);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(errorCode(res)).toBe('response_not_found');
+  });
+
+  it('the guest step leaves dashboard keys and Illinois users alone', async () => {
+    const deps = appDeps();
+    const next = jest.fn();
+    await createAgentKeyGuest(deps)(
+      { agentKey: { kind: 'agent' }, user: undefined } as unknown as AgentKeyRequest,
+      makeRes(),
+      next,
+    );
+    expect(next).toHaveBeenCalled();
+    expect(deps.findOrCreateApiGuest).not.toHaveBeenCalled();
   });
 });

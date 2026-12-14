@@ -80,7 +80,7 @@ with open("syllabus.pdf", "rb") as f:
                         data={"agent_id": agent_id}, files={"file": f}).json()
 ```
 
-Same file types and size limits as GiesChat's agent builder. One document is read whole;
+Same file types and size limits as GiesChat's agent builder, and at most 100 documents per agent. One document is read whole;
 with two or more, GiesChat searches them per question. `GET /agents/{id}/files` lists the
 documents this key uploaded; `DELETE /files/{file_id}` removes one.
 
@@ -160,6 +160,7 @@ Errors use the OpenAI shape `{"error": {"message", "type", "code"}}`.
 |---|---|---|
 | 400 | `unsupported_field` | Only the allowed agent fields can be set; `param` names the bad one. |
 | 400 | `model_not_allowed` / `missing_model` | Give the agent a model from `GET /models`. |
+| 400 | `too_many_documents` | The agent holds 100 documents, the most allowed. Remove one first. |
 | 400 | `invalid_user` | `user` must be a string of 1 to 128 characters. |
 | 400 | `user_token_not_accepted` | Anyone key: send `user`, not a token. |
 | 401 | `invalid_user_token` | Illinois key: token missing, expired, not an ID token, or issued to a different Entra app. Decode it: `aud` must be the key's app id, `iss` must end in `/v2.0`, and it must have `oid`. |
