@@ -13,6 +13,12 @@ export interface IAgentApiKey extends Document {
   agentId?: string;
   audience?: string;
   requestCount?: number;
+  kind?: 'app';
+  agentIds?: string[];
+  fileIds?: string[];
+  dailyTokenCap?: number;
+  usageDay?: string;
+  usageTokens?: number;
 }
 
 const agentApiKeySchema: Schema<IAgentApiKey> = new Schema(
@@ -62,6 +68,31 @@ const agentApiKeySchema: Schema<IAgentApiKey> = new Schema(
     requestCount: {
       type: Number,
       default: 0,
+    },
+    /** `app` = one key per app, reaching the agents it made; absent on the other two kinds. */
+    kind: {
+      type: String,
+      enum: ['app'],
+    },
+    /** App keys: the agents this key created, and the documents it uploaded. */
+    agentIds: {
+      type: [String],
+      default: undefined,
+    },
+    fileIds: {
+      type: [String],
+      default: undefined,
+    },
+    /** App keys: an admin's override of the configured daily token cap. */
+    dailyTokenCap: {
+      type: Number,
+    },
+    /** App keys: tokens in + out on `usageDay` (YYYY-MM-DD, America/Chicago). */
+    usageDay: {
+      type: String,
+    },
+    usageTokens: {
+      type: Number,
     },
   },
   { timestamps: true },

@@ -18,6 +18,8 @@ import { createAgentCategoryMethods, type AgentCategoryMethods } from './agentCa
 import { createTutorSourceMethods, type TutorSourceMethods } from './tutorSource';
 /* Agent API Keys */
 import { createAgentApiKeyMethods, type AgentApiKeyMethods } from './agentApiKey';
+import { createAppKeyUsageMethods, type AppKeyUsageMethods } from './appKeyUsage';
+export type { AppKeyUsageRow, AppKeyAgentUsageRow } from './appKeyUsage';
 /* MCP Servers */
 import { createMCPServerMethods, type MCPServerMethods } from './mcpServer';
 /* Plugin Auth */
@@ -132,6 +134,7 @@ export type AllMethods = UserMethods &
   AgentCategoryMethods &
   TutorSourceMethods &
   AgentApiKeyMethods &
+  AppKeyUsageMethods &
   MCPServerMethods &
   UserGroupMethods &
   AclEntryMethods &
@@ -263,6 +266,7 @@ export function createMethods(
     ...createAgentCategoryMethods(mongoose),
     ...createTutorSourceMethods(mongoose),
     ...createAgentApiKeyMethods(mongoose),
+    ...createAppKeyUsageMethods(mongoose),
     ...createMCPServerMethods(mongoose),
     ...createAccessRoleMethods(mongoose),
     ...createUserGroupMethods(mongoose, userGroupDeps),
@@ -311,6 +315,7 @@ export type {
   AgentCategoryMethods,
   TutorSourceMethods,
   AgentApiKeyMethods,
+  AppKeyUsageMethods,
   MCPServerMethods,
   UserGroupMethods,
   AclEntryMethods,

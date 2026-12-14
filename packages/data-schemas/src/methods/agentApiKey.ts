@@ -4,6 +4,7 @@ import type {
   AgentApiKeyCreateData,
   AgentApiKeyValidation,
   AgentApiKeyListItem,
+  AppKeyRecord,
   IAgentApiKey,
 } from '~/types';
 import { hashToken, getRandomValues } from '~/crypto';
@@ -12,8 +13,11 @@ import logger from '~/config/winston';
 const API_KEY_PREFIX = 'sk-';
 const API_KEY_LENGTH = 32;
 
-/** Upstream's per-user reads must never see a dashboard agent's keys. */
-const PER_USER = { agentId: { $exists: false } };
+/** Upstream's per-user reads must never see a dashboard agent's keys, nor an app key. */
+const PER_USER = { agentId: { $exists: false }, kind: { $ne: 'app' } };
+const APP = { kind: 'app' };
+
+type RefField = 'agentIds' | 'fileIds';
 
 function toListItem(key: IAgentApiKey): AgentApiKeyListItem {
   return {
@@ -26,6 +30,19 @@ function toListItem(key: IAgentApiKey): AgentApiKeyListItem {
     agentId: key.agentId,
     audience: key.audience,
     requestCount: key.requestCount ?? 0,
+  };
+}
+
+function toAppKey(key: IAgentApiKey): AppKeyRecord {
+  return {
+    ...toListItem(key),
+    userId: String(key.userId),
+    kind: 'app',
+    agentIds: key.agentIds ?? [],
+    fileIds: key.fileIds ?? [],
+    dailyTokenCap: key.dailyTokenCap,
+    usageDay: key.usageDay,
+    usageTokens: key.usageTokens ?? 0,
   };
 }
 
@@ -44,6 +61,22 @@ export function createAgentApiKeyMethods(mongoose: typeof import('mongoose')): {
   ) => Promise<AgentApiKeyListItem | null>;
   listAgentApiKeysForAgents: (agentIds: string[]) => Promise<AgentApiKeyListItem[]>;
   deleteAgentApiKeyForAgents: (keyId: string, agentIds: string[]) => Promise<boolean>;
+  listAppKeys: (filter: { userId?: string }) => Promise<AppKeyRecord[]>;
+  getAppKey: (keyId: string) => Promise<AppKeyRecord | null>;
+  updateAppKey: (
+    keyId: string,
+    userId: string,
+    update: { name: string; audience: string | null },
+  ) => Promise<boolean>;
+  regenerateAppKey: (
+    keyId: string,
+    userId: string | null,
+  ) => Promise<{ key: string; keyPrefix: string } | null>;
+  deleteAppKey: (keyId: string, userId: string | null) => Promise<boolean>;
+  setAppKeyCap: (keyId: string, cap: number | null) => Promise<boolean>;
+  addAppKeyRef: (keyId: string, field: RefField, id: string) => Promise<void>;
+  removeAppKeyRef: (keyId: string, field: RefField, id: string) => Promise<void>;
+  addAppKeyTokens: (keyId: string, tokens: number, day: string) => Promise<void>;
 } {
   async function generateApiKey(): Promise<{ key: string; keyHash: string; keyPrefix: string }> {
     const randomPart = await getRandomValues(API_KEY_LENGTH);
@@ -66,6 +99,7 @@ export function createAgentApiKeyMethods(mongoose: typeof import('mongoose')): {
         expiresAt: data.expiresAt || undefined,
         agentId: data.agentId,
         audience: data.audience,
+        kind: data.kind,
       });
 
       return {
@@ -77,6 +111,7 @@ export function createAgentApiKeyMethods(mongoose: typeof import('mongoose')): {
         expiresAt: apiKeyDoc.expiresAt,
         agentId: apiKeyDoc.agentId,
         audience: apiKeyDoc.audience,
+        kind: apiKeyDoc.kind,
       };
     } catch (error) {
       logger.error('[createAgentApiKey] Error creating API key:', error);
@@ -110,6 +145,16 @@ export function createAgentApiKeyMethods(mongoose: typeof import('mongoose')): {
         name: keyDoc.name,
         agentId: keyDoc.agentId,
         audience: keyDoc.audience,
+        ...(keyDoc.kind === 'app'
+          ? {
+              kind: keyDoc.kind,
+              agentIds: keyDoc.agentIds ?? [],
+              fileIds: keyDoc.fileIds ?? [],
+              dailyTokenCap: keyDoc.dailyTokenCap,
+              usageDay: keyDoc.usageDay,
+              usageTokens: keyDoc.usageTokens ?? 0,
+            }
+          : {}),
       };
     } catch (error) {
       logger.error('[validateAgentApiKey] Error validating API key:', error);
@@ -193,7 +238,100 @@ export function createAgentApiKeyMethods(mongoose: typeof import('mongoose')): {
     return result.deletedCount > 0;
   }
 
+  const appKeyModel = () => mongoose.models.AgentApiKey;
+  /** `null` owner = any owner; the caller has checked the admin capability. */
+  const owned = (keyId: string, userId: string | null) => ({
+    _id: keyId,
+    ...APP,
+    ...(userId == null ? {} : { userId }),
+  });
+
+  async function listAppKeys({ userId }: { userId?: string }): Promise<AppKeyRecord[]> {
+    const keys = (await appKeyModel()
+      .find({ ...APP, ...(userId == null ? {} : { userId }) })
+      .sort({ createdAt: -1 })
+      .lean()) as unknown as IAgentApiKey[];
+    return keys.map(toAppKey);
+  }
+
+  async function getAppKey(keyId: string): Promise<AppKeyRecord | null> {
+    const key = (await appKeyModel().findOne({ _id: keyId, ...APP }).lean()) as IAgentApiKey | null;
+    return key ? toAppKey(key) : null;
+  }
+
+  async function updateAppKey(
+    keyId: string,
+    userId: string,
+    { name, audience }: { name: string; audience: string | null },
+  ): Promise<boolean> {
+    const result = await appKeyModel().updateOne(
+      owned(keyId, userId),
+      audience == null ? { $set: { name }, $unset: { audience: 1 } } : { $set: { name, audience } },
+    );
+    return result.matchedCount > 0;
+  }
+
+  async function regenerateAppKey(
+    keyId: string,
+    userId: string | null,
+  ): Promise<{ key: string; keyPrefix: string } | null> {
+    const { key, keyHash, keyPrefix } = await generateApiKey();
+    const result = await appKeyModel().updateOne(owned(keyId, userId), {
+      $set: { keyHash, keyPrefix },
+    });
+    return result.matchedCount > 0 ? { key, keyPrefix } : null;
+  }
+
+  async function deleteAppKey(keyId: string, userId: string | null): Promise<boolean> {
+    const result = await appKeyModel().deleteOne(owned(keyId, userId));
+    return result.deletedCount > 0;
+  }
+
+  async function setAppKeyCap(keyId: string, cap: number | null): Promise<boolean> {
+    const result = await appKeyModel().updateOne(
+      owned(keyId, null),
+      cap == null ? { $unset: { dailyTokenCap: 1 } } : { $set: { dailyTokenCap: cap } },
+    );
+    return result.matchedCount > 0;
+  }
+
+  /** ponytail: the lists grow with the app's agents and documents; move to a join collection if one app ever holds thousands. */
+  async function addAppKeyRef(keyId: string, field: RefField, id: string): Promise<void> {
+    await appKeyModel().updateOne({ _id: keyId, ...APP }, { $addToSet: { [field]: id } });
+  }
+
+  async function removeAppKeyRef(keyId: string, field: RefField, id: string): Promise<void> {
+    await appKeyModel().updateOne({ _id: keyId, ...APP }, { $pull: { [field]: id } });
+  }
+
+  /** One atomic update: the same day adds, a new day starts over at `tokens`. */
+  async function addAppKeyTokens(keyId: string, tokens: number, day: string): Promise<void> {
+    await appKeyModel().updateOne({ _id: keyId, ...APP }, [
+      {
+        $set: {
+          usageTokens: {
+            $cond: [
+              { $eq: ['$usageDay', day] },
+              { $add: [{ $ifNull: ['$usageTokens', 0] }, tokens] },
+              tokens,
+            ],
+          },
+          usageDay: day,
+        },
+      },
+    ]);
+  }
+
   return {
+    listAppKeys,
+    getAppKey,
+    updateAppKey,
+    regenerateAppKey,
+    deleteAppKey,
+    setAppKeyCap,
+    addAppKeyRef,
+    removeAppKeyRef,
+    addAppKeyTokens,
     createAgentApiKey,
     validateAgentApiKey,
     listAgentApiKeys,

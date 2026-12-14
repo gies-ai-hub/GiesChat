@@ -62,3 +62,109 @@ describe('per-agent API keys', () => {
     expect(await methods.validateAgentApiKey(a.key)).toBeNull();
   });
 });
+
+describe('app keys', () => {
+  const student = new mongoose.Types.ObjectId();
+  const appKey = (name = 'FIN 300 Study Hub', userId = professor) =>
+    methods.createAgentApiKey({ userId, name, kind: 'app' });
+
+  it('listAgentApiKeys excludes app keys', async () => {
+    await methods.createAgentApiKey({ userId: professor, name: 'personal' });
+    const app = await appKey();
+    expect((await methods.listAgentApiKeys(professor)).map((k) => k.name)).toEqual(['personal']);
+    expect(await methods.getAgentApiKeyById(app.id, professor)).toBeNull();
+    expect(await methods.deleteAgentApiKey(app.id, professor)).toBe(false);
+    expect(await methods.validateAgentApiKey(app.key)).not.toBeNull();
+  });
+
+  it('validateAgentApiKey returns kind, agentIds and usage fields', async () => {
+    const app = await appKey();
+    await methods.addAppKeyRef(app.id, 'agentIds', 'agent_x');
+    await methods.addAppKeyTokens(app.id, 120, '2026-12-14');
+    expect(await methods.validateAgentApiKey(app.key)).toMatchObject({
+      kind: 'app',
+      agentIds: ['agent_x'],
+      fileIds: [],
+      usageDay: '2026-12-14',
+      usageTokens: 120,
+    });
+  });
+
+  it('regenerateAppKey replaces the secret and keeps _id and agentIds', async () => {
+    const app = await appKey();
+    await methods.addAppKeyRef(app.id, 'agentIds', 'agent_x');
+    const fresh = await methods.regenerateAppKey(app.id, String(professor));
+    expect(fresh?.key).toMatch(/^sk-/);
+    expect(fresh?.key).not.toBe(app.key);
+    expect(await methods.validateAgentApiKey(app.key)).toBeNull();
+    const validated = await methods.validateAgentApiKey(fresh?.key ?? '');
+    expect(String(validated?.keyId)).toBe(app.id);
+    expect(validated?.agentIds).toEqual(['agent_x']);
+    expect(await methods.regenerateAppKey(app.id, String(student))).toBeNull();
+    expect(await methods.regenerateAppKey(app.id, null)).not.toBeNull();
+  });
+
+  it('addAppKeyTokens restarts the counter on a new day', async () => {
+    const app = await appKey();
+    await methods.addAppKeyTokens(app.id, 100, '2026-12-14');
+    await methods.addAppKeyTokens(app.id, 50, '2026-12-14');
+    expect(await methods.getAppKey(app.id)).toMatchObject({
+      usageDay: '2026-12-14',
+      usageTokens: 150,
+    });
+    await methods.addAppKeyTokens(app.id, 70, '2026-12-15');
+    expect(await methods.getAppKey(app.id)).toMatchObject({
+      usageDay: '2026-12-15',
+      usageTokens: 70,
+    });
+  });
+
+  it('updateAppKey with null audience unsets it', async () => {
+    const app = await methods.createAgentApiKey({
+      userId: professor,
+      name: 'old',
+      kind: 'app',
+      audience: '11111111-2222-3333-4444-555555555555',
+    });
+    expect(
+      await methods.updateAppKey(app.id, String(professor), { name: 'new', audience: null }),
+    ).toBe(true);
+    const updated = await methods.getAppKey(app.id);
+    expect(updated?.name).toBe('new');
+    expect(updated?.audience).toBeUndefined();
+    expect(
+      await methods.updateAppKey(app.id, String(student), { name: 'x', audience: null }),
+    ).toBe(false);
+  });
+
+  it('deleteAppKey with another userId returns false', async () => {
+    const app = await appKey();
+    expect(await methods.deleteAppKey(app.id, String(student))).toBe(false);
+    expect(await methods.deleteAppKey(app.id, String(professor))).toBe(true);
+    expect(await methods.getAppKey(app.id)).toBeNull();
+  });
+
+  it('lists app keys per owner or all, and never lists other kinds', async () => {
+    await appKey('mine');
+    await appKey('theirs', student);
+    await methods.createAgentApiKey({ userId: professor, name: 'site', agentId: 'agent_a' });
+    await methods.createAgentApiKey({ userId: professor, name: 'personal' });
+    expect((await methods.listAppKeys({ userId: String(professor) })).map((k) => k.name)).toEqual([
+      'mine',
+    ]);
+    expect((await methods.listAppKeys({})).map((k) => k.name).sort()).toEqual(['mine', 'theirs']);
+  });
+
+  it('setAppKeyCap sets and clears the override; refs add and remove', async () => {
+    const app = await appKey();
+    expect(await methods.setAppKeyCap(app.id, 250000)).toBe(true);
+    expect((await methods.getAppKey(app.id))?.dailyTokenCap).toBe(250000);
+    await methods.setAppKeyCap(app.id, null);
+    expect((await methods.getAppKey(app.id))?.dailyTokenCap).toBeUndefined();
+    await methods.addAppKeyRef(app.id, 'fileIds', 'file_1');
+    await methods.addAppKeyRef(app.id, 'fileIds', 'file_1');
+    expect((await methods.getAppKey(app.id))?.fileIds).toEqual(['file_1']);
+    await methods.removeAppKeyRef(app.id, 'fileIds', 'file_1');
+    expect((await methods.getAppKey(app.id))?.fileIds).toEqual([]);
+  });
+});

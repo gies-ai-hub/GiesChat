@@ -5,9 +5,32 @@ interface AgentKeyScope {
   agentId?: string;
   /** The site's Entra app (client) id; the key accepts only student ID tokens issued to it. */
   audience?: string;
+  /** `app`: one key per app, reaching the agents it created (`agentIds`). */
+  kind?: 'app';
 }
 
-export interface IAgentApiKey extends Document, AgentKeyScope {
+/** App keys only. */
+export interface AppKeyState {
+  agentIds?: string[];
+  fileIds?: string[];
+  /** An admin's override of the configured default. */
+  dailyTokenCap?: number;
+  /** YYYY-MM-DD in America/Chicago; `usageTokens` counts that day only. */
+  usageDay?: string;
+  usageTokens?: number;
+}
+
+export type AppKeyRecord = AgentApiKeyListItem & {
+  userId: string;
+  kind: 'app';
+  agentIds: string[];
+  fileIds: string[];
+  dailyTokenCap?: number;
+  usageDay?: string;
+  usageTokens: number;
+};
+
+export interface IAgentApiKey extends Document, AgentKeyScope, AppKeyState {
   userId: Types.ObjectId;
   name: string;
   keyHash: string;
@@ -45,7 +68,7 @@ export interface AgentApiKeyListItem extends AgentKeyScope {
   requestCount?: number;
 }
 
-export interface AgentApiKeyValidation extends AgentKeyScope {
+export interface AgentApiKeyValidation extends AgentKeyScope, AppKeyState {
   userId: Types.ObjectId;
   keyId: Types.ObjectId;
   name: string;
