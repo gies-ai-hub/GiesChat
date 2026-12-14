@@ -336,7 +336,7 @@ describe('AdminDashboard', () => {
 
       const confirm = await screen.findByRole('alertdialog', { name: 'Discard this agent?' });
       expect(confirm).toHaveTextContent(
-        "You have typed instructions and 2 documents that aren't saved yet.",
+        "You have prompt edits and 2 documents that aren't saved yet.",
       );
       await waitFor(() =>
         expect(within(confirm).getByRole('button', { name: 'Keep editing' })).toHaveFocus(),
