@@ -2685,6 +2685,11 @@ html {
   font-weight: 400;
 }
 
+/* Embedded chats keep the model's bold: an embed agent's emphasis (a deadline, a warning) is deliberate. */
+[data-embed] .message-content strong {
+  font-weight: 700;
+}
+
 .message-content :where(h1, h2, h3, h4, h5, h6) strong {
   font-weight: inherit;
 }

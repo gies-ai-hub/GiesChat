@@ -86,7 +86,12 @@ export default function Root() {
             <PromptGroupsProvider>
               {embed == null && <Banner onHeightChange={setBannerHeight} />}
               {embed == null && <TopRightControls />}
-              <div className="flex" style={{ height: `calc(100dvh - ${bannerHeight}px)` }}>
+              {/* `data-embed` lets styles differ inside an embedded chat (e.g. bold, style.css). */}
+              <div
+                className="flex"
+                data-embed={embed != null ? '' : undefined}
+                style={{ height: `calc(100dvh - ${bannerHeight}px)` }}
+              >
                 <div className="relative z-0 flex h-full w-full overflow-hidden">
                   {embed == null && <UnifiedSidebar />}
                   <div
