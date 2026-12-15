@@ -12,6 +12,7 @@ import { useAgentPanelContext } from '~/Providers';
 import ToolsSection from './Tools/ToolsSection';
 import { icons } from '~/hooks/Endpoint/Icons';
 import Websites, { isWebsiteFile } from './Websites';
+import { modelName } from './ModelCards';
 import { useGetAgentFiles } from '~/data-provider';
 import Instructions from './Instructions';
 import FileContext from './FileContext';
@@ -150,7 +151,7 @@ export default function AgentConfig({
           <button
             type="button"
             onClick={() => setActivePanel(Panel.model)}
-            title={model || undefined}
+            title={model ? modelName(model) : undefined}
             className={cn(
               'relative flex h-9 w-full min-w-0 items-center overflow-hidden rounded-lg border border-border-light bg-surface-secondary text-sm font-medium text-text-primary transition-colors hover:bg-surface-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring-primary',
               model != null && model ? 'px-1' : 'px-3',
@@ -168,7 +169,7 @@ export default function AgentConfig({
                 </div>
               )}
               <span className="truncate">
-                {model != null && model ? model : localize('com_ui_select_model')}
+                {model != null && model ? modelName(model) : localize('com_ui_select_model')}
               </span>
             </div>
           </button>

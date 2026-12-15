@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/extend-expect';
 import type { TModelSpec } from 'librechat-data-provider';
-import ModelCards, { getModelGuide, orderModels } from '../ModelCards';
+import ModelCards, { getModelGuide, getModelLabel, modelName, orderModels } from '../ModelCards';
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
@@ -118,6 +118,12 @@ describe('the Gies course model', () => {
     expect(screen.queryByText(gies)).not.toBeInTheDocument();
     expect(screen.getByText('com_ui_model_guide_gies')).toBeInTheDocument();
     expect(screen.getByText('com_ui_model_admin_only_badge')).toBeInTheDocument();
+  });
+
+  it('never shows the tinker path as a name, whatever the provider', () => {
+    expect(modelName(gies)).toBe('gies-chat-01');
+    expect(modelName('gpt-6-luna')).toBe('gpt-6-luna');
+    expect(getModelLabel(undefined, '', gies)).toBe('gies-chat-01');
   });
 
   it('puts no admin badge on other providers', () => {

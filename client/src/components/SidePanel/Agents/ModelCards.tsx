@@ -28,6 +28,9 @@ const PROVIDER_GUIDE: Record<string, { label: string; description: TranslationKe
 const checkpointName = (model: string) =>
   model.startsWith('tinker://') ? model.slice(model.lastIndexOf('/') + 1) : undefined;
 
+/** What to show for a model id: a Tinker checkpoint's name, never its `tinker://` path. */
+export const modelName = (model: string) => checkpointName(model) ?? model;
+
 const fallbackGuide = (provider: string, model: string) => {
   const guide = FALLBACK_GUIDE[model] ?? PROVIDER_GUIDE[provider];
   const name = checkpointName(model);
@@ -55,7 +58,7 @@ export function getModelLabel(
   const guide = getModelGuide(specs, provider, model);
   return guide.description != null
     ? guide.label
-    : (fallbackGuide(provider, model)?.label ?? guide.label);
+    : (fallbackGuide(provider, model)?.label ?? modelName(guide.label));
 }
 
 /** The default model leads the list; the rest keep the endpoint's order. */
