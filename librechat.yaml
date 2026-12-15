@@ -182,6 +182,7 @@ endpoints:
     allowedProviders:
       - 'Azure OpenAI'
       - 'anthropic'
+      - 'GiesChat Course Agent'
   custom:
     - name: 'Azure OpenAI'
       apiKey: '${AZURE_OPENAI_API_KEY}'
@@ -206,13 +207,30 @@ endpoints:
       titleConvo: true
       # Titles, the dashboard's topics panel and the weekly digest summaries.
       titleModel: 'gpt-6-luna'
-      modelDisplayLabel: 'Azure OpenAI'
+      modelDisplayLabel: 'OpenAI'
       addParams:
         web_search: true
         reasoning_effort: medium
         # gpt-5.6 rejects function tools + reasoning_effort on chat completions; the
         # responses API accepts both. Upstream only defaults this for api.openai.com.
         useResponsesApi: true
+    # GiesChat's own RL-trained course model (Inkling 2 Mini + LoRA) on paid Tinker, shown as
+    # "Gies". Only manage:agents holders can put an agent on it (ADMIN_ONLY_PROVIDERS in
+    # librechat-data-provider); anyone who can open such an agent can chat with it. The model id
+    # is the sampler path and its last segment is the name the builder shows (gies-chat-01 =
+    # RL run agent-rl-r61, step 250). A new checkpoint means a new id here and moving the agents
+    # still on the old one.
+    - name: 'GiesChat Course Agent'
+      apiKey: '${TINKER_API_KEY}'
+      baseURL: 'https://tinker.thinkingmachines.dev/services/tinker-prod/oai/api/v1'
+      models:
+        default:
+          - 'tinker://cbd5721d-7348-5fdb-abc5-0a2f83055de9:train:0/sampler_weights/gies-chat-01'
+        fetch: false
+      titleConvo: true
+      titleEndpoint: 'Azure OpenAI'
+      titleModel: 'gpt-6-luna'
+      modelDisplayLabel: 'Gies'
 
 modelSpecs:
   enforce: false

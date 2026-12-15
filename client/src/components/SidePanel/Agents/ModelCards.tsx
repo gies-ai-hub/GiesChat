@@ -1,3 +1,4 @@
+import { ADMIN_ONLY_PROVIDERS, COURSE_AGENT_PROVIDER } from 'librechat-data-provider';
 import type { TModelSpec } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { AgentModelDefault } from '~/utils';
@@ -16,6 +17,21 @@ const FALLBACK_GUIDE: Record<string, { label: string; description: TranslationKe
   'gpt-6.1-sol': { label: 'GPT-6.1 Sol', description: 'com_ui_model_guide_retired' },
   'gpt-6-sol': { label: 'GPT-6 Sol', description: 'com_ui_model_guide_retired' },
   'gpt-5.6-terra': { label: 'GPT-5.6 Terra', description: 'com_ui_model_guide_retired' },
+};
+
+/** Providers whose model id changes with each checkpoint name the model once, here. */
+const PROVIDER_GUIDE: Record<string, { label: string; description: TranslationKeys }> = {
+  [COURSE_AGENT_PROVIDER]: { label: 'Gies', description: 'com_ui_model_guide_gies' },
+};
+
+/** A Tinker checkpoint goes by its sampler name, the path's last segment (`gies-chat-01`). */
+const checkpointName = (model: string) =>
+  model.startsWith('tinker://') ? model.slice(model.lastIndexOf('/') + 1) : undefined;
+
+const fallbackGuide = (provider: string, model: string) => {
+  const guide = FALLBACK_GUIDE[model] ?? PROVIDER_GUIDE[provider];
+  const name = checkpointName(model);
+  return guide && name ? { ...guide, label: name } : guide;
 };
 
 export type ModelGuide = { label: string; description?: string };
@@ -37,7 +53,9 @@ export function getModelLabel(
   model: string,
 ): string {
   const guide = getModelGuide(specs, provider, model);
-  return guide.description != null ? guide.label : (FALLBACK_GUIDE[model]?.label ?? guide.label);
+  return guide.description != null
+    ? guide.label
+    : (fallbackGuide(provider, model)?.label ?? guide.label);
 }
 
 /** The default model leads the list; the rest keep the endpoint's order. */
@@ -83,7 +101,7 @@ export default function ModelCards({
       {orderModels(models, isDefaultProvider ? defaultModel?.model : undefined, value).map(
         (model) => {
           const guide = getModelGuide(specs, provider, model);
-          const fallback = FALLBACK_GUIDE[model];
+          const fallback = fallbackGuide(provider, model);
           const label = getModelLabel(specs, provider, model);
           const description =
             guide.description ?? (fallback ? localize(fallback.description) : undefined);
@@ -109,9 +127,14 @@ export default function ModelCards({
               />
               <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-text-primary">
                 {label}
-                {label !== model && (
+                {label !== model && checkpointName(model) == null && (
                   <span className="font-mono text-[11px] font-normal text-text-secondary">
                     {model}
+                  </span>
+                )}
+                {ADMIN_ONLY_PROVIDERS.has(provider) && (
+                  <span className="rounded-full border border-border-light bg-surface-tertiary px-2 text-[10px] font-bold uppercase tracking-wide text-text-primary">
+                    {localize('com_ui_model_admin_only_badge')}
                   </span>
                 )}
                 {isDefault && (

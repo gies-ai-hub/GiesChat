@@ -101,3 +101,34 @@ describe('ModelCards', () => {
     expect(screen.queryByText('com_ui_model_default_badge')).not.toBeInTheDocument();
   });
 });
+
+describe('the Gies course model', () => {
+  const gies = 'tinker://run:train:0/sampler_weights/gies-chat-01';
+
+  it('is named after its checkpoint, describes itself and is marked admins only', () => {
+    render(
+      <ModelCards
+        provider="GiesChat Course Agent"
+        models={[gies]}
+        value={gies}
+        onChange={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('gies-chat-01')).toBeInTheDocument();
+    expect(screen.queryByText(gies)).not.toBeInTheDocument();
+    expect(screen.getByText('com_ui_model_guide_gies')).toBeInTheDocument();
+    expect(screen.getByText('com_ui_model_admin_only_badge')).toBeInTheDocument();
+  });
+
+  it('puts no admin badge on other providers', () => {
+    render(
+      <ModelCards
+        provider="Azure OpenAI"
+        models={models}
+        value="gpt-6-luna"
+        onChange={jest.fn()}
+      />,
+    );
+    expect(screen.queryByText('com_ui_model_admin_only_badge')).not.toBeInTheDocument();
+  });
+});

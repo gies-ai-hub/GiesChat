@@ -1,7 +1,7 @@
 const { z } = require('zod');
 const fs = require('fs').promises;
 const { nanoid } = require('nanoid');
-const { logger } = require('@librechat/data-schemas');
+const { logger, SystemCapabilities } = require('@librechat/data-schemas');
 const {
   refreshS3Url,
   agentCreateSchema,
@@ -30,6 +30,7 @@ const {
   actionDelimiter,
   AgentCapabilities,
   EModelEndpoint,
+  needsAgentAdmin,
   removeNullishValues,
 } = require('librechat-data-provider');
 const {
@@ -50,6 +51,7 @@ const {
   userCanUseMCPServers,
 } = require('~/server/services/MCP');
 const { attachOwnerContacts } = require('~/server/services/Agents/ownerContact');
+const { hasCapability } = require('~/server/middleware/roles/capabilities');
 const { getMCPServersRegistry } = require('~/config');
 const { getLogStores } = require('~/cache');
 const db = require('~/models');
@@ -68,6 +70,12 @@ const getSafeModelParameters = (modelParameters) => {
   return typeof useResponsesApi === 'boolean' ? { useResponsesApi } : {};
 };
 const hasEditBit = (permission) => (permission & PermissionBits.EDIT) === PermissionBits.EDIT;
+
+/** Moving an agent onto an admin-only model (Gies) needs `manage:agents`; keeping it there does not. */
+const refusesAdminOnlyModel = async (user, next, current) =>
+  needsAgentAdmin(next, current) &&
+  !(await hasCapability(user, SystemCapabilities.MANAGE_AGENTS).catch(() => false));
+const ADMIN_ONLY_MODEL_ERROR = 'Only admins can put an agent on this model';
 
 const sanitizeViewerSkillScope = (agent, accessibleSkillSet) => {
   const skillScopeEnabled = agent.skills_enabled === true;
@@ -365,6 +373,10 @@ const createAgentHandler = async (req, res) => {
     }
 
     const { id: userId, role: userRole } = req.user;
+
+    if (await refusesAdminOnlyModel(req.user, agentData.provider)) {
+      return res.status(403).json({ error: ADMIN_ONLY_MODEL_ERROR });
+    }
 
     if (agentData.tool_resources) {
       await pruneToolResourceFileIdsForAgent({
@@ -679,6 +691,10 @@ const updateAgentHandler = async (req, res) => {
 
     if (!existingAgent) {
       return res.status(404).json({ error: 'Agent not found' });
+    }
+
+    if (await refusesAdminOnlyModel(req.user, updateData.provider, existingAgent.provider)) {
+      return res.status(403).json({ error: ADMIN_ONLY_MODEL_ERROR });
     }
 
     // Convert legacy OCR tool resource to context format in existing agent

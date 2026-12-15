@@ -53,6 +53,10 @@ jest.mock('~/server/services/PermissionService', () => ({
   hasPublicPermission: jest.fn().mockResolvedValue(false),
 }));
 
+jest.mock('~/server/middleware/roles/capabilities', () => ({
+  hasCapability: jest.fn().mockResolvedValue(false),
+}));
+
 jest.mock('~/models', () => {
   const mongoose = require('mongoose');
   const { createMethods } = require('@librechat/data-schemas');
@@ -93,6 +97,7 @@ const {
 } = require('~/server/services/PermissionService');
 
 const { refreshS3Url } = require('@librechat/api');
+const { hasCapability } = require('~/server/middleware/roles/capabilities');
 
 /**
  * @type {import('mongoose').Model<import('@librechat/data-schemas').IAgent>}
@@ -176,6 +181,51 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
       status: jest.fn().mockReturnThis(),
       json: jest.fn().mockReturnThis(),
     };
+  });
+
+  describe('admin-only model (Gies)', () => {
+    const GIES = 'GiesChat Course Agent';
+    const giesAgent = {
+      name: 'FIN 300',
+      provider: GIES,
+      model: 'tinker://run/sampler_weights/000250',
+    };
+
+    test('refuses a non-admin creating an agent on it', async () => {
+      mockReq.body = giesAgent;
+      await createAgentHandler(mockReq, mockRes);
+      expect(mockRes.status).toHaveBeenCalledWith(403);
+      expect(await Agent.countDocuments()).toBe(0);
+    });
+
+    test('lets a manage:agents holder create one', async () => {
+      hasCapability.mockResolvedValueOnce(true);
+      mockReq.body = giesAgent;
+      await createAgentHandler(mockReq, mockRes);
+      expect(mockRes.status).toHaveBeenCalledWith(201);
+      expect(hasCapability).toHaveBeenCalledWith(mockReq.user, 'manage:agents');
+    });
+
+    test('refuses a non-admin moving an agent onto it, but not keeping one there', async () => {
+      const onLuna = await Agent.create({
+        id: `agent_${nanoid(12)}`,
+        name: 'Luna agent',
+        provider: 'Azure OpenAI',
+        model: 'gpt-6-luna',
+        author: mockReq.user.id,
+      });
+      mockReq.params.id = onLuna.id;
+      mockReq.body = { provider: GIES, model: giesAgent.model };
+      await updateAgentHandler(mockReq, mockRes);
+      expect(mockRes.status).toHaveBeenCalledWith(403);
+
+      await Agent.updateOne({ id: onLuna.id }, { provider: GIES, model: giesAgent.model });
+      mockRes.status.mockClear();
+      mockReq.body = { provider: GIES, model: giesAgent.model, name: 'Renamed' };
+      await updateAgentHandler(mockReq, mockRes);
+      expect(mockRes.status).not.toHaveBeenCalledWith(403);
+      expect((await Agent.findOne({ id: onLuna.id })).name).toBe('Renamed');
+    });
   });
 
   describe('createAgentHandler', () => {

@@ -64,3 +64,4 @@ export * from './parameterSettings';
 export * from './codeEnvRef';
 /* models no longer offered anywhere */
 export * from './retiredModels';
+export * from './restricted';

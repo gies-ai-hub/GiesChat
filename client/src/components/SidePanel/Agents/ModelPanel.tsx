@@ -6,6 +6,7 @@ import { useFormContext, useWatch, Controller } from 'react-hook-form';
 import {
   alternateName,
   getSettingsKeys,
+  ADMIN_ONLY_PROVIDERS,
   getEndpointField,
   LocalStorageKeys,
   SettingDefinition,
@@ -16,7 +17,7 @@ import type * as t from 'librechat-data-provider';
 import type { AgentForm, AgentModelPanelProps, StringOption } from '~/common';
 import type { AgentModelDefault } from '~/utils';
 import { componentMapping } from '~/components/SidePanel/Parameters/components';
-import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
+import { useAdminAccess, useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import ModelCards from './ModelCards';
 import ModelTest from './ModelTest';
 import { useLiveAnnouncer } from '~/Providers';
@@ -60,6 +61,17 @@ export default function ModelPanel({
         : (providerOption as StringOption | undefined)?.value;
     return value ?? '';
   }, [providerOption]);
+
+  const { canAdminAgents } = useAdminAccess();
+  /** Admin-only providers stay listed for an agent already on one, so its editors can keep it. */
+  const offeredProviders = useMemo(
+    () =>
+      providers.filter((option) => {
+        const value = String(typeof option === 'string' ? option : option.value);
+        return canAdminAgents || value === provider || !ADMIN_ONLY_PROVIDERS.has(value);
+      }),
+    [providers, canAdminAgents, provider],
+  );
   const models = useMemo(
     () => (provider ? (modelsData[provider] ?? []) : []),
     [modelsData, provider],
@@ -168,7 +180,7 @@ export default function ModelPanel({
                     selectPlaceholder={localize('com_ui_select_provider')}
                     searchPlaceholder={localize('com_ui_select_search_provider')}
                     setValue={field.onChange}
-                    items={providers.map((provider) => ({
+                    items={offeredProviders.map((provider) => ({
                       label: typeof provider === 'string' ? provider : provider.label,
                       value: typeof provider === 'string' ? provider : provider.value,
                     }))}

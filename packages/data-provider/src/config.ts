@@ -11,6 +11,7 @@ import {
 import { ComponentTypes, SettingTypes, OptionTypes } from './generate';
 import { specsConfigSchema, TSpecsConfig } from './models';
 import { REFILL_INTERVAL_UNITS } from './balance';
+import { COURSE_AGENT_PROVIDER } from './restricted';
 import { fileConfigSchema } from './file-config';
 import { apiBaseUrl } from './api-endpoints';
 import { FileSources } from './types/files';
@@ -2015,6 +2016,8 @@ export const alternateName = {
   [KnownEndpoints.xai]: 'xAI',
   [KnownEndpoints.vercel]: 'Vercel',
   [KnownEndpoints.helicone]: 'Helicone',
+  'Azure OpenAI': 'OpenAI',
+  [COURSE_AGENT_PROVIDER]: 'Gies',
 };
 
 const sharedOpenAIModels = [
