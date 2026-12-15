@@ -116,6 +116,8 @@ type ContentPartsProps = {
   isLast: boolean;
   isSubmitting: boolean;
   isLatestMessage?: boolean;
+  /** Keep reasoning parts out of view (Gies agents), as other models never send any. */
+  hideThinking?: boolean;
   edit?: boolean;
   enterEdit?: (cancel?: boolean) => void | null | undefined;
   siblingIdx?: number;
@@ -147,6 +149,7 @@ const ContentParts = memo(function ContentParts({
   isCreatedByUser,
   isLatestMessage,
   createdAt,
+  hideThinking = false,
 }: ContentPartsProps) {
   const attachmentMap = useMemo(() => mapAttachments(attachments ?? []), [attachments]);
   const effectiveIsSubmitting = isLatestMessage ? isSubmitting : false;
@@ -371,7 +374,10 @@ const ContentParts = memo(function ContentParts({
   }
 
   const safeContent = content ?? [];
-  const showEmptyCursor = safeContent.length === 0 && effectiveIsSubmitting;
+  const isHiddenThink = (part?: TMessageContentParts) =>
+    hideThinking && part?.type === ContentTypes.THINK;
+  const showEmptyCursor =
+    effectiveIsSubmitting && safeContent.every((part) => part == null || isHiddenThink(part));
   const lastContentIdx = safeContent.length - 1;
 
   // Parallel content: use dedicated renderer with columns (TMessageContentParts includes ContentMetadata)
@@ -409,6 +415,9 @@ const ContentParts = memo(function ContentParts({
         {groupedParts.map((group) => {
           if (group.type === 'single') {
             const { part, idx } = group.part;
+            if (isHiddenThink(part)) {
+              return null;
+            }
             const node = renderPart(part, idx, idx === lastContentIdx);
             // GiesChat: keep tool-call cards out of the chat view. Rendered but hidden so
             // ponytail: their state/effects still run; this also hides image-gen/HITL tool output.

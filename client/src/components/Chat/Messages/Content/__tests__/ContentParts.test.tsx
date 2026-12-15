@@ -1,4 +1,5 @@
 import React from 'react';
+import { RecoilRoot } from 'recoil';
 import { render, screen } from '@testing-library/react';
 import { ContentTypes } from 'librechat-data-provider';
 import type { TMessageContentParts } from 'librechat-data-provider';
@@ -136,5 +137,37 @@ describe('ContentParts — interim skill cards', () => {
     expect(skillCard).toBeTruthy();
     expect(textPart).toBeTruthy();
     expect(skillCard.compareDocumentPosition(textPart)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});
+
+describe('ContentParts — hidden reasoning (Gies agents)', () => {
+  const think = { type: ContentTypes.THINK, think: 'Need to search the syllabus.' };
+  const text = { type: ContentTypes.TEXT, text: 'The midterm is October 15.' };
+  const parts = (...p: object[]) => p as unknown as TMessageContentParts[];
+
+  it('shows reasoning by default', () => {
+    render(<ContentParts {...baseProps} content={parts(think, text)} />);
+    expect(screen.getByTestId(`real-part-${ContentTypes.THINK}`)).toBeTruthy();
+  });
+
+  it('hides reasoning and keeps the answer when hideThinking is set', () => {
+    render(<ContentParts {...baseProps} hideThinking content={parts(think, text)} />);
+    expect(screen.queryByTestId(`real-part-${ContentTypes.THINK}`)).toBeNull();
+    expect(screen.getByTestId(`real-part-${ContentTypes.TEXT}`)).toBeTruthy();
+  });
+
+  it('shows the usual empty cursor while only hidden reasoning has streamed', () => {
+    render(
+      <RecoilRoot>
+        <ContentParts
+          {...baseProps}
+          hideThinking
+          isSubmitting
+          isLatestMessage
+          content={parts(think)}
+        />
+      </RecoilRoot>,
+    );
+    expect(screen.getByTestId('empty-text')).toBeTruthy();
   });
 });
