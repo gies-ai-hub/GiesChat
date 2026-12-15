@@ -274,6 +274,14 @@ describe('createAgentKeyModel', () => {
     ]);
   });
 
+  it('never offers an admin-only model, even when its provider is allowed', () => {
+    const withGies = { ...modelsConfig, 'GiesChat Course Agent': ['tinker://run/gies-chat-01'] };
+    const providers = ['Azure OpenAI', 'GiesChat Course Agent'];
+    expect(resolveAllowedModels(withGies, providers).map((m) => m.provider)).not.toContain(
+      'GiesChat Course Agent',
+    );
+  });
+
   it('resolves an allowed model and 404s a retired one', async () => {
     const ok = {
       agentKey: { requestedModel: 'claude-sonnet-5-5' },

@@ -975,6 +975,22 @@ describe('loadAgent', () => {
       expect(result!.name).toBe('Project Agent');
     });
 
+    test('refuses an agent-less chat on an admin-only model', async () => {
+      await expect(
+        loadAgent(
+          {
+            req: { user: { id: 'user123' }, body: {} },
+            agent_id: Constants.EPHEMERAL_AGENT_ID as string,
+            endpoint: 'GiesChat Course Agent',
+            model_parameters: {
+              model: 'tinker://run/gies-chat-01',
+            } as unknown as AgentModelParameters,
+          } as unknown as LoadAgentParams,
+          deps,
+        ),
+      ).rejects.toThrow('invalid_agent_provider');
+    });
+
     test('should handle loadEphemeralAgent with malformed MCP tool names', async () => {
       const { EPHEMERAL_AGENT_ID } = Constants;
 

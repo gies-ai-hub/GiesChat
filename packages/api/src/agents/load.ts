@@ -2,7 +2,9 @@ import { logger } from '@librechat/data-schemas';
 import {
   Tools,
   Constants,
+  ErrorTypes,
   isAgentsEndpoint,
+  ADMIN_ONLY_PROVIDERS,
   isEphemeralAgentId,
   encodeEphemeralAgentId,
 } from 'librechat-data-provider';
@@ -52,6 +54,10 @@ export async function loadEphemeralAgent(
   { req, spec, endpoint, model_parameters: _m }: Omit<LoadAgentParams, 'agent_id'>,
   deps: LoadAgentDeps,
 ): Promise<Agent | null> {
+  /** Admin-only models run only inside an agent an admin put on them. */
+  if (ADMIN_ONLY_PROVIDERS.has(endpoint)) {
+    throw new Error(`{ "type": "${ErrorTypes.INVALID_AGENT_PROVIDER}", "info": "${endpoint}" }`);
+  }
   const { model, ...model_parameters } = _m ?? ({} as unknown as AgentModelParameters);
   const modelSpecs = req.config?.modelSpecs as { list?: TModelSpec[] } | undefined;
   let modelSpec: TModelSpec | null = null;
