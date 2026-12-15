@@ -3,7 +3,7 @@ import { adminAgentApiKeys, adminApiKey, adminAgentAnalytics } from '../src/api-
 
 describe('agent API contract', () => {
   it('shares the retired list the pickers and the API refuse', () => {
-    expect(RETIRED_MODELS.has('claude-opus-4-8')).toBe(true);
+    expect(RETIRED_MODELS.has('gpt-6.1-sol')).toBe(true);
     expect(RETIRED_MODELS.has('gpt-6-luna')).toBe(false);
   });
 
