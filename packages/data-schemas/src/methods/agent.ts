@@ -1087,13 +1087,25 @@ export function createAgentMethods(
       .lean<IAgent>();
   }
 
-  /** Like `setAgentEmbed`, not a versioned edit. Turning on restarts the clock; off removes it. */
+  /**
+   * Like `setAgentEmbed`, not a versioned edit. Turning on from off starts the clock (on while
+   * already on keeps it, so a stale page can't hide what is readable); off removes it.
+   */
   async function setAgentTranscripts(agentId: string, enabled: boolean): Promise<IAgent | null> {
     const Agent = mongoose.models.Agent as Model<IAgent>;
-    const update = enabled
-      ? { $set: { transcripts: { enabled: true, since: new Date() } } }
-      : { $unset: { transcripts: 1 } };
-    return await Agent.findOneAndUpdate({ id: agentId }, update, { new: true }).lean<IAgent>();
+    if (!enabled) {
+      return await Agent.findOneAndUpdate(
+        { id: agentId },
+        { $unset: { transcripts: 1 } },
+        { new: true },
+      ).lean<IAgent>();
+    }
+    const started = await Agent.findOneAndUpdate(
+      { id: agentId, 'transcripts.enabled': { $ne: true } },
+      { $set: { transcripts: { enabled: true, since: new Date() } } },
+      { new: true },
+    ).lean<IAgent>();
+    return started ?? (await Agent.findOne({ id: agentId }).lean<IAgent>());
   }
 
   /**

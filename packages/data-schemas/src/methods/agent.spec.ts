@@ -4004,6 +4004,20 @@ describe('setAgentTranscripts', () => {
     const off = await methods.setAgentTranscripts('agent_transcripts_test', false);
     expect(off?.transcripts).toBeUndefined();
   });
+
+  it('keeps the original start when turned on twice', async () => {
+    await methods.createAgent({
+      id: 'agent_transcripts_twice',
+      name: 'Transcripts twice',
+      provider: 'openai',
+      model: 'gpt-4',
+      author: new mongoose.Types.ObjectId(),
+    });
+    const first = await methods.setAgentTranscripts('agent_transcripts_twice', true);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = await methods.setAgentTranscripts('agent_transcripts_twice', true);
+    expect(second?.transcripts?.since.getTime()).toBe(first?.transcripts?.since.getTime());
+  });
 });
 
 describe('claimPendingCollaborations', () => {
