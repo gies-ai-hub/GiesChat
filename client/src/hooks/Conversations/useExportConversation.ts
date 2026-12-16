@@ -8,6 +8,7 @@ import type { TConversation, TMessage, TPreset } from 'librechat-data-provider';
 import useBuildMessageTree from '~/hooks/Messages/useBuildMessageTree';
 import { useScreenshot } from '~/hooks/ScreenshotContext';
 import { formatMessageText, formatMessageTime } from './format';
+import { exportTextBlocks, textPdf } from './pdf';
 import { cleanupPreset } from '~/utils';
 import { useLocalize } from '~/hooks';
 
@@ -177,7 +178,7 @@ export default function useExportConversation({
     });
   };
 
-  const exportText = async () => {
+  const buildText = async () => {
     let data =
       'Conversation\n' +
       '########################\n' +
@@ -225,12 +226,22 @@ export default function useExportConversation({
       }
     }
 
+    return data;
+  };
+
+  const exportText = async () => {
     exportFromJSON({
-      data: data,
+      data: await buildText(),
       fileName: filename,
       extension: 'txt',
       exportType: exportFromJSON.types.txt,
     });
+  };
+
+  const exportPdf = async () => {
+    const title = conversation?.title || filename;
+    const pdf = textPdf(title, exportTextBlocks(title, await buildText()));
+    download(new Blob([pdf], { type: 'application/pdf' }), `${filename}.pdf`, 'application/pdf');
   };
 
   const exportJSON = async () => {
@@ -272,6 +283,8 @@ export default function useExportConversation({
       exportJSON();
     } else if (type == 'text') {
       exportText();
+    } else if (type == 'pdf') {
+      exportPdf();
     } else if (type == 'markdown') {
       exportMarkdown();
     } else if (type == 'csv') {

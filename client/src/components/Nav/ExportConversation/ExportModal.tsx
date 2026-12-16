@@ -15,6 +15,7 @@ import { useLocalize, useExportConversation } from '~/hooks';
 const TYPE_OPTIONS = [
   { value: 'screenshot', label: 'screenshot (.png)' },
   { value: 'text', label: 'text (.txt)' },
+  { value: 'pdf', label: 'pdf (.pdf)' },
   { value: 'markdown', label: 'markdown (.md)' },
   { value: 'json', label: 'json (.json)' },
   { value: 'csv', label: 'csv (.csv)' },
