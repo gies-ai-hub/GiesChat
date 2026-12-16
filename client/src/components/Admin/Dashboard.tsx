@@ -500,7 +500,10 @@ export default function AdminDashboard() {
             <div className="ml-auto flex items-center gap-2">
               {view == null && <WeeklyDigest agents={usageData?.agents ?? []} />}
               {selectedAgent != null && (
-                <TranscriptsSwitch agent={selectedAgent} key={selectedAgent.agent_id} />
+                <TranscriptsSwitch
+                  agent={selectedAgent}
+                  key={`transcripts-${selectedAgent.agent_id}`}
+                />
               )}
               {selectedAgent != null && (
                 <Button

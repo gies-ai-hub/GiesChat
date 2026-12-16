@@ -393,6 +393,28 @@ describe('AdminDashboard', () => {
     );
   });
 
+  it('shows one Transcripts switch while moving between agents the caller authored', async () => {
+    mockGetAdminAgentUsage.mockResolvedValue({
+      agents: [
+        agentUsage.agents[0],
+        { ...agentUsage.agents[0], agent_id: 'agent_2', name: 'Memo Coach' },
+      ],
+    });
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    renderDashboard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Case Study Coach' }));
+    await screen.findByRole('switch', { name: 'Transcripts' });
+    await userEvent.click(screen.getByRole('button', { name: 'Memo Coach' }));
+    await screen.findByRole('heading', { name: /Student progress — Memo Coach/ });
+
+    expect(screen.getAllByRole('switch', { name: 'Transcripts' })).toHaveLength(1);
+    const duplicateKeys = consoleError.mock.calls.filter((call) =>
+      String(call[0]).includes('two children with the same key'),
+    );
+    consoleError.mockRestore();
+    expect(duplicateKeys).toEqual([]);
+  });
+
   it('opens a chat with the agent from its row and from the selected-agent toolbar', async () => {
     renderDashboard();
     const rowButton = await screen.findByRole('button', {
