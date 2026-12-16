@@ -171,3 +171,34 @@ describe('ContentParts — hidden reasoning (Gies agents)', () => {
     expect(screen.getByTestId('empty-text')).toBeTruthy();
   });
 });
+
+describe('ContentParts — thinking cue while tools run', () => {
+  const tool = { type: ContentTypes.TOOL_CALL, tool_call: { id: 'call-1', name: 'file_search' } };
+  const text = { type: ContentTypes.TEXT, text: 'The midterm is October 15.' };
+  const parts = (...p: object[]) => p as unknown as TMessageContentParts[];
+  const renderSubmitting = (content: TMessageContentParts[]) =>
+    render(
+      <RecoilRoot>
+        <ContentParts {...baseProps} isSubmitting isLatestMessage content={content} />
+      </RecoilRoot>,
+    );
+
+  it('keeps the cue up while only hidden tool calls have streamed', () => {
+    renderSubmitting(parts(tool));
+    expect(screen.getByTestId('empty-text')).toBeTruthy();
+  });
+
+  it('drops the cue once the answer text arrives after a tool call', () => {
+    renderSubmitting(parts(tool, text));
+    expect(screen.queryByTestId('empty-text')).toBeNull();
+  });
+
+  it('shows no cue on a finished message that only holds tool calls', () => {
+    render(
+      <RecoilRoot>
+        <ContentParts {...baseProps} content={parts(tool)} />
+      </RecoilRoot>,
+    );
+    expect(screen.queryByTestId('empty-text')).toBeNull();
+  });
+});

@@ -377,7 +377,10 @@ const ContentParts = memo(function ContentParts({
   const isHiddenThink = (part?: TMessageContentParts) =>
     hideThinking && part?.type === ContentTypes.THINK;
   const showEmptyCursor =
-    effectiveIsSubmitting && safeContent.every((part) => part == null || isHiddenThink(part));
+    effectiveIsSubmitting &&
+    safeContent.every(
+      (part) => part == null || isHiddenThink(part) || part.type === ContentTypes.TOOL_CALL,
+    );
   const lastContentIdx = safeContent.length - 1;
 
   // Parallel content: use dedicated renderer with columns (TMessageContentParts includes ContentMetadata)

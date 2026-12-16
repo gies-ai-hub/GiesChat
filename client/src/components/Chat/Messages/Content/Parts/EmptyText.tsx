@@ -1,16 +1,22 @@
 import { memo } from 'react';
+import { useLocalize } from '~/hooks';
 
-/** Streaming cursor placeholder — no bottom margin to match Container's structure and prevent CLS */
+/**
+ * Shown until a reply's first words arrive. Visual only: the chat's live announcer already says
+ * "The AI has started their reply.", so a live region here would announce it twice.
+ */
 const EmptyTextPart = memo(() => {
+  const localize = useLocalize();
   return (
     <div className="text-message flex min-h-[20px] flex-col items-start gap-3 overflow-visible">
-      <div className="markdown prose dark:prose-invert light w-full break-words dark:text-gray-100">
-        <div className="absolute">
-          <p className="submitting relative">
-            <span className="result-thinking" />
-          </p>
-        </div>
-      </div>
+      <p className="m-0 inline-flex items-center gap-2 text-text-secondary">
+        {localize('com_ui_thinking_cue')}
+        <span className="thinking-dots" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+      </p>
     </div>
   );
 });
