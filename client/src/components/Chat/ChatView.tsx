@@ -23,6 +23,7 @@ import ProjectLandingChip from './ProjectLandingChip';
 import CareerIntake from './CareerIntake';
 import ApiSourceBanner from './ApiSourceBanner';
 import MessagesView from './Messages/MessagesView';
+import TranscriptNotice from './TranscriptNotice';
 import Presentation from './Presentation';
 import ChatForm from './Input/ChatForm';
 import Landing from './Landing';
@@ -139,6 +140,7 @@ function ChatView({ index = 0, project }: { index?: number; project?: TChatProje
                     {isLandingPage && <ConversationStarters />}
                     {!isLandingPage && <QuestionDock />}
                     <ChatForm index={index} placeholder={chatFormPlaceholder} />
+                    <TranscriptNotice />
                     {!isLandingPage && <Footer />}
                   </div>
                 </div>

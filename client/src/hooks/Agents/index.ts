@@ -1,5 +1,5 @@
 export { default as useAgentsMap } from './useAgentsMap';
-export { default as useAgentModelLock } from './useAgentModelLock';
+export { default as useAgentModelLock, useConversationAgent } from './useAgentModelLock';
 export { default as useSelectAgent } from './useSelectAgent';
 export { default as useAgentCategories } from './useAgentCategories';
 export type { ProcessedAgentCategory } from './useAgentCategories';
