@@ -1,14 +1,14 @@
 import React, { memo, useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { Pin } from 'lucide-react';
 import { useRecoilValue } from 'recoil';
 import { useParams } from 'react-router-dom';
 import { Constants } from 'librechat-data-provider';
+import { Feather, MessageSquare, Pin } from 'lucide-react';
 import { useToastContext, useMediaQuery } from '@librechat/client';
 import type { TConversation } from 'librechat-data-provider';
+import { areConversationRenderPropsEqual, getDashboardAgent } from './utils';
 import { useNavigateToConvo, useLocalize, useShiftKey } from '~/hooks';
-import ConversationEndpointIcon from './ConversationEndpointIcon';
 import { useUpdateConversationMutation } from '~/data-provider';
-import { areConversationRenderPropsEqual } from './utils';
+import { useAgentsMapContext } from '~/Providers';
 import { NotificationSeverity } from '~/common';
 import { ConvoOptions } from './ConvoOptions';
 import RenameForm from './RenameForm';
@@ -38,7 +38,21 @@ function Conversation({
   const activeConvos = useRecoilValue(store.allConversationsSelector);
   const isSmallScreen = useMediaQuery('(max-width: 768px)');
   const isShiftHeld = useShiftKey();
+  const agentsMap = useAgentsMapContext();
   const { conversationId, title = '' } = conversation;
+  const dashboardAgent = getDashboardAgent(conversation, agentsMap);
+  const agentName = dashboardAgent?.name || undefined;
+  const apiTag = conversation.apiKeyName
+    ? localize('com_ui_api_via', { name: conversation.apiKeyName })
+    : undefined;
+  const tags = [agentName, apiTag].filter((tag): tag is string => tag != null);
+  const rowLabel = [
+    localize('com_ui_conversation_label', { title: title || localize('com_ui_untitled') }),
+    agentName != null ? localize('com_ui_conversation_agent', { name: agentName }) : undefined,
+    apiTag,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   const [titleInput, setTitleInput] = useState(title || '');
   const [renaming, setRenaming] = useState(false);
@@ -225,9 +239,8 @@ function Conversation({
       )}
       role="link"
       tabIndex={renaming ? -1 : 0}
-      aria-label={localize('com_ui_conversation_label', {
-        title: title || localize('com_ui_untitled'),
-      })}
+      aria-label={rowLabel}
+      aria-current={isActiveConvo ? 'page' : undefined}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onFocus={handleMouseEnter}
@@ -271,13 +284,15 @@ function Conversation({
           onRename={handleRename}
           isSmallScreen={isSmallScreen}
           localize={localize}
-          tag={
-            conversation.apiKeyName
-              ? localize('com_ui_api_via', { name: conversation.apiKeyName })
-              : undefined
-          }
+          tags={tags}
         >
-          <ConversationEndpointIcon conversation={conversation} size={20} context="menu-item" />
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden="true">
+            {dashboardAgent ? (
+              <Feather className="icon-sm text-[var(--illini-orange-deep)] dark:text-[#ff8a4c]" />
+            ) : (
+              <MessageSquare className="icon-sm text-text-secondary" />
+            )}
+          </span>
         </ConvoLink>
       )}
       {conversation.pinned === true && (

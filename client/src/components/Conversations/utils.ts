@@ -1,4 +1,13 @@
-import type { TConversation } from 'librechat-data-provider';
+import type { Agent, TAgentsMap, TConversation } from 'librechat-data-provider';
+
+/** The `/admin` dashboard agent a chat runs on; every other chat is a general chat in the sidebar. */
+export function getDashboardAgent(
+  conversation: TConversation,
+  agentsMap?: TAgentsMap,
+): Agent | undefined {
+  const agent = agentsMap?.[conversation.agent_id ?? ''];
+  return agent?.createdVia === 'dashboard' ? agent : undefined;
+}
 
 export type ConversationRenderProps = {
   conversation: TConversation;
