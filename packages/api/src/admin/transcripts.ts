@@ -51,13 +51,13 @@ export function transcriptText(message: Pick<IMessage, 'text' | 'content'>): str
   return parts.map(partText).filter(Boolean).join('\n\n');
 }
 
-type Student = Pick<IUser, 'name' | 'email' | 'provider'>;
+type Student = Pick<IUser, 'name' | 'email' | 'provider' | 'embedAgentId'>;
 
 const sourceOf = (row: AgentConversationRow, student?: Student): AdminTranscriptSource => {
   if (row.apiKeyName) {
     return 'api';
   }
-  return student?.provider === 'guest' ? 'embed' : 'gieschat';
+  return student?.provider === 'guest' && student.embedAgentId != null ? 'embed' : 'gieschat';
 };
 
 const toConversationItem = (
@@ -109,7 +109,10 @@ export function createTranscriptHandlers(deps: TranscriptDeps): {
   }
 
   async function resolveStudents(ids: string[]): Promise<Map<string, Student>> {
-    const users = await deps.findUsers({ _id: { $in: [...new Set(ids)] } }, 'name email provider');
+    const users = await deps.findUsers(
+      { _id: { $in: [...new Set(ids)] } },
+      'name email provider embedAgentId',
+    );
     return new Map(users.map((user) => [String(user._id), user]));
   }
 

@@ -140,8 +140,8 @@ function ChatView({ index = 0, project }: { index?: number; project?: TChatProje
                     {isLandingPage && <ConversationStarters />}
                     {!isLandingPage && <QuestionDock />}
                     <ChatForm index={index} placeholder={chatFormPlaceholder} />
-                    <TranscriptNotice />
                     {!isLandingPage && <Footer />}
+                    <TranscriptNotice />
                   </div>
                 </div>
                 {isLandingPage && <Footer />}

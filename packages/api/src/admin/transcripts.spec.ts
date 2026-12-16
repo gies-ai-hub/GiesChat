@@ -16,6 +16,7 @@ const collaborator = new Types.ObjectId().toString();
 const outsider = new Types.ObjectId().toString();
 const student = new Types.ObjectId().toString();
 const guest = new Types.ObjectId().toString();
+const guestLogin = new Types.ObjectId().toString();
 const switchedOn = new Date('2027-01-10T09:00:00.000Z');
 
 const user = (id: string) => ({ _id: id, role: 'USER' }) as unknown as IUser;
@@ -59,7 +60,14 @@ function createDeps(agents: IAgent[], admin = false) {
     isAgentAdmin: jest.fn(async () => admin),
     findUsers: jest.fn(async () => [
       { _id: new Types.ObjectId(student), name: 'Sample Student', email: 's@example.edu' },
-      { _id: new Types.ObjectId(guest), name: 'Guest', email: '', provider: 'guest' },
+      {
+        _id: new Types.ObjectId(guest),
+        name: 'Guest',
+        email: '',
+        provider: 'guest',
+        embedAgentId: 'agent_t',
+      },
+      { _id: new Types.ObjectId(guestLogin), name: 'Guest login', email: '', provider: 'guest' },
     ]),
     setAgentTranscripts: jest.fn(async (_id: string, enabled: boolean) =>
       agent({ transcripts: enabled ? { enabled: true, since: switchedOn } : undefined }),
@@ -68,6 +76,7 @@ function createDeps(agents: IAgent[], admin = false) {
       row('c1', student, '2027-01-12T10:00:00.000Z'),
       row('c2', guest, '2027-01-11T10:00:00.000Z'),
       row('c3', student, '2027-01-10T10:00:00.000Z', 'Course site'),
+      row('c4', guestLogin, '2027-01-10T09:30:00.000Z'),
     ]),
     getAgentConversation: jest.fn(async () => ({
       conversation: row('c1', student, '2027-01-12T10:00:00.000Z'),
@@ -238,6 +247,7 @@ describe('conversation list', () => {
       ['c1', 'Sample Student', 'gieschat'],
       ['c2', 'Guest', 'embed'],
       ['c3', 'Sample Student', 'api'],
+      ['c4', 'Guest login', 'gieschat'],
     ]);
   });
 
