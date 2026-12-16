@@ -8,6 +8,8 @@ let aggregateAgentUsage: ReturnType<typeof createUsageMethods>['aggregateAgentUs
 let aggregateStudentUsage: ReturnType<typeof createUsageMethods>['aggregateStudentUsage'];
 let aggregateAgentAnalytics: ReturnType<typeof createUsageMethods>['aggregateAgentAnalytics'];
 let sampleStudentMessages: ReturnType<typeof createUsageMethods>['sampleStudentMessages'];
+let listAgentConversations: ReturnType<typeof createUsageMethods>['listAgentConversations'];
+let getAgentConversation: ReturnType<typeof createUsageMethods>['getAgentConversation'];
 
 const HOUR = 60 * 60 * 1000;
 const now = new Date('2026-07-01T12:00:00.000Z');
@@ -19,6 +21,8 @@ interface ConvoFixture {
   user: string;
   agentId: string;
   updatedAt: Date;
+  /** Defaults to `updatedAt`; set earlier for a conversation that kept going. */
+  createdAt?: Date;
   isTemporary?: boolean;
   /** `createdAt` of each student-authored message in this conversation. */
   userMessages?: Date[];
@@ -47,7 +51,7 @@ async function seed(fixtures: ConvoFixture[]): Promise<void> {
     user: fixture.user,
     agent_id: fixture.agentId,
     isTemporary: fixture.isTemporary ?? false,
-    createdAt: fixture.updatedAt,
+    createdAt: fixture.createdAt ?? fixture.updatedAt,
     updatedAt: fixture.updatedAt,
     ...(fixture.tenantId === undefined ? {} : { tenantId: fixture.tenantId }),
     ...(fixture.apiKeyId === undefined ? {} : { apiKeyId: fixture.apiKeyId }),
@@ -97,6 +101,8 @@ beforeAll(async () => {
   aggregateStudentUsage = methods.aggregateStudentUsage;
   aggregateAgentAnalytics = methods.aggregateAgentAnalytics;
   sampleStudentMessages = methods.sampleStudentMessages;
+  listAgentConversations = methods.listAgentConversations;
+  getAgentConversation = methods.getAgentConversation;
   await mongoose.connect(mongoServer.getUri());
 });
 
@@ -818,5 +824,102 @@ describe('aggregateAgentAnalytics', () => {
 
     expect(result.conversationCount).toBe(0);
     expect(result.daily).toEqual([]);
+  });
+});
+
+describe('transcripts', () => {
+  const switchedOn = ago(10 * HOUR);
+
+  beforeEach(async () => {
+    await seed([
+      {
+        conversationId: 'c-new',
+        user: 'u1',
+        agentId: 'a1',
+        updatedAt: ago(1 * HOUR),
+        userMessages: [ago(2 * HOUR), ago(1 * HOUR)],
+        assistantMessages: [ago(90 * 60 * 1000)],
+      },
+      {
+        conversationId: 'c-mid',
+        user: 'u2',
+        agentId: 'a1',
+        updatedAt: ago(5 * HOUR),
+        userMessages: [ago(5 * HOUR)],
+      },
+      {
+        conversationId: 'c-before',
+        user: 'u1',
+        agentId: 'a1',
+        createdAt: ago(20 * HOUR),
+        updatedAt: ago(2 * HOUR),
+        userMessages: [ago(20 * HOUR)],
+      },
+      {
+        conversationId: 'c-temp',
+        user: 'u1',
+        agentId: 'a1',
+        updatedAt: ago(3 * HOUR),
+        isTemporary: true,
+        userMessages: [ago(3 * HOUR)],
+      },
+      {
+        conversationId: 'c-other',
+        user: 'u1',
+        agentId: 'a2',
+        updatedAt: ago(1 * HOUR),
+        userMessages: [ago(1 * HOUR)],
+      },
+    ]);
+  });
+
+  it("lists the agent's conversations started since the switch, newest first, with counts", async () => {
+    const rows = await listAgentConversations({ agentId: 'a1', since: switchedOn, limit: 50 });
+    expect(rows.map((row) => [row.conversationId, row.user, row.messageCount])).toEqual([
+      ['c-new', 'u1', 3],
+      ['c-mid', 'u2', 1],
+    ]);
+  });
+
+  it('narrows to one student and pages with before', async () => {
+    const mine = await listAgentConversations({
+      agentId: 'a1',
+      since: switchedOn,
+      userId: 'u2',
+      limit: 50,
+    });
+    expect(mine.map((row) => row.conversationId)).toEqual(['c-mid']);
+
+    const first = await listAgentConversations({ agentId: 'a1', since: switchedOn, limit: 1 });
+    expect(first.map((row) => row.conversationId)).toEqual(['c-new']);
+    const next = await listAgentConversations({
+      agentId: 'a1',
+      since: switchedOn,
+      before: first[0].updatedAt,
+      limit: 1,
+    });
+    expect(next.map((row) => row.conversationId)).toEqual(['c-mid']);
+  });
+
+  it('returns one conversation with its messages in order', async () => {
+    const found = await getAgentConversation({
+      agentId: 'a1',
+      conversationId: 'c-new',
+      since: switchedOn,
+    });
+    expect(found?.conversation.conversationId).toBe('c-new');
+    expect(found?.messages.map((message) => message.messageId)).toEqual([
+      'c-new-u0',
+      'c-new-a0',
+      'c-new-u1',
+    ]);
+  });
+
+  it("never returns another agent's, a temporary, or a pre-switch conversation", async () => {
+    for (const conversationId of ['c-other', 'c-temp', 'c-before', 'c-missing']) {
+      expect(
+        await getAgentConversation({ agentId: 'a1', conversationId, since: switchedOn }),
+      ).toBeNull();
+    }
   });
 });

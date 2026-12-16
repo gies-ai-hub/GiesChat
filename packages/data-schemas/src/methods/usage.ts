@@ -43,6 +43,27 @@ export interface AgentAnalyticsScope {
   until?: Date;
 }
 
+/** One conversation on the dashboard's transcripts list. */
+export interface AgentConversationRow {
+  conversationId: string;
+  title: string | null;
+  user: string;
+  createdAt: Date;
+  updatedAt: Date;
+  apiKeyName: string | null;
+  messageCount: number;
+}
+
+export interface AgentConversationQuery {
+  agentId: string;
+  /** When transcripts were turned on: conversations started earlier stay hidden. */
+  since: Date;
+  userId?: string;
+  /** Exclusive cursor on `updatedAt`, for the next page. */
+  before?: Date;
+  limit: number;
+}
+
 /** Message `createdAt` inside the window; unbounded above unless `until` is given. */
 const inWindow = (since: Date, until?: Date) => ({
   $gte: since,
@@ -87,6 +108,12 @@ export interface UsageMethods {
   aggregateAgentAnalytics(scope: AgentAnalyticsScope): Promise<AgentAnalyticsRaw>;
   /** Newest in-window student message texts across the scope. Text only — no ids. */
   sampleStudentMessages(scope: AgentAnalyticsScope, limit: number): Promise<string[]>;
+  listAgentConversations(query: AgentConversationQuery): Promise<AgentConversationRow[]>;
+  getAgentConversation(query: {
+    agentId: string;
+    conversationId: string;
+    since: Date;
+  }): Promise<{ conversation: AgentConversationRow; messages: IMessage[] } | null>;
 }
 
 const EMPTY_ANALYTICS: AgentAnalyticsRaw = {
@@ -417,7 +444,90 @@ export function createUsageMethods(mongoose: typeof import('mongoose')): UsageMe
     return rows.map((row) => row.text);
   }
 
+  /** Readable conversations: this agent's, started since the switch, never temporary chats. */
+  const readableFilter = (agentId: string, since: Date): FilterQuery<IConversation> => ({
+    agent_id: agentId,
+    createdAt: { $gte: since },
+    isTemporary: { $ne: true },
+  });
+
+  type ConversationDoc = Omit<AgentConversationRow, 'messageCount' | 'title' | 'apiKeyName'> & {
+    title?: string | null;
+    apiKeyName?: string | null;
+  };
+
+  const CONVERSATION_FIELDS = 'conversationId title user createdAt updatedAt apiKeyName';
+
+  const toRow = (doc: ConversationDoc, messageCount: number): AgentConversationRow => ({
+    conversationId: doc.conversationId,
+    title: doc.title ?? null,
+    user: doc.user,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+    apiKeyName: doc.apiKeyName ?? null,
+    messageCount,
+  });
+
+  /** Newest activity first; one count query for the whole page. */
+  async function listAgentConversations({
+    agentId,
+    since,
+    userId,
+    before,
+    limit,
+  }: AgentConversationQuery): Promise<AgentConversationRow[]> {
+    const Conversation = mongoose.models.Conversation as Model<IConversation>;
+    const Message = mongoose.models.Message as Model<IMessage>;
+    const filter = readableFilter(agentId, since);
+    if (userId !== undefined) {
+      filter.user = userId;
+    }
+    if (before !== undefined) {
+      filter.updatedAt = { $lt: before };
+    }
+    const docs = await Conversation.find(filter, CONVERSATION_FIELDS)
+      .sort({ updatedAt: -1 })
+      .limit(limit)
+      .lean<ConversationDoc[]>();
+    if (docs.length === 0) {
+      return [];
+    }
+    const counts = await Message.aggregate<{ _id: string; count: number }>([
+      { $match: { conversationId: { $in: docs.map((doc) => doc.conversationId) } } },
+      { $group: { _id: '$conversationId', count: { $sum: 1 } } },
+    ]);
+    const countById = new Map(counts.map((row) => [row._id, row.count]));
+    return docs.map((doc) => toRow(doc, countById.get(doc.conversationId) ?? 0));
+  }
+
+  /** `null` unless the conversation is one of this agent's readable ones. */
+  async function getAgentConversation({
+    agentId,
+    conversationId,
+    since,
+  }: {
+    agentId: string;
+    conversationId: string;
+    since: Date;
+  }): Promise<{ conversation: AgentConversationRow; messages: IMessage[] } | null> {
+    const Conversation = mongoose.models.Conversation as Model<IConversation>;
+    const Message = mongoose.models.Message as Model<IMessage>;
+    const doc = await Conversation.findOne(
+      { ...readableFilter(agentId, since), conversationId },
+      CONVERSATION_FIELDS,
+    ).lean<ConversationDoc>();
+    if (!doc) {
+      return null;
+    }
+    const messages = await Message.find({ conversationId, user: doc.user })
+      .sort({ createdAt: 1 })
+      .lean<IMessage[]>();
+    return { conversation: toRow(doc, messages.length), messages };
+  }
+
   return {
+    listAgentConversations,
+    getAgentConversation,
     aggregateAgentUsage,
     aggregateStudentUsage,
     aggregateAgentAnalytics,

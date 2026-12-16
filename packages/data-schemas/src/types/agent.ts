@@ -25,6 +25,13 @@ export interface IAgentEmbed {
   theme?: AgentEmbedTheme;
 }
 
+/** Professors may read students' conversations with the agent that began at or after `since`. */
+export interface IAgentTranscripts {
+  enabled: boolean;
+  /** When the switch was last turned on; earlier conversations stay unreadable. */
+  since: Date;
+}
+
 /** The unversioned bookkeeping fields the dashboard's draft endpoints write. */
 export type IAgentMeta = Partial<
   Pick<
@@ -77,6 +84,8 @@ export interface IAgent extends Omit<Document, 'model'> {
   createdVia?: string;
   /** Present only while the agent is embeddable without login; see `IAgentEmbed`. */
   embed?: IAgentEmbed;
+  /** Present only while the dashboard switch is on; see `IAgentTranscripts`. Never copied to drafts. */
+  transcripts?: IAgentTranscripts;
   /** Users who may clone this agent into a draft of their own. Author-managed. */
   collaborators?: string[];
   /** Invited emails, lowercased, with no account yet; claimed on first sign-in. */

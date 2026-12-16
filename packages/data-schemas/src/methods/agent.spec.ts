@@ -3985,6 +3985,27 @@ describe('setAgentMeta', () => {
   });
 });
 
+describe('setAgentTranscripts', () => {
+  it('turns transcripts on from now, without a version, and off again', async () => {
+    await methods.createAgent({
+      id: 'agent_transcripts_test',
+      name: 'Transcripts',
+      provider: 'openai',
+      model: 'gpt-4',
+      author: new mongoose.Types.ObjectId(),
+    });
+    const before = Date.now();
+
+    const on = await methods.setAgentTranscripts('agent_transcripts_test', true);
+    expect(on?.transcripts?.enabled).toBe(true);
+    expect(on?.transcripts?.since.getTime()).toBeGreaterThanOrEqual(before);
+    expect(on?.versions).toHaveLength(1);
+
+    const off = await methods.setAgentTranscripts('agent_transcripts_test', false);
+    expect(off?.transcripts).toBeUndefined();
+  });
+});
+
 describe('claimPendingCollaborations', () => {
   it('turns every pending invite for the email into a collaborator, once', async () => {
     const userId = new mongoose.Types.ObjectId().toString();

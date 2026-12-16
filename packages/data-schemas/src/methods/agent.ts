@@ -937,6 +937,7 @@ export function createAgentMethods(
       provider: 1,
       model: 1,
       createdVia: 1,
+      'transcripts.enabled': 1,
     };
 
     if (includeSkillConfig) {
@@ -1086,6 +1087,15 @@ export function createAgentMethods(
       .lean<IAgent>();
   }
 
+  /** Like `setAgentEmbed`, not a versioned edit. Turning on restarts the clock; off removes it. */
+  async function setAgentTranscripts(agentId: string, enabled: boolean): Promise<IAgent | null> {
+    const Agent = mongoose.models.Agent as Model<IAgent>;
+    const update = enabled
+      ? { $set: { transcripts: { enabled: true, since: new Date() } } }
+      : { $unset: { transcripts: 1 } };
+    return await Agent.findOneAndUpdate({ id: agentId }, update, { new: true }).lean<IAgent>();
+  }
+
   /**
    * Turns every pending invite for this email into a real collaborator. Called after
    * a sign-in, so it must stay cheap and idempotent: one indexed update, no-op when
@@ -1144,6 +1154,7 @@ export function createAgentMethods(
     getAgent,
     getAgentByEmbedKey,
     setAgentEmbed,
+    setAgentTranscripts,
     setAgentMeta,
     claimPendingCollaborations,
     claimPendingCoAdmins,

@@ -127,6 +127,14 @@ const agentSchema: Schema<IAgent> = new Schema<IAgent>(
       ),
       default: undefined,
     },
+    /** Written only by the dashboard's transcripts endpoint; absent means off. */
+    transcripts: {
+      type: new Schema(
+        { enabled: { type: Boolean, required: true }, since: { type: Date, required: true } },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     /** User ids allowed to make their own draft of this agent. Written only by the dashboard's collaborators endpoint. */
     collaborators: {
       type: [String],
