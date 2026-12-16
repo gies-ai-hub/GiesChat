@@ -7,7 +7,7 @@ import { buildTree, QueryKeys } from 'librechat-data-provider';
 import type { TConversation, TMessage, TPreset } from 'librechat-data-provider';
 import useBuildMessageTree from '~/hooks/Messages/useBuildMessageTree';
 import { useScreenshot } from '~/hooks/ScreenshotContext';
-import { formatMessageText } from './format';
+import { formatMessageText, formatMessageTime } from './format';
 import { cleanupPreset } from '~/utils';
 import { useLocalize } from '~/hooks';
 
@@ -128,7 +128,7 @@ export default function useExportConversation({
       `- conversationId: ${conversation?.conversationId}\n` +
       `- endpoint: ${conversation?.endpoint}\n` +
       `- title: ${conversation?.title}\n` +
-      `- exportAt: ${new Date().toTimeString()}\n`;
+      `- exportAt: ${formatMessageTime(new Date())}\n`;
 
     if (includeOptions === true) {
       data += '\n## Options\n';
@@ -184,7 +184,7 @@ export default function useExportConversation({
       `conversationId: ${conversation?.conversationId}\n` +
       `endpoint: ${conversation?.endpoint}\n` +
       `title: ${conversation?.title}\n` +
-      `exportAt: ${new Date().toTimeString()}\n`;
+      `exportAt: ${formatMessageTime(new Date())}\n`;
 
     if (includeOptions === true) {
       data += '\nOptions\n########################\n';

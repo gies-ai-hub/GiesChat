@@ -201,6 +201,18 @@ export function formatMessageContent({
   return [sender, stringify(content)];
 }
 
+/** A message's date and time for exports, or '' when it has none or it can't be read. */
+export function formatMessageTime(createdAt?: string | Date | null): string {
+  if (createdAt == null || createdAt === '') {
+    return '';
+  }
+  const date = new Date(createdAt);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 export function formatMessageText({
   message,
   format = 'text',
@@ -214,11 +226,12 @@ export function formatMessageText({
     return '';
   }
 
+  const time = formatMessageTime(message.createdAt);
   const formatText = (sender: string, text: string) => {
     if (format === 'text') {
-      return `>> ${sender}:\n${text}`;
+      return time ? `>> ${sender} (${time}):\n${text}` : `>> ${sender}:\n${text}`;
     }
-    return `**${sender}**\n${text}`;
+    return time ? `**${sender}** · ${time}\n${text}` : `**${sender}**\n${text}`;
   };
 
   if (!message.content) {

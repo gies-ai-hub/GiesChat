@@ -244,3 +244,31 @@ describe('formatMessageText', () => {
     );
   });
 });
+
+describe('message timestamps', () => {
+  const createdAt = '2027-02-02T15:41:00.000Z';
+  const time = new Date(createdAt).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  const message = { sender: 'Jamie', text: 'Hi!', createdAt } as Partial<TMessage>;
+
+  it('adds the time to the text format', () => {
+    expect(formatMessageText({ message, localize })).toBe(`>> Jamie (${time}):\nHi!`);
+  });
+
+  it('adds the time to the markdown format', () => {
+    expect(formatMessageText({ message, format: 'md', localize })).toBe(`**Jamie** · ${time}\nHi!`);
+  });
+
+  it('omits the time when createdAt is missing', () => {
+    expect(formatMessageText({ message: { sender: 'Jamie', text: 'Hi!' }, localize })).toBe(
+      '>> Jamie:\nHi!',
+    );
+  });
+
+  it('omits the time when createdAt is invalid', () => {
+    const bad = { ...message, createdAt: 'not a date' };
+    expect(formatMessageText({ message: bad, format: 'md', localize })).toBe('**Jamie**\nHi!');
+  });
+});
