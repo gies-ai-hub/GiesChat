@@ -1340,6 +1340,27 @@ export function revokeAdminAgentEmbed(agentId: string): Promise<q.AdminAgentEmbe
   return request.delete(endpoints.adminAgentEmbed(agentId));
 }
 
+export function updateAdminAgentTranscripts(
+  agentId: string,
+  enabled: boolean,
+): Promise<q.AdminAgentTranscriptsResponse> {
+  return request.put(endpoints.adminAgentTranscripts(agentId), { enabled });
+}
+
+export function getAdminAgentConversations(
+  agentId: string,
+  params?: q.AdminTranscriptListParams,
+): Promise<q.AdminTranscriptListResponse> {
+  return request.get(endpoints.adminAgentConversations(agentId, params));
+}
+
+export function getAdminAgentConversation(
+  agentId: string,
+  conversationId: string,
+): Promise<q.AdminTranscriptResponse> {
+  return request.get(endpoints.adminAgentConversation(agentId, conversationId));
+}
+
 export function openAdminAgentChat(agentId: string): Promise<q.AdminAgentChatAccessResponse> {
   return request.post(endpoints.adminAgentChatAccess(agentId));
 }

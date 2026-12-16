@@ -306,6 +306,8 @@ export type Agent = {
   course?: string;
   /** Which surface built this agent. A UI hint for filtering — never an access check. */
   createdVia?: string;
+  /** Set while the agent's admins and collaborators can read students' conversations with it. */
+  transcripts?: { enabled: boolean };
   /** Users who may draft this agent; set from the class dashboard. */
   collaborators?: string[];
   /** Invited emails with no account yet. */

@@ -7,6 +7,7 @@ const {
   topicsModelFromConfig,
   searchAgentDocuments,
   createAdminUsageHandlers,
+  createTranscriptHandlers,
   createAdminApiKeyHandlers,
   modelTestEndpointFromConfig,
   createWeeklyDigestTestHandler,
@@ -88,6 +89,16 @@ const apiKeyHandlers = createAdminApiKeyHandlers({
   isAgentAdmin,
 });
 
+const transcriptHandlers = createTranscriptHandlers({
+  findAgents: db.getAgents,
+  findAccessibleResources,
+  findUsers: db.findUsers,
+  isAgentAdmin,
+  setAgentTranscripts: db.setAgentTranscripts,
+  listAgentConversations: db.listAgentConversations,
+  getAgentConversation: db.getAgentConversation,
+});
+
 /**
  * Open to every signed-in user (2026-10-28). The handlers' usage scope (author, EDIT,
  * collaborator or co-admin, dashboard-built only) is the boundary, so each person sees
@@ -96,6 +107,10 @@ const apiKeyHandlers = createAdminApiKeyHandlers({
 router.use(requireJwtAuth);
 
 router.get('/agents', requireClassAccess, handlers.listAgentUsage);
+/** Transcripts: the dashboard's own scope reads them; only the author or a co-admin flips the switch. */
+router.put('/agents/:agent_id/transcripts', transcriptHandlers.updateTranscripts);
+router.get('/agents/:agent_id/conversations', transcriptHandlers.listConversations);
+router.get('/agents/:agent_id/conversations/:conversationId', transcriptHandlers.getTranscript);
 router.get('/analytics', requireClassAccess, handlers.listAgentAnalytics);
 /** Reads student message text server-side; returns topic labels and counts only. */
 router.get('/topics', requireClassAccess, handlers.listAgentTopics);

@@ -93,6 +93,8 @@ export enum QueryKeys {
   /* Admin usage (agent activity) */
   adminAgentUsage = 'adminAgentUsage',
   adminAgentStudentUsage = 'adminAgentStudentUsage',
+  adminAgentConversations = 'adminAgentConversations',
+  adminAgentTranscript = 'adminAgentTranscript',
   adminAgentAnalytics = 'adminAgentAnalytics',
   adminAgentTopics = 'adminAgentTopics',
   /* The caller's own analytics panel layout */
@@ -142,6 +144,7 @@ export enum MutationKeys {
   updateAdminWeeklyDigest = 'updateAdminWeeklyDigest',
   sendAdminWeeklyDigestTest = 'sendAdminWeeklyDigestTest',
   updateAdminAgentEmbed = 'updateAdminAgentEmbed',
+  updateAdminAgentTranscripts = 'updateAdminAgentTranscripts',
   openAdminAgentChat = 'openAdminAgentChat',
   createAdminApiKey = 'createAdminApiKey',
   revokeAdminApiKey = 'revokeAdminApiKey',

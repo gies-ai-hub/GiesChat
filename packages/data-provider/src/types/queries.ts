@@ -352,6 +352,53 @@ export type AdminAgentUsage = AdminUsageCounts & {
   draftCount: number;
   /** Who built it; filled in the Admin view only. `null` there means the account is gone. */
   owner: AdminUserRef | null;
+  /** On while the agent's people can read transcripts; `null` when off. */
+  transcripts: AdminAgentTranscripts | null;
+};
+
+export type AdminAgentTranscripts = {
+  enabled: boolean;
+  /** When the switch was last turned on: only conversations started since are readable. */
+  since: string;
+};
+
+export type AdminAgentTranscriptsResponse = { transcripts: AdminAgentTranscripts | null };
+
+/** Where a conversation happened: GiesChat itself, an embedded link, or a course site's API key. */
+export type AdminTranscriptSource = 'gieschat' | 'embed' | 'api';
+
+export type AdminTranscriptConversation = {
+  conversationId: string;
+  title: string | null;
+  student: { userId: string; name: string; email: string };
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+  source: AdminTranscriptSource;
+  apiKeyName: string | null;
+};
+
+export type AdminTranscriptListParams = { userId?: string; cursor?: string };
+
+export type AdminTranscriptListResponse = {
+  conversations: AdminTranscriptConversation[];
+  /** Pass back as `cursor` for older conversations; `null` on the last page. */
+  nextCursor: string | null;
+};
+
+/** One message as the student saw it: reasoning and tool calls are never included. */
+export type AdminTranscriptMessage = {
+  messageId: string;
+  isCreatedByUser: boolean;
+  sender: string;
+  createdAt: string;
+  text: string;
+  error: boolean;
+};
+
+export type AdminTranscriptResponse = {
+  conversation: AdminTranscriptConversation;
+  messages: AdminTranscriptMessage[];
 };
 
 export type AgentEmbedAudience = 'public' | 'illinois';

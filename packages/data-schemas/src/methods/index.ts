@@ -51,7 +51,14 @@ import { createMessageMethods, type MessageMethods } from './message';
 import { createConversationMethods, type ConversationMethods } from './conversation';
 import { createChatProjectMethods, type ChatProjectMethods } from './chatProject';
 import { createUsageMethods, type UsageMethods } from './usage';
-export type { AgentUsageRow, AgentUsageScope, StudentUsageRow, StudentUsageScope } from './usage';
+export type {
+  AgentUsageRow,
+  AgentUsageScope,
+  StudentUsageRow,
+  StudentUsageScope,
+  AgentConversationRow,
+  AgentConversationQuery,
+} from './usage';
 export type {
   AssignConversationToProjectResult,
   ChatProjectSortBy,

@@ -10,6 +10,7 @@ import type {
   AdminDraftUpdatePreview,
   AdminCollaboratorsResponse,
   AdminSuggestQuestionsRequest,
+  AdminAgentTranscripts,
   WebsitePage,
 } from 'librechat-data-provider';
 import type {
@@ -19,6 +20,7 @@ import type {
   IMongoFile,
   IAgentMeta,
   IAgentEmbed,
+  IAgentTranscripts,
   AgentEmbedTheme,
   AgentEmbedAudience,
 } from '@librechat/data-schemas';
@@ -56,7 +58,7 @@ const MIN_DAYS = 1;
 const MAX_DAYS = 365;
 
 const AGENT_SCOPE_FIELDS =
-  '_id id name author description avatar category course collaborators pendingCollaborators coAdmins pendingCoAdmins draftOf draftBase postedVersion embed.audience embed.greeting embed.theme +embed.key';
+  '_id id name author description avatar category course collaborators pendingCollaborators coAdmins pendingCoAdmins draftOf draftBase postedVersion transcripts embed.audience embed.greeting embed.theme +embed.key';
 /** ponytail: `versions` is loaded whole to count it; switch to a `$size` aggregation if agents ever carry hundreds of versions. */
 const AGENT_LIST_FIELDS = `${AGENT_SCOPE_FIELDS} versions`;
 const DRAFT_FIELDS =
@@ -542,8 +544,15 @@ const toEmbedItem = (embed: IAgentEmbed | undefined): AgentEmbedItem | null =>
       }
     : null;
 
+/** The switch as the dashboard shows it; `null` while off. */
+export const toTranscriptsItem = (
+  transcripts: IAgentTranscripts | undefined,
+): AdminAgentTranscripts | null =>
+  transcripts?.enabled ? { enabled: true, since: new Date(transcripts.since).toISOString() } : null;
+
 interface AgentUsageItem {
   agent_id: string;
+  transcripts: AdminAgentTranscripts | null;
   name: string;
   description: string | null;
   avatar: NonNullable<IAgent['avatar']> | null;
@@ -940,6 +949,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
           lastActivity: row?.lastActivity?.toISOString() ?? null,
           canDelete: admin || isAuthor(caller, agent) || deletableIds.has(String(agent._id)),
           embed: toEmbedItem(agent.embed),
+          transcripts: toTranscriptsItem(agent.transcripts),
           version: agent.versions?.length ?? 0,
           isAuthor: admin || isAuthor(caller, agent),
           isCoAdmin: !admin && isCoAdmin(caller, agent),

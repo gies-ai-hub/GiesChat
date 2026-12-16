@@ -7,6 +7,8 @@ export { createAdminUsersHandlers } from './users';
 export { createAdminAuditLogHandlers } from './auditLog';
 export { createAdminUsageHandlers, setCoAdminAccess } from './usage';
 export { createAdminApiKeyHandlers } from './apiKeys';
+export { createTranscriptHandlers, transcriptText } from './transcripts';
+export type { TranscriptDeps } from './transcripts';
 export type { AdminApiKeyDeps, AdminApiKeyHandlers } from './apiKeys';
 export { notifyOutdatedDrafts, startDraftNotify } from './notify';
 export {

@@ -515,6 +515,18 @@ export const adminWeeklyDigestTest = () => `${BASE_URL}/api/admin/usage/digest/t
 export const adminAgentEmbed = (agentId: string) =>
   `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/embed`;
 
+export const adminAgentTranscripts = (agentId: string) =>
+  `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/transcripts`;
+
+export const adminAgentConversations = (
+  agentId: string,
+  params: q.AdminTranscriptListParams = {},
+) =>
+  `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/conversations${buildQuery(params)}`;
+
+export const adminAgentConversation = (agentId: string, conversationId: string) =>
+  `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}`;
+
 export const adminAgentChatAccess = (agentId: string) =>
   `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/chat-access`;
 

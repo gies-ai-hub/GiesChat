@@ -741,6 +741,23 @@ describe('createAdminUsageHandlers', () => {
   });
 
   describe('listAgentUsage', () => {
+    it('reports the transcript switch per row, null while off', async () => {
+      const since = new Date('2027-01-10T09:00:00.000Z');
+      const deps = createDeps({
+        agents: [
+          mockAgent({ id: 'agent_on', author: callerId, transcripts: { enabled: true, since } }),
+          mockAgent({ id: 'agent_off', author: callerId }),
+        ],
+      });
+      const { req, res, json } = createReqRes();
+
+      await createAdminUsageHandlers(deps).listAgentUsage(req, res);
+
+      const rows = new Map(agentBody(json).agents.map((a) => [a.agent_id, a.transcripts]));
+      expect(rows.get('agent_on')).toEqual({ enabled: true, since: since.toISOString() });
+      expect(rows.get('agent_off')).toBeNull();
+    });
+
     describe('security — agent scoping', () => {
       it('returns only agents the caller authored or holds EDIT ACL on', async () => {
         const deps = createDeps(baseWorld());
@@ -1476,6 +1493,7 @@ describe('createAdminUsageHandlers', () => {
           'messageCount',
           'name',
           'owner',
+          'transcripts',
           'userCount',
           'version',
         ]);
