@@ -4,6 +4,23 @@ cache: true
 # container deploys. Falls back to local disk when no AZURE_STORAGE_* credentials are set.
 fileStrategy: azure_blob
 
+# PDFs added as agent documents are read by Mistral OCR (deployment `mistral-ocr-4-0` on the
+# same Azure resource as the Azure OpenAI endpoint, hence its key); the Markdown it returns is
+# what the agent reads and what search indexes. Canvas pages printed to PDF carry fonts pdfjs
+# can't decode, and scanned PDFs carry no text at all. Any OCR failure falls back to pdfjs,
+# including every PDF over 30 pages (the deployment refuses them; 30 pages take about 13 s).
+# Chat attachments never use OCR (process.js); other document types stay on their parsers.
+ocr:
+  strategy: azure_mistral_ocr
+  mistralModel: 'mistral-ocr-4-0'
+  baseURL: 'https://ashleyn4-7611-resource.services.ai.azure.com/providers/mistral/azure'
+  apiKey: '${AZURE_OPENAI_API_KEY}'
+
+fileConfig:
+  ocr:
+    supportedMimeTypes:
+      - '^application\/pdf$'
+
 interface:
   brainstormRooms: false
   memories: false

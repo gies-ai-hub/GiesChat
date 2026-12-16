@@ -802,6 +802,10 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
       }
     };
 
+    /** What OCR read, indexed in place of the PDF: the RAG API's own PDF loader turns
+     * Canvas-printed pages into glyph ids, so search would miss what the agent reads inline. */
+    let ocrText;
+
     /* Agent documents are also indexed for `file_search`, so the run can switch to
      * search once the agent holds several of them (see `splitAgentDocuments`).
      * ponytail: best-effort — a document that fails to index simply stays inline-only. */
@@ -809,9 +813,13 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
       if (messageAttachment || !process.env.RAG_API_URL) {
         return undefined;
       }
+      const indexed = ocrText == null ? file : { ...file, path: `${file.path}.md` };
       try {
+        if (indexed !== file) {
+          await fs.promises.writeFile(indexed.path, ocrText, 'utf8');
+        }
         const { uploadVectors } = require('./VectorDB/crud');
-        const result = await uploadVectors({ req, file, file_id, entity_id });
+        const result = await uploadVectors({ req, file: indexed, file_id, entity_id });
         return result.embedded;
       } catch (err) {
         logger.warn(
@@ -819,6 +827,10 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
           err,
         );
         return undefined;
+      } finally {
+        if (indexed !== file) {
+          await fs.promises.unlink(indexed.path).catch(() => undefined);
+        }
       }
     };
 
@@ -895,7 +907,9 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
 
     const fileConfig = mergeFileConfig(appConfig.fileConfig);
 
+    /* Agent documents only: a PDF attached in a chat keeps the document parser. */
     const shouldUseConfiguredOCR =
+      !messageAttachment &&
       appConfig?.ocr != null &&
       fileConfig.checkType(file.mimetype, fileConfig.ocr?.supportedMimeTypes || []);
 
@@ -909,7 +923,9 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
         try {
           const ocrStrategy = appConfig?.ocr?.strategy ?? FileSources.document_parser;
           const { handleFileUpload } = getStrategyFunctions(ocrStrategy);
-          return await handleFileUpload({ req, file, loadAuthValues });
+          const result = await handleFileUpload({ req, file, loadAuthValues });
+          ocrText = result.text;
+          return result;
         } catch (err) {
           logger.error(
             `[processAgentFileUpload] Configured OCR failed for "${file.originalname}", falling back to document_parser:`,
