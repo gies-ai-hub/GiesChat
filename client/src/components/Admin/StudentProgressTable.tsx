@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import {
   Table,
+  Button,
   TableRow,
   TableBody,
   TableCell,
@@ -58,6 +59,8 @@ interface StudentProgressTableProps {
   agentName: string;
   groupId: string;
   days: number;
+  /** Set while transcripts are on: adds a Read button that lists that student's conversations. */
+  onRead?: (student: AdminStudentUsage) => void;
 }
 
 export default function StudentProgressTable({
@@ -65,6 +68,7 @@ export default function StudentProgressTable({
   agentName,
   groupId,
   days,
+  onRead,
 }: StudentProgressTableProps) {
   const localize = useLocalize();
   const [sortKey, setSortKey] = useState<SortKey>('lastActivity');
@@ -147,6 +151,9 @@ export default function StudentProgressTable({
               </TableHead>
             ))}
             <TableHead scope="col">{localize('com_ui_admin_col_email')}</TableHead>
+            {onRead && (
+              <TableHead scope="col">{localize('com_ui_admin_col_transcripts')}</TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -175,6 +182,22 @@ export default function StudentProgressTable({
                   {formatLastActivity(student.lastActivity) ?? localize('com_ui_none')}
                 </TableCell>
                 <TableCell className="text-text-secondary">{student.email}</TableCell>
+                {onRead && (
+                  <TableCell>
+                    {student.conversationCount > 0 && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onRead(student)}
+                        aria-label={localize('com_ui_admin_transcripts_read_student', {
+                          name: student.name,
+                        })}
+                      >
+                        {localize('com_ui_admin_transcripts_read')}
+                      </Button>
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
             );
           })}

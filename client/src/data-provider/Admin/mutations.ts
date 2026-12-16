@@ -26,6 +26,7 @@ import type {
   AdminWeeklyDigestTestResponse,
   AdminWebsiteSaveResponse,
   AdminWebsitePreviewResponse,
+  AdminAgentTranscriptsResponse,
 } from 'librechat-data-provider';
 
 /**
@@ -303,6 +304,25 @@ export const useSaveAdminAgentWebsiteMutation = (): UseMutationResult<
       mutationKey: [MutationKeys.saveAdminAgentWebsite],
       onSuccess: (_data, { agentId }) => {
         queryClient.invalidateQueries(DynamicQueryKeys.agentFiles(agentId));
+      },
+    },
+  );
+};
+
+/** The row's switch state lives in the usage list; the conversations list follows it. */
+export const useUpdateAdminAgentTranscriptsMutation = (): UseMutationResult<
+  AdminAgentTranscriptsResponse,
+  unknown,
+  { agentId: string; enabled: boolean }
+> => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    ({ agentId, enabled }) => dataService.updateAdminAgentTranscripts(agentId, enabled),
+    {
+      mutationKey: [MutationKeys.updateAdminAgentTranscripts],
+      onSuccess: () => {
+        queryClient.invalidateQueries([QueryKeys.adminAgentUsage]);
+        queryClient.invalidateQueries([QueryKeys.adminAgentConversations]);
       },
     },
   );

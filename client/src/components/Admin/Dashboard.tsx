@@ -13,15 +13,22 @@ import {
   useToastContext,
 } from '@librechat/client';
 import { QueryKeys, Permissions, PermissionTypes } from 'librechat-data-provider';
-import type { AdminAgentUsage, AdminAgentDraft, AdminDashboardView } from 'librechat-data-provider';
+import type {
+  AdminAgentUsage,
+  AdminAgentDraft,
+  AdminStudentUsage,
+  AdminDashboardView,
+} from 'librechat-data-provider';
 import type { Option } from '@librechat/client';
 import type { UnsavedAgentChanges } from '~/components/SidePanel/Agents/AgentPanel';
 import type { AgentPeopleLists } from './Drafts/CollaboratorsDialog';
 import type { AgentActionHandlers } from './AgentActions';
+import type { TranscriptStudent } from './Transcripts';
 import AgentPanelSwitch from '~/components/SidePanel/Agents/AgentPanelSwitch';
 import { CollaboratorsDialog, DraftUpdate } from './Drafts';
 import { ADMIN_TOUR_STEPS, ADMIN_TOUR_OPTIONS } from './tour';
 import { useTourOnReplay } from '~/components/Tour';
+import { TranscriptsSwitch, TranscriptsSection } from './Transcripts';
 import {
   useAdminAccess,
   useAdminGroupsQuery,
@@ -129,6 +136,11 @@ export default function AdminDashboard() {
   const agentsSectionRef = useRef<HTMLElement>(null);
   const agentsHeadingRef = useRef<HTMLHeadingElement>(null);
   const studentsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const transcriptsHeadingRef = useRef<HTMLHeadingElement>(null);
+  /** Read on a student row; kept with its agent so moving to another agent drops it. */
+  const [transcriptStudent, setTranscriptStudent] = useState<
+    (TranscriptStudent & { agentId: string }) | null
+  >(null);
   /** Opening an agent or going back unmounts the focused control; this says where focus goes. */
   const refocus = useRef<'students' | AdminAgentUsage | null>(null);
 
@@ -266,6 +278,21 @@ export default function AdminDashboard() {
    * instructions never apply. `agent_id` is an honoured deep-link param, which avoids
    * depending on the chat providers this route sits outside of.
    */
+  const handleReadStudent = useCallback(
+    (student: AdminStudentUsage) => {
+      if (selectedAgentId == null) {
+        return;
+      }
+      setTranscriptStudent({
+        agentId: selectedAgentId,
+        userId: student.userId,
+        name: student.name,
+      });
+      transcriptsHeadingRef.current?.focus();
+    },
+    [selectedAgentId],
+  );
+
   const openAgentChat = useCallback(
     (agentId: string) => navigate(`/c/new?agent_id=${encodeURIComponent(agentId)}`),
     [navigate],
@@ -473,6 +500,9 @@ export default function AdminDashboard() {
             <div className="ml-auto flex items-center gap-2">
               {view == null && <WeeklyDigest agents={usageData?.agents ?? []} />}
               {selectedAgent != null && (
+                <TranscriptsSwitch agent={selectedAgent} key={selectedAgent.agent_id} />
+              )}
+              {selectedAgent != null && (
                 <Button
                   variant="outline"
                   data-tour="admin-open-in-chat"
@@ -597,6 +627,15 @@ export default function AdminDashboard() {
                 agentName={selectedAgent.name}
                 groupId={groupFilter}
                 days={days}
+                onRead={selectedAgent.transcripts != null ? handleReadStudent : undefined}
+              />
+              <TranscriptsSection
+                agent={selectedAgent}
+                student={
+                  transcriptStudent?.agentId === selectedAgent.agent_id ? transcriptStudent : null
+                }
+                onClearStudent={() => setTranscriptStudent(null)}
+                headingRef={transcriptsHeadingRef}
               />
             </section>
           )}

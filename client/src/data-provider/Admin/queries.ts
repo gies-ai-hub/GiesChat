@@ -1,8 +1,12 @@
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { QueryKeys, dataService } from 'librechat-data-provider';
 import { SystemCapabilities, hasImpliedCapability } from '@librechat/data-schemas/capabilities';
-import type { QueryObserverResult, UseQueryOptions } from '@tanstack/react-query';
+import type {
+  UseQueryOptions,
+  QueryObserverResult,
+  UseInfiniteQueryResult,
+} from '@tanstack/react-query';
 import type {
   AdminUsageParams,
   AdminDashboardView,
@@ -18,6 +22,8 @@ import type {
   AdminWeeklyDigest,
   AdminAgentStudentUsageResponse,
   AdminEffectiveCapabilitiesResponse,
+  AdminTranscriptListResponse,
+  AdminTranscriptResponse,
 } from 'librechat-data-provider';
 import { getResponseStatus } from '~/utils/errors';
 
@@ -233,4 +239,30 @@ export const useAdminAgentStudentUsageQuery = (
       ...config,
       enabled: !!agentId && (config?.enabled ?? true),
     },
+  );
+
+/** The agent's readable conversations, newest first; `userId` narrows to one student. */
+export const useAdminAgentConversationsQuery = (
+  agentId: string,
+  userId: string | undefined,
+  enabled: boolean,
+): UseInfiniteQueryResult<AdminTranscriptListResponse> =>
+  useInfiniteQuery<AdminTranscriptListResponse>(
+    [QueryKeys.adminAgentConversations, agentId, userId ?? ''],
+    ({ pageParam }: { pageParam?: string }) =>
+      dataService.getAdminAgentConversations(agentId, {
+        ...(userId ? { userId } : {}),
+        ...(pageParam ? { cursor: pageParam } : {}),
+      }),
+    { enabled, retry: false, getNextPageParam: (last) => last.nextCursor ?? undefined },
+  );
+
+export const useAdminAgentTranscriptQuery = (
+  agentId: string,
+  conversationId: string | null,
+): QueryObserverResult<AdminTranscriptResponse> =>
+  useQuery<AdminTranscriptResponse>(
+    [QueryKeys.adminAgentTranscript, agentId, conversationId ?? ''],
+    () => dataService.getAdminAgentConversation(agentId, conversationId as string),
+    { enabled: conversationId != null, retry: false, refetchOnWindowFocus: false },
   );
