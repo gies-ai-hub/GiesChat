@@ -134,6 +134,8 @@ export type NavLink = {
   href?: string;
   variant?: 'default' | 'ghost';
   id: string;
+  /** ISO time until which the rail marks this link "New"; it hides itself after. */
+  newUntil?: string;
 };
 
 export interface DataColumnMeta {

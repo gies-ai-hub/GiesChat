@@ -89,6 +89,7 @@ function renderPanel({
   initialPanel = DEFAULT_PANEL,
   initializeState,
   initialRoute = '/c/new',
+  links = createLinks(),
 }: {
   expanded?: boolean;
   onCollapse?: jest.Mock;
@@ -96,6 +97,7 @@ function renderPanel({
   initialPanel?: string;
   initializeState?: (snapshot: MutableSnapshot) => void;
   initialRoute?: string;
+  links?: ReturnType<typeof createLinks>;
 } = {}) {
   if (initialPanel !== DEFAULT_PANEL) {
     localStorage.setItem('side:active-panel', initialPanel);
@@ -107,7 +109,7 @@ function renderPanel({
         <RecoilRoot initializeState={initializeState}>
           <ActivePanelProvider>
             <ExpandedPanel
-              links={createLinks()}
+              links={links}
               expanded={expanded}
               onCollapse={onCollapse}
               onExpand={onExpand}
@@ -131,6 +133,30 @@ describe('ExpandedPanel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
+  });
+
+  describe('New label', () => {
+    const newUntil = '2026-12-23T00:00:00-06:00';
+    const withNew = () =>
+      createLinks().map((link) => (link.id === 'agents-home' ? { ...link, newUntil } : link));
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('marks a link New, in its name too, until its date', () => {
+      jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-22T23:00:00-06:00'));
+      renderPanel({ links: withNew() });
+
+      expect(screen.getByRole('button', { name: 'com_ui_agents, com_ui_new' })).toBeInTheDocument();
+      expect(screen.getByText('com_ui_new')).toBeInTheDocument();
+    });
+
+    it('drops the label once the date has passed', () => {
+      jest.spyOn(Date, 'now').mockReturnValue(Date.parse(newUntil));
+      renderPanel({ links: withNew() });
+
+      expect(screen.getByRole('button', { name: 'com_ui_agents' })).toBeInTheDocument();
+      expect(screen.queryByText('com_ui_new')).not.toBeInTheDocument();
+    });
   });
 
   describe('NavIconButton collapse toggle', () => {

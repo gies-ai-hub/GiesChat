@@ -82,6 +82,8 @@ const NavIconButton = memo(function NavIconButton({
   onNavigate?: (href: string) => void;
 }) {
   const localize = useLocalize();
+  const label = localize(link.title);
+  const isNew = link.newUntil != null && Date.now() < Date.parse(link.newUntil);
 
   const handleClick = useCallback(
     (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -109,22 +111,28 @@ const NavIconButton = memo(function NavIconButton({
 
   return (
     <TooltipAnchor
-      description={localize(link.title)}
+      description={label}
       side="right"
       render={
         <Button
           size="icon"
           variant="ghost"
-          aria-label={localize(link.title)}
+          aria-label={isNew ? `${label}, ${localize('com_ui_new')}` : label}
           aria-pressed={isActive}
           data-testid={link.id === 'agents-home' ? 'nav-agents-button' : `nav-panel-${link.id}`}
           className={cn(
             'h-9 w-9 rounded-lg',
+            isNew && 'h-auto flex-col gap-0.5 py-1',
             isActive ? 'bg-surface-active-alt text-text-primary' : 'text-text-secondary',
           )}
           onClick={handleClick}
         >
           <link.icon className="h-5 w-5" aria-hidden="true" />
+          {isNew && (
+            <span className="rounded-full bg-surface-submit px-1 text-[9px] font-semibold leading-3 text-white">
+              {localize('com_ui_new')}
+            </span>
+          )}
         </Button>
       }
     />

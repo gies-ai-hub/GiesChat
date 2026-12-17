@@ -104,6 +104,8 @@ export default function useUnifiedSidebarLinks() {
           icon: KeyRound,
           id: 'api-keys',
           href: '/api-keys',
+          // ponytail: the "New" label hides itself on this date; delete this line after it.
+          newUntil: '2026-12-23T00:00:00-06:00',
         }
       : null;
     const panelLinks = sideNavLinks.filter((link) => link.id !== EModelEndpoint.agents);
