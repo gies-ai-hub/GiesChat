@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why agents with many documents answered slowly · GiesChat Blog</title>
+<meta name="description" content="One document search used to send a request per document. Now it sends one. That fixed half the problem; the other half was the documents themselves.">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="blog.css">
+<script defer src="blog.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="logo" href="index.html">Gies<span>Chat</span> Blog</a>
+  <nav aria-label="Site"><a href="../index.html">Docs</a></nav>
+  <div class="sp"></div>
+  <a class="open" href="/">Open GiesChat</a>
+  <button id="theme" type="button" aria-label="Dark mode" hidden>◐</button>
+</header>
+
+<main id="main" class="post-page" tabindex="-1">
+  <nav class="crumb" aria-label="Breadcrumb">
+    <ol><li><a href="index.html">Blog</a></li><li><a href="research.html">Research</a></li></ol>
+  </nav>
+
+  <article class="post">
+    <h1>Why agents with many documents answered slowly</h1>
+    <p class="sub">One document search used to send a request per document. Now it sends one. That fixed half the problem; the other half was the documents themselves.</p>
+    <p class="byline"><time datetime="2026-12-17">December 17, 2026</time> · Ashleyn Castelino · 5 min read</p>
+
+    <h2>The symptom</h2>
+    <p>Faculty with large course agents told us that answers could take 20 seconds to a minute. A slow answer feels broken, so students ask again or give up.</p>
+    <p>Some background first. An agent with one document reads all of it on every turn. With two or more, GiesChat indexes the documents for search, and the agent searches them while it answers. It can search several times in one turn: it reads the question, searches, reads what came back, may search again, and then answers.</p>
+
+    <h2>Where the time went</h2>
+    <p>We timed every step of one slow answer, on an agent with 48 documents. The model was not the problem. Each search sent one request per document to the search service, so 48 requests at once. Under that burst the service stalled for 2 to 13 seconds on every search, which was between half and three quarters of the whole answer.</p>
+
+    <figure>
+      <figcaption><span class="figno">Figure 1</span>On an agent with 48 documents, one search went from 48 requests to 1, and from 2 to 13 seconds to about a quarter of a second. It finds the same top 10 passages as before.</figcaption>
+      <div class="bars" aria-hidden="true">
+        <span class="group">Requests sent per search</span>
+        <span>Before</span><span class="row"><span class="bar before" style="width:85%"></span><span class="val">48</span></span>
+        <span>After</span><span class="row"><span class="bar after" style="width:1.8%"></span><span class="val">1</span></span>
+        <span class="group">Seconds per search</span>
+        <span>Before</span><span class="row"><span class="bar before" style="width:85%"></span><span class="val">2 to 13</span></span>
+        <span>After</span><span class="row"><span class="bar after" style="width:1.6%"></span><span class="val">about 0.25</span></span>
+      </div>
+      <details>
+        <summary>Show the numbers for Figure 1</summary>
+        <table>
+          <caption>Requests and time per search, before and after the change</caption>
+          <thead><tr><th scope="col">Measure</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Requests per search</th><td>48</td><td>1</td></tr>
+            <tr><th scope="row">Time per search</th><td>2 to 13 seconds</td><td>about 0.25 seconds</td></tr>
+          </tbody>
+        </table>
+      </details>
+    </figure>
+
+    <h2>Fix 1: one request per search</h2>
+    <p>The search service can look through many documents in a single request. GiesChat now sends every document id together, asks for the best 50 passages, keeps at most 5 from any one document, and gives the agent the top 10. We compared it with the old method on every search in the conversation that was reported to us, and it returned the same 10 passages each time.</p>
+    <pre><code>one request:  all 48 document ids, best 50 passages
+keep:         at most 5 per document, then the top 10</code></pre>
+    <p>That combined request skips the search service's own check of who owns each document. So GiesChat now makes that check itself, and drops any passage that belongs to neither the person asking nor the agent. This shipped on December 1.</p>
+
+    <h2>What was left: rounds, not searches</h2>
+    <p>After the fix, a search took about a quarter of a second. Yet some answers on a course agent with 61 documents still took 26 to 63 seconds. Counting the steps inside those answers showed why.</p>
+    <p>Each round of the agent's work, where the model decides what to do next, is a full model call of 4 to 7 seconds. The agent's instructions told it to search again before saying that information was unavailable, and it did: 14 to 23 searches over 5 to 7 rounds in a single answer. Results from earlier searches also travel with the conversation, about 3,100 tokens per search, so a long chat sends the model more than 100,000 tokens on every call.</p>
+    <p>We tightened the instructions. The typical answer went from about 27 seconds to 24. Better, but not fixed: the agent still searched 5 to 16 times a turn. It kept looking because it kept not finding.</p>
+
+    <h2>The real cause: documents with no text</h2>
+    <p>Most of the documents that held the answers had no readable text at all. They were Canvas pages printed to PDF. The fonts in those files carry no map from letter shapes to letters, so the PDF reader stored symbol noise, the search index stored the same noise, and the upload still reported success. Search could only find the readable files, so the agent searched again and again for answers that were there but unreadable.</p>
+    <p>We checked every document attached to an agent in GiesChat. More than half were like this.</p>
+
+    <figure>
+      <figcaption><span class="figno">Figure 2</span>On December 8, 165 of the 300 documents attached to agents had no readable text. Only 135 could be searched.</figcaption>
+      <div class="bars" aria-hidden="true">
+        <span class="group">Documents attached to agents</span>
+        <span>Readable</span><span class="row"><span class="bar before" style="width:38%"></span><span class="val">135</span></span>
+        <span>No text</span><span class="row"><span class="bar after" style="width:47%"></span><span class="val">165</span></span>
+      </div>
+      <details>
+        <summary>Show the numbers for Figure 2</summary>
+        <table>
+          <caption>Documents attached to agents on December 8, 2026, by whether their text could be read</caption>
+          <thead><tr><th scope="col">Documents</th><th scope="col">Count</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Readable</th><td>135</td></tr>
+            <tr><th scope="row">No readable text</th><td>165</td></tr>
+            <tr><th scope="row">Total</th><td>300</td></tr>
+          </tbody>
+        </table>
+      </details>
+    </figure>
+
+    <p>A simple test tells them apart: the share of the stored text that is ordinary words. Unreadable documents score zero; good ones score 0.6 or more.</p>
+
+    <h2>Fix 2: get the real text in</h2>
+    <ul>
+      <li><strong>Import from Canvas</strong> (December 10). Send pages straight from Canvas as web pages or as text PDFs, and a new copy replaces an old one with the same name.</li>
+      <li><strong>Reading PDFs like a person</strong> (December 16). A PDF added to an agent is now read by an OCR model, which reads the page image the way a person does instead of trusting the fonts. PDFs over 30 pages still use the old reader.</li>
+    </ul>
+
+    <h2>What we learned</h2>
+    <ul>
+      <li><strong>Measure before you guess.</strong> The first suspect, a slow model, was innocent.</li>
+      <li><strong>A faster search can expose a data problem.</strong> Once search was quick, it was clear the agent had nothing good to find.</li>
+      <li><strong>"Upload succeeded" is not "the agent can read it".</strong> Check the text, not the status.</li>
+    </ul>
+
+    <h2>What's next</h2>
+    <p>GiesChat doesn't yet warn you when a document you upload has no readable text, and nothing limits how many times an agent searches in one turn. Both are on our list. If your agent still answers slowly, re-add its Canvas pages with <a href="../use-agents.html">Add, then From Canvas</a>, or tell us with the bug button.</p>
+
+    <div class="endbar">
+      <button id="copy" type="button" hidden>Copy link</button>
+      <span id="copied" class="status" role="status"></span>
+    </div>
+  </article>
+
+  <aside class="related" aria-labelledby="more">
+    <h2 id="more">More from the blog</h2>
+    <ul>
+      <li><p class="meta"><span class="tag product">Product update</span> · <time datetime="2026-12-17">December 17, 2026</time></p><h3><a href="2026-12-17.html">API keys, Canvas import, transcripts and a better dashboard</a></h3></li>
+      <li><p class="meta"><span class="tag product">Product update</span> · <time datetime="2026-12-07">December 7, 2026</time></p><h3><a href="2026-12-07.html">A prompt builder and suggested questions</a></h3></li>
+    </ul>
+  </aside>
+</main>
+</body>
+</html>

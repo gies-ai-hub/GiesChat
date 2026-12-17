@@ -14,6 +14,8 @@ import './landing.css';
 
 /** Served by the API from `docs/site` (see `api/server/index.js`). */
 const DOCS = '/docs/';
+/** The newest blog post, which the hero's New pill opens; its title is `com_ui_landing_news`. */
+const LATEST_POST = `${DOCS}blog/faster-answers.html`;
 
 /** The student tools that sit beside the course-tutor card. */
 const TOOLS: Array<{
@@ -118,6 +120,7 @@ export default function Welcome() {
           <a href="#features">{localize('com_ui_landing_students_tag')}</a>
           <a href="#faculty">{localize('com_ui_landing_nav_faculty')}</a>
           <a href={`${DOCS}index.html`}>{localize('com_ui_landing_nav_docs')}</a>
+          <a href={`${DOCS}blog/`}>{localize('com_ui_landing_nav_blog')}</a>
         </div>
         <div className="lp-nav-end">
           <BackgroundToggle icon />
@@ -127,10 +130,14 @@ export default function Welcome() {
 
       <header className="lp-hero" style={{ '--lp-photo': `url(${bif})` } as CSSProperties}>
         <span className="lp-photo-credit">{localize('com_ui_landing_bif_label')}</span>
-        <span className="lp-news">
-          <b>{localize('com_ui_landing_news_tag')}</b>
+        <a href={LATEST_POST} className="lp-news">
+          <b>
+            {localize('com_ui_landing_news_tag')}
+            <span className="sr-only">:</span>
+          </b>
           {localize('com_ui_landing_news')}
-        </span>
+          <span aria-hidden="true">→</span>
+        </a>
         <h1 className="lp-title">
           {localize('com_ui_landing_title_lead')}{' '}
           <span>{localize('com_ui_landing_title_accent')}</span>{' '}

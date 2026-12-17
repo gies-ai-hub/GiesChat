@@ -103,6 +103,8 @@ function buildPayload(update, audience, baseUrl, { inline = false } = {}) {
     })),
     appUrl: root,
     docsUrl: `${root}/docs/`,
+    /** `post` is the update's blog page under docs/site, e.g. `blog/2027-01-14.html`. */
+    postUrl: update.post ? asset(update.post) : null,
   };
 }
 

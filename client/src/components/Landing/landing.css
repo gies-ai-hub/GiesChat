@@ -154,8 +154,23 @@
   background: rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(6px);
 }
+.lp-news,
+.lp-news:visited {
+  color: inherit;
+  text-decoration: none;
+}
+.lp-news:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.lp-hero .lp-news:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
 .lp-news b {
-  color: #ff8a47;
+  background: #c84113;
+  color: #fff;
+  border-radius: 999px;
+  padding: 0.05rem 0.55rem;
 }
 .lp-title {
   font-size: 3.4rem;

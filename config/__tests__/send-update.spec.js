@@ -124,6 +124,15 @@ describe('buildPayload', () => {
       'Stay warm.',
     );
   });
+
+  it('links the blog post only when the update has one', () => {
+    const base = 'https://gieschat.azurewebsites.net';
+    expect(buildPayload(update, 'all', base).postUrl).toBeNull();
+    const posted = buildPayload({ ...update, post: 'blog/2027-01-14.html' }, 'all', base);
+    expect(posted.postUrl).toBe(`${base}/docs/blog/2027-01-14.html`);
+    expect(renderUpdate(posted)).toContain(`href="${base}/docs/blog/2027-01-14.html"`);
+    expect(renderUpdate(buildPayload(update, 'all', base))).not.toContain('/docs/blog/');
+  });
 });
 
 describe('inline clip', () => {

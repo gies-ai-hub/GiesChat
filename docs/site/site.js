@@ -31,14 +31,24 @@ const main = document.querySelector('main');
 const header = document.createElement('header');
 header.className = 'top';
 header.innerHTML = `
-  <button id="menu" aria-label="Menu">☰</button>
+  <button id="menu" aria-label="Menu" aria-controls="docs-nav" aria-expanded="false">☰</button>
   <a class="logo" href="index.html">Gies<span>Chat</span> Docs</a>
+  <a class="hlink" href="blog/">Blog</a>
   <div class="sp"></div>
   <input id="q" type="search" placeholder="Search docs" aria-label="Search docs">
-  <button id="theme" aria-label="Toggle dark mode">◐</button>`;
+  <button id="theme" aria-label="Dark mode" aria-pressed="false">◐</button>`;
+
+const skip = document.createElement('a');
+skip.className = 'skip';
+skip.href = '#main';
+skip.textContent = 'Skip to content';
+main.id ||= 'main';
+main.tabIndex = -1;
 
 const nav = document.createElement('nav');
 nav.className = 'side';
+nav.id = 'docs-nav';
+nav.setAttribute('aria-label', 'Docs pages');
 nav.innerHTML = SECTIONS.map(([title, pages]) =>
   `<h4>${title}</h4>` + pages.map(([href, name, kw]) =>
     `<a href="${href}" data-kw="${(name + ' ' + kw).toLowerCase()}"${href === here ? ' class="on"' : ''}>${name}</a>`).join('')
@@ -46,7 +56,7 @@ nav.innerHTML = SECTIONS.map(([title, pages]) =>
 
 const shell = document.createElement('div');
 shell.className = 'shell';
-document.body.prepend(header, shell);
+document.body.prepend(skip, header, shell);
 shell.append(nav, main);
 
 const i = PAGES.findIndex(([href]) => href === here);
@@ -58,15 +68,20 @@ if (i >= 0) {
   main.append(pager);
 }
 
+const menu = document.getElementById('menu');
 document.getElementById('q').addEventListener('input', (e) => {
   const q = e.target.value.trim().toLowerCase();
   nav.querySelectorAll('a').forEach((a) => { a.hidden = q && !a.dataset.kw.includes(q); });
   if (q) nav.classList.add('open');
+  menu.setAttribute('aria-expanded', String(nav.classList.contains('open')));
 });
-document.getElementById('menu').onclick = () => nav.classList.toggle('open');
-document.getElementById('theme').onclick = () => {
-  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  root.dataset.theme = dark ? 'light' : 'dark';
+menu.onclick = () => menu.setAttribute('aria-expanded', String(nav.classList.toggle('open')));
+const theme = document.getElementById('theme');
+const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+theme.setAttribute('aria-pressed', String(isDark()));
+theme.onclick = () => {
+  root.dataset.theme = isDark() ? 'light' : 'dark';
+  theme.setAttribute('aria-pressed', String(isDark()));
   try { localStorage.setItem('docs-theme', root.dataset.theme); } catch {}
 };
 
