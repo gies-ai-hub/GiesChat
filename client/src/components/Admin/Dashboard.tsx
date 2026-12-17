@@ -131,6 +131,8 @@ export default function AdminDashboard() {
   const { showToast } = useToastContext();
   const [draftsOpenFor, setDraftsOpenFor] = useState<string | null>(null);
   const [source, setSource] = useState<string>(ALL_SOURCES);
+  /** Narrows the analytics only; kept here so it survives opening an agent and coming back. */
+  const [analyticsAgent, setAnalyticsAgent] = useState('');
   const [isBuilding, setIsBuilding] = useState(false);
   const [collaboratorsFor, setCollaboratorsFor] = useState<{
     agent: AdminAgentUsage;
@@ -485,7 +487,7 @@ export default function AdminDashboard() {
    * everything below the fold is clipped outright.
    */
   return (
-    <main data-testid="admin-scroll" className="h-full w-full overflow-y-auto">
+    <main data-testid="admin-scroll" className="h-full w-full overflow-y-auto md:scroll-pt-14">
       <div className="mx-auto w-full max-w-5xl px-4 py-8">
         <header className="mb-6 flex items-start justify-between gap-4">
           <div className="min-w-0">
@@ -594,6 +596,9 @@ export default function AdminDashboard() {
               days={days}
               source={sourceValue === ALL_SOURCES ? '' : sourceValue}
               view={view}
+              agents={usageData?.agents ?? []}
+              agentId={analyticsAgent}
+              onAgentChange={setAnalyticsAgent}
             />
           )}
 

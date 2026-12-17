@@ -166,6 +166,8 @@ const Dropdown: React.FC<DropdownProps> = ({
       <Select.SelectPopover
         portal={portal}
         store={selectProps}
+        aria-label={searchable ? undefined : ariaLabel}
+        aria-labelledby={searchable ? undefined : ariaLabelledBy}
         className={cn(
           'popover-ui z-40 text-sm',
           sizeClasses,

@@ -709,6 +709,31 @@ describe('AdminDashboard', () => {
     });
   });
 
+  it('narrows the analytics to one picked agent and names it in the heading', async () => {
+    mockGetAdminAgentUsage.mockResolvedValue({
+      agents: [
+        agentUsage.agents[0],
+        { ...agentUsage.agents[0], agent_id: 'agent_2', name: 'Exam Prep Tutor' },
+      ],
+    });
+    renderDashboard();
+    await screen.findByRole('table');
+
+    const picker = screen.getByRole('combobox', { name: 'Agent' });
+    await userEvent.click(picker);
+    const list = await screen.findByRole('listbox', { name: 'Agent' });
+    await userEvent.click(within(list).getByRole('option', { name: 'Exam Prep Tutor' }));
+
+    await waitFor(() =>
+      expect(mockGetAdminAgentAnalytics).toHaveBeenLastCalledWith(
+        expect.objectContaining({ agentId: 'agent_2' }),
+      ),
+    );
+    expect(
+      screen.getByRole('heading', { name: 'How the class is using Exam Prep Tutor' }),
+    ).toBeInTheDocument();
+  });
+
   it('defaults to an unfiltered 30-day window and filters usage by the selected class', async () => {
     renderDashboard();
     await screen.findByRole('table');
