@@ -22,9 +22,14 @@ const PROVIDER_GUIDE: Record<string, { label: string; description: TranslationKe
   [COURSE_AGENT_PROVIDER]: { label: 'Gies', description: 'com_ui_model_guide_gies' },
 };
 
-/** A Tinker checkpoint goes by its sampler name, the path's last segment (`gies-chat-01`). */
+/**
+ * GiesChat's course model keeps one name while its `tinker://` path changes with each
+ * checkpoint, so a better checkpoint is not a new model.
+ * ponytail: every Tinker model is this one; key it by path if a second ever ships.
+ */
+const COURSE_MODEL_NAME = 'gies-chat-01';
 const checkpointName = (model: string) =>
-  model.startsWith('tinker://') ? model.slice(model.lastIndexOf('/') + 1) : undefined;
+  model.startsWith('tinker://') ? COURSE_MODEL_NAME : undefined;
 
 /** What to show for a model id: a Tinker checkpoint's name, never its `tinker://` path. */
 export const modelName = (model: string) => checkpointName(model) ?? model;

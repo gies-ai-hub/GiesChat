@@ -103,9 +103,9 @@ describe('ModelCards', () => {
 });
 
 describe('the Gies course model', () => {
-  const gies = 'tinker://run:train:0/sampler_weights/gies-chat-01';
+  const gies = 'tinker://run:train:0/sampler_weights/gies-chat-02';
 
-  it('is named after its checkpoint, describes itself and is marked admins only', () => {
+  it('keeps one name across checkpoints, describes itself and is marked admins only', () => {
     render(
       <ModelCards
         provider="GiesChat Course Agent"

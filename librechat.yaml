@@ -234,9 +234,10 @@ endpoints:
     # GiesChat's own RL-trained course model (Inkling 2 Mini + LoRA) on paid Tinker, shown as
     # "Gies". Only manage:agents holders can put an agent on it (ADMIN_ONLY_PROVIDERS in
     # librechat-data-provider); anyone who can open such an agent can chat with it. The model id
-    # is the sampler path and its last segment is the name the builder shows (gies-chat-02 =
-    # RL run agent-rl-r61, step 375; it replaced gies-chat-01, step 250, on 2026-12-16). A new
-    # checkpoint means a new id here and moving the agents still on the old one.
+    # is the Tinker sampler path; the builder always names it gies-chat-01 (COURSE_MODEL_NAME in
+    # ModelCards.tsx), whatever the checkpoint. Now RL run agent-rl-r61 step 375, saved on Tinker
+    # as gies-chat-02; it replaced step 250 on 2026-12-16. A new checkpoint means a new id here
+    # and moving the agents still on the old one.
     - name: 'GiesChat Course Agent'
       apiKey: '${TINKER_API_KEY}'
       baseURL: 'https://tinker.thinkingmachines.dev/services/tinker-prod/oai/api/v1'
