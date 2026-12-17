@@ -244,6 +244,15 @@ endpoints:
         default:
           - 'tinker://f47760ed-0a22-511d-8149-2ad2598a544e:train:0/sampler_weights/gies-chat-02'
         fetch: false
+      # A tinker:// id matches nothing in the built-in token table, so without this every Gies
+      # agent got the 32K default budget. 65,536 is the model's context on Tinker
+      # (gies-chat-model/train/tinker_train.py). Rates 6/6 are what an unknown model was already
+      # billed at (defaultRate), so only the context changes. A new checkpoint id needs its own key.
+      tokenConfig:
+        'tinker://f47760ed-0a22-511d-8149-2ad2598a544e:train:0/sampler_weights/gies-chat-02':
+          context: 65536
+          prompt: 6
+          completion: 6
       titleConvo: true
       titleEndpoint: 'Azure OpenAI'
       titleModel: 'gpt-6-luna'
