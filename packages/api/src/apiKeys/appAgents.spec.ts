@@ -75,6 +75,23 @@ function makeDeps(overrides: Partial<AppAgentDeps> = {}) {
     addAppKeyRef: jest.fn(async () => undefined),
     removeAppKeyRef: jest.fn(async () => undefined),
     documentLimit: 100,
+    dashboard: {
+      analytics: jest.fn(async (req, res) => {
+        res.status(200).json({ query: req.query, user: req.user?.id, agent: req.params.agent_id });
+      }),
+      topics: jest.fn(async (_req, res) => {
+        res.status(503).json({ error: 'No model configured for topics' });
+      }),
+      listConversations: jest.fn(async (req, res) => {
+        res.status(200).json({ conversations: [], query: req.query });
+      }),
+      getTranscript: jest.fn(async (req, res) => {
+        res.status(200).json({ params: req.params });
+      }),
+      saveWebsite: jest.fn(async (req, res) => {
+        res.status(201).json({ body: req.body, agent: req.params.agent_id });
+      }),
+    },
     ...overrides,
   };
   return deps;
@@ -378,5 +395,219 @@ describe('createAppKeyAuth', () => {
       agentIds: ['agent_x'],
       fileIds: [],
     });
+  });
+});
+
+describe('management keys', () => {
+  const manageReq = (extra: Row = {}, scope: Row = {}) =>
+    makeReq({
+      appKey: {
+        id: 'mk-1',
+        name: 'Syllabus sync',
+        agentIds: ['agent_x'],
+        fileIds: [],
+        manage: true,
+        ...scope,
+      },
+      ...extra,
+    });
+
+  it('never creates or deletes an agent', async () => {
+    const deps = makeDeps();
+    const created = makeRes();
+    await createAppAgentHandlers(deps).createAgent(
+      manageReq({ body: { name: 'New', model: 'gpt-6-luna' } }),
+      created,
+    );
+    expect(sent(created).status).toBe(403);
+    expect(sent(created).body.error).toMatchObject({
+      code: 'manage_key',
+      type: 'permission_error',
+    });
+
+    const deleted = makeRes();
+    await createAppAgentHandlers(deps).deleteAgent(
+      manageReq({ params: { id: 'agent_x' } }),
+      deleted,
+    );
+    expect(sent(deleted).status).toBe(403);
+    expect(deps.builder.create).not.toHaveBeenCalled();
+    expect(deps.builder.delete).not.toHaveBeenCalled();
+  });
+
+  it('reaches only its own agent', async () => {
+    const deps = makeDeps();
+    const res = makeRes();
+    await createAppAgentHandlers(deps).updateAgent(
+      manageReq({ params: { id: 'agent_other' }, body: { instructions: 'x' } }),
+      res,
+    );
+    expect(sent(res).status).toBe(404);
+    expect(sent(res).body.error.message).toContain('agent_x');
+    expect(deps.builder.update).not.toHaveBeenCalled();
+
+    const ok = makeRes();
+    await createAppAgentHandlers(deps).updateAgent(
+      manageReq({ params: { id: 'agent_x' }, body: { instructions: 'New prompt' } }),
+      ok,
+    );
+    expect(sent(ok).status).toBe(200);
+    expect(sent(ok).body.instructions).toBe('New prompt');
+  });
+
+  it("lists and removes every document on its agent, without touching the key's refs", async () => {
+    const deps = makeDeps();
+    const list = makeRes();
+    await createAppAgentHandlers(deps).listFiles(manageReq({ params: { id: 'agent_x' } }), list);
+    expect(sent(list).body.data.map((f: Row) => f.id)).toEqual(['f-key', 'f-builder']);
+
+    const removed = makeRes();
+    await createAppAgentHandlers(deps).deleteFile(
+      manageReq({ params: { file_id: 'f-builder' } }),
+      removed,
+    );
+    expect(deps.removeAgentFile).toHaveBeenCalledWith({
+      agent_id: 'agent_x',
+      file_id: 'f-builder',
+    });
+    expect(deps.removeAppKeyRef).not.toHaveBeenCalled();
+    expect(sent(removed).body).toEqual({ id: 'f-builder', object: 'file', deleted: true });
+
+    const missing = makeRes();
+    await createAppAgentHandlers(deps).deleteFile(
+      manageReq({ params: { file_id: 'f-elsewhere' } }),
+      missing,
+    );
+    expect(sent(missing).status).toBe(404);
+    expect(deps.removeAgentFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not record uploads on the key', async () => {
+    const deps = makeDeps();
+    const res = makeRes();
+    await createAppAgentHandlers(deps).uploadFile(
+      manageReq({
+        body: { agent_id: 'agent_x' },
+        file: { path: '/tmp/x' },
+        file_id: 'f-new',
+      }),
+      res,
+    );
+    expect(sent(res).status).toBe(201);
+    expect(deps.addAppKeyRef).not.toHaveBeenCalled();
+  });
+
+  it('reads analytics through the dashboard handler, as the owner, for its one agent', async () => {
+    const deps = makeDeps();
+    const res = makeRes();
+    await createAppAgentHandlers(deps).analytics(
+      manageReq({ params: { id: 'agent_x' }, query: { days: '7', groupId: 'class-1' } }),
+      res,
+    );
+    expect(sent(res).body).toEqual({
+      query: { agentId: 'agent_x', days: '7', source: undefined },
+      user: 'prof',
+      agent: 'agent_x',
+    });
+
+    const admin = makeRes();
+    await createAppAgentHandlers(deps).analytics(
+      manageReq({ params: { id: 'agent_x' } }, { adminView: true }),
+      admin,
+    );
+    expect(sent(admin).body.query.view).toBe('admin');
+
+    const other = makeRes();
+    await createAppAgentHandlers(deps).analytics(
+      manageReq({ params: { id: 'agent_other' } }),
+      other,
+    );
+    expect(sent(other).status).toBe(404);
+    expect(deps.dashboard.analytics).toHaveBeenCalledTimes(2);
+  });
+
+  it("turns a dashboard error into the API's error shape", async () => {
+    const res = makeRes();
+    await createAppAgentHandlers(makeDeps()).topics(manageReq({ params: { id: 'agent_x' } }), res);
+    expect(sent(res).status).toBe(503);
+    expect(sent(res).body.error.message).toBe('No model configured for topics');
+  });
+
+  it('passes the conversation id, the student filter and the website body through', async () => {
+    const deps = makeDeps();
+    const one = makeRes();
+    await createAppAgentHandlers(deps).getConversation(
+      manageReq({ params: { id: 'agent_x', conversationId: 'c-1' } }),
+      one,
+    );
+    expect(sent(one).body.params).toMatchObject({ agent_id: 'agent_x', conversationId: 'c-1' });
+
+    const list = makeRes();
+    await createAppAgentHandlers(deps).listConversations(
+      manageReq({ params: { id: 'agent_x' }, query: { user_id: 'stu-1', cursor: 'c' } }),
+      list,
+    );
+    expect(sent(list).body.query).toEqual({ userId: 'stu-1', cursor: 'c' });
+
+    const site = makeRes();
+    await createAppAgentHandlers(deps).saveWebsite(
+      manageReq({ params: { id: 'agent_x' }, body: { url: 'https://example.edu/fin300' } }),
+      site,
+    );
+    expect(sent(site)).toEqual({
+      status: 201,
+      body: { body: { url: 'https://example.edu/fin300' }, agent: 'agent_x' },
+    });
+  });
+});
+
+describe('createAppKeyAuth with a management key', () => {
+  const manageKey = {
+    userId: 'prof',
+    keyId: 'mk-1',
+    name: 'Syllabus sync',
+    kind: 'manage',
+    agentId: 'agent_x',
+  };
+  const run = async (access?: 'member' | 'admin' | null) => {
+    const deps = {
+      validateAgentApiKey: jest.fn().mockResolvedValue(manageKey),
+      findUser: jest.fn().mockResolvedValue({ _id: 'prof', role: 'USER' }),
+      ...(access === undefined ? {} : { keyAgentAccess: jest.fn().mockResolvedValue(access) }),
+    };
+    const req = { headers: { authorization: 'Bearer sk-abc' } } as unknown as AppKeyRequest;
+    const res = makeRes();
+    const next = jest.fn();
+    await createAppKeyAuth(deps)(req, res, next);
+    return { req, res, next, deps };
+  };
+
+  it.each([
+    ['member', false],
+    ['admin', true],
+  ] as const)('scopes a %s to its one agent', async (access, adminView) => {
+    const { req, next, deps } = await run(access);
+    expect(next).toHaveBeenCalled();
+    expect(deps.keyAgentAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'prof' }),
+      'agent_x',
+    );
+    expect(req.appKey).toEqual({
+      id: 'mk-1',
+      name: 'Syllabus sync',
+      agentIds: ['agent_x'],
+      fileIds: [],
+      manage: true,
+      adminView,
+    });
+  });
+
+  it('refuses once its maker no longer manages the agent, or when nothing can check', async () => {
+    for (const access of [null, undefined]) {
+      const { res, next } = await run(access);
+      expect(next).not.toHaveBeenCalled();
+      expect(sent(res).status).toBe(401);
+      expect(sent(res).body.error.code).toBe('invalid_api_key');
+    }
   });
 });

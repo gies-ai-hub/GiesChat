@@ -1,6 +1,6 @@
 ---
 name: gieschat-agent-api
-description: Build an app on GiesChat through the GiesChat Agent API (OpenAI-compatible) - create GiesChat agents with an app key, upload their documents, and chat with them from the app's server, for anyone or for Illinois-signed-in students. Use when adding a GiesChat-powered chatbot or tutor to a site or app, creating or updating its agents, passing users or Illinois sign-in tokens, continuing conversations, or fixing its 400, 401, 404 or 429 errors.
+description: Build an app on GiesChat through the GiesChat Agent API (OpenAI-compatible) - create GiesChat agents with an app key, upload their documents, and chat with them from the app's server, for anyone or for Illinois-signed-in students; or manage one existing GiesChat agent with a dashboard key (prompt, documents, websites, analytics, transcripts). Use when adding a GiesChat-powered chatbot or tutor to a site or app, creating or updating its agents, scripting changes to an agent or reports on it, passing users or Illinois sign-in tokens, continuing conversations, or fixing its 400, 401, 403, 404 or 429 errors.
 ---
 
 # GiesChat Agent API
@@ -18,9 +18,9 @@ Ask the professor which kind of key they made. Both start with `sk-` and are sho
 
 - **App key** (most apps): made on GiesChat's **API keys** page (key icon in the left sidebar). This app
   creates its own agents with it and chats with any of them. Sections 1–4 below.
-- **Agent key**: made in the Agent dashboard's **API access** dialog for one agent the
-  professor built by hand (agent id: `agent_YOUR_AGENT_ID`). It can only chat with that
-  agent, always as a signed-in student. See "Agent keys" at the end.
+- **Dashboard key**: made in the Agent dashboard's **API access** dialog for one agent the
+  professor built there (agent id: `agent_YOUR_AGENT_ID`). Scripts use it to change that
+  agent and read how students use it. It can't chat. See "Dashboard keys" at the end.
 
 For an app key, also ask: **who can use the app?**
 
@@ -152,7 +152,8 @@ one student's token for another.
   a friendly "the tutor is resting until tomorrow" message; don't retry.
 - 300 chat calls a minute per key; 20 a minute per user or student (without `user`, only
   the key's limit applies).
-- 60 agent/document calls a minute per key; 20 uploads a minute.
+- 60 agent/document calls a minute per key; 20 uploads a minute (website saves count as
+  uploads).
 - Over a per-minute limit: `429 rate_limit_exceeded` with `Retry-After` in seconds. Show a
   short "try again in a minute" message rather than retrying in a loop.
 
@@ -170,21 +171,55 @@ Errors use the OpenAI shape `{"error": {"message", "type", "code"}}`.
 | 400 | `invalid_user` | `user` must be a string of 1 to 128 characters. |
 | 400 | `user_token_not_accepted` | Anyone key: send `user`, not a token. |
 | 401 | `invalid_user_token` | Illinois key: token missing, expired, not an ID token, or issued to a different Entra app. Decode it: `aud` must be the key's app id, `iss` must end in `/v2.0`, and it must have `oid`. |
-| 401 | `invalid_api_key` | Unknown or revoked key. Ask the professor for a new one. |
-| 401 | `app_key_required` | Agent and document calls need an app key. |
-| 404 | `agent_not_found` / `file_not_found` | This key didn't make that agent or upload that document. |
+| 401 | `invalid_api_key` | Unknown or revoked key, or (dashboard key) its agent was deleted or the person who made the key no longer manages it. Ask the professor for a new one. |
+| 401 | `app_key_required` | Agent and document calls need an app key or a dashboard key. |
+| 403 | `manage_key` | A dashboard key can't chat, create agents or delete its agent. Use an app key for an app. |
+| 404 | `agent_not_found` / `file_not_found` | This key didn't make that agent or upload that document, or (dashboard key) it isn't the key's own agent or one of its documents. |
 | 404 | `model_not_found` | In a chat, `model` must be one of this key's agents. |
 | 404 | `response_not_found` | Reading a past reply: wrong id, another key or user, or (anyone key) that `user` never chatted. Check `?user=`. |
 | 404 | `conversation_not_found` | Wrong id, or another key, agent or user. Start a new conversation. |
 | 429 | `daily_cap_reached` | The key used today's tokens; it resets at midnight Central. |
 | 429 | `rate_limit_exceeded` | Wait `Retry-After` seconds. |
 
-## Agent keys
+## Dashboard keys
 
-An agent key chats with `agent_YOUR_AGENT_ID` only, and every call sends
-`X-GiesChat-User-Token` (Illinois sign-in above). Leave `model` as the agent id, or send an
-allowed model id from `GET /models` to use another model for one call. It cannot create
-agents or upload documents.
+A dashboard key manages one existing agent, `agent_YOUR_AGENT_ID`, as the person who made
+the key (its author, a co-admin or an admin). It stops working as soon as that person no
+longer manages the agent. It never chats: chat calls answer `403 manage_key`.
+
+| Call | What it does |
+|---|---|
+| `GET /agents/agent_YOUR_AGENT_ID` | The agent, with all of its documents and website copies. |
+| `PATCH /agents/agent_YOUR_AGENT_ID` | Change the fields from section 2. Each change is saved as a new version, as in the builder. |
+| `GET /agents/agent_YOUR_AGENT_ID/files` | All of its documents. |
+| `POST /files` | Add a document (section 3). |
+| `DELETE /files/{file_id}` | Remove one of its documents or website copies. |
+| `POST /agents/agent_YOUR_AGENT_ID/websites` | Body `{"url": "https://..."}`: save, or refresh, a copy of up to 50 pages of that site under that address. Takes up to about 3 minutes; set a long timeout. |
+| `GET /agents/agent_YOUR_AGENT_ID/analytics?days=30` | The numbers the dashboard charts for this agent. Optional `source`: `gieschat`, `embed` or `api`. |
+| `GET /agents/agent_YOUR_AGENT_ID/topics?days=30` | What students ask: up to six topic labels with counts. |
+| `GET /agents/agent_YOUR_AGENT_ID/conversations` | Student conversations, newest first, 50 at a time. Pass the response's `nextCursor` as `?cursor=` for the next page, and `?user_id=` for one student. |
+| `GET /agents/agent_YOUR_AGENT_ID/conversations/{conversation_id}` | One conversation's messages. |
+
+Conversations answer `404` unless the professor has turned on **Transcripts** for the
+agent, and they name the student: keep them out of logs, and show them only to the
+professor. Analytics and topics never name a student.
+
+```python
+import os, requests
+
+BASE = "https://gieschat.azurewebsites.net/api/agents/v1"
+AGENT = "agent_YOUR_AGENT_ID"
+H = {"Authorization": f"Bearer {os.environ['GIESCHAT_API_KEY']}"}
+
+requests.patch(f"{BASE}/agents/{AGENT}", headers=H,
+               json={"instructions": open("prompt.md").read()}).raise_for_status()
+week = requests.get(f"{BASE}/agents/{AGENT}/analytics", headers=H, params={"days": 7})
+print(week.json())
+```
+
+Older dashboard keys, made before December 17, 2026, are **site keys**: they chat with the
+agent only, every call sends `X-GiesChat-User-Token` (Illinois sign-in above), and `model`
+is the agent id or an allowed model id. They still work; new ones can't be made.
 
 ## Before you call it done
 

@@ -2,7 +2,7 @@ import type { Response } from 'express';
 import type { IAgent } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types/http';
 import type { AdminApiKeyDeps } from './apiKeys';
-import { createAdminApiKeyHandlers } from './apiKeys';
+import { createAdminApiKeyHandlers, keyAgentAccess } from './apiKeys';
 
 jest.mock('@librechat/data-schemas', () => ({
   ...jest.requireActual('@librechat/data-schemas'),
@@ -28,6 +28,7 @@ function makeDeps(managed = ['agent_a']): AdminApiKeyDeps {
       createdAt: created,
       agentId: data.agentId,
       audience: data.audience,
+      kind: data.kind,
     })),
     listAgentApiKeysForAgents: jest.fn(async () => [
       {
@@ -76,6 +77,8 @@ describe('admin API key handlers', () => {
     expect(deps.listAgentApiKeysForAgents).toHaveBeenCalledWith(['agent_a']);
     expect(res.json.mock.calls[0][0].keys[0]).toMatchObject({
       id: KEY_ID,
+      kind: 'site',
+      audience: APP_ID,
       requestCount: 3,
       lastUsedAt: null,
       createdAt: created.toISOString(),
@@ -105,7 +108,7 @@ describe('admin API key handlers', () => {
     deps.isAgentAdmin = jest.fn(async () => true);
     const res = makeRes();
     await createAdminApiKeyHandlers(deps).createApiKey(
-      makeReq({ params: { agent_id: 'agent_a' }, body: { name: 'site', audience: APP_ID } }),
+      makeReq({ params: { agent_id: 'agent_a' }, body: { name: 'script' } }),
       res,
     );
     expect((deps.findAgents as jest.Mock).mock.calls[0][0]).not.toHaveProperty('$or');
@@ -113,9 +116,9 @@ describe('admin API key handlers', () => {
   });
 
   it.each([
-    [{ name: '', audience: APP_ID }, 'name'],
-    [{ name: 'x'.repeat(101), audience: APP_ID }, 'name'],
-    [{ name: 'site', audience: 'not-a-guid' }, 'audience'],
+    [{ name: '' }, 'name'],
+    [{ name: '   ' }, 'name'],
+    [{ name: 'x'.repeat(101) }, 'name'],
   ])('refuses %p', async (body, field) => {
     const res = makeRes();
     await createAdminApiKeyHandlers(makeDeps()).createApiKey(
@@ -126,10 +129,10 @@ describe('admin API key handlers', () => {
     expect(res.json.mock.calls[0][0].field).toBe(field);
   });
 
-  it('creates a key once, on a managed agent only', async () => {
+  it('creates a management key once, on a managed agent only, ignoring any audience', async () => {
     const deps = makeDeps();
     const res = makeRes();
-    const body = { name: ' BADM 350 site ', audience: APP_ID.toUpperCase() };
+    const body = { name: ' BADM 350 sync ', audience: APP_ID };
     await createAdminApiKeyHandlers(deps).createApiKey(
       makeReq({ params: { agent_id: 'agent_a' }, body }),
       res,
@@ -137,13 +140,13 @@ describe('admin API key handlers', () => {
     expect(res.status).toHaveBeenCalledWith(201);
     expect(deps.createAgentApiKey).toHaveBeenCalledWith({
       userId: 'prof',
-      name: 'BADM 350 site',
+      name: 'BADM 350 sync',
       agentId: 'agent_a',
-      audience: APP_ID,
+      kind: 'manage',
     });
     expect(res.json.mock.calls[0][0]).toMatchObject({
       key: 'sk-abcdefsecret',
-      apiKey: { agentId: 'agent_a', requestCount: 0 },
+      apiKey: { agentId: 'agent_a', kind: 'manage', audience: '', requestCount: 0 },
     });
 
     const other = makeRes();
@@ -171,5 +174,39 @@ describe('admin API key handlers', () => {
     );
     expect(bad.status).toHaveBeenCalledWith(404);
     expect(deps.deleteAgentApiKeyForAgents).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('keyAgentAccess', () => {
+  const agents = [
+    { id: 'agent_a', author: 'prof', coAdmins: [] },
+    { id: 'agent_b', author: 'other', coAdmins: ['prof'] },
+    { id: 'agent_c', author: 'other', coAdmins: [] },
+  ];
+  /** Honours the `$or` the real query sends, so an admin-only match is told apart. */
+  const findAgents = jest.fn(
+    async (filter: Record<string, unknown>) =>
+      agents
+        .filter((agent) => agent.id === filter.id)
+        .filter(
+          (agent) =>
+            filter.$or === undefined || agent.author === 'prof' || agent.coAdmins.includes('prof'),
+        ) as unknown as IAgent[],
+  );
+  const caller = { _id: 'prof' } as unknown as Parameters<typeof keyAgentAccess>[1];
+
+  it.each([
+    ['agent_a', false, 'member'],
+    ['agent_b', false, 'member'],
+    ['agent_c', false, null],
+    ['agent_c', true, 'admin'],
+    ['agent_gone', true, null],
+  ])('%s with admin=%s is %s', async (agentId, admin, expected) => {
+    const access = await keyAgentAccess(
+      { findAgents, isAgentAdmin: jest.fn(async () => admin) },
+      caller,
+      agentId,
+    );
+    expect(access).toBe(expected);
   });
 });

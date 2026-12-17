@@ -48,6 +48,29 @@ jest.mock('~/server/middleware', () => ({
     next();
   },
 }));
+/** The dashboard's handlers are tested in packages/api; here they echo what they were given. */
+jest.mock('~/server/routes/admin/usage', () => {
+  const echo = (name) =>
+    jest.fn(async (req, res) =>
+      res.status(200).json({
+        handler: name,
+        user: req.user.id,
+        params: req.params,
+        query: req.query,
+        body: req.body ?? null,
+      }),
+    );
+  return {
+    keyHandlers: {
+      analytics: echo('analytics'),
+      topics: echo('topics'),
+      listConversations: echo('listConversations'),
+      getTranscript: echo('getTranscript'),
+      saveWebsite: echo('saveWebsite'),
+    },
+    isAgentAdmin: jest.fn(async () => false),
+  };
+});
 jest.mock('~/server/controllers/ModelController', () => ({
   getModelsConfig: jest.fn(async () => ({ openAI: ['gpt-6-luna'] })),
 }));
@@ -199,7 +222,7 @@ it('refuses fields the API cannot set, and agents the key did not make', async (
   expect(missing.body.error.code).toBe('agent_not_found');
 });
 
-it('takes app keys only, and leaves other /v1 paths to the routers after it', async () => {
+it('takes app and management keys only, and leaves other /v1 paths to the routers after it', async () => {
   const perAgent = await db.createAgentApiKey({
     userId: professor._id,
     name: 'Old site key',
@@ -213,4 +236,119 @@ it('takes app keys only, and leaves other /v1 paths to the routers after it', as
 
   const passed = await request(app).get('/v1/models').set(auth()).expect(418);
   expect(passed.body).toEqual({ fellThrough: true });
+});
+
+describe('dashboard management keys', () => {
+  let agent;
+  let manageKey;
+  const manage = () => ({ Authorization: `Bearer ${manageKey.key}` });
+
+  beforeAll(async () => {
+    agent = await db.createAgent({
+      id: 'agent_dashboard_course',
+      name: 'FIN 300 tutor',
+      instructions: 'Coach, never answer outright.',
+      provider: 'openAI',
+      model: 'gpt-6-luna',
+      author: professor._id,
+      createdVia: 'dashboard',
+    });
+    manageKey = await db.createAgentApiKey({
+      userId: professor._id,
+      name: 'Syllabus sync',
+      agentId: agent.id,
+      kind: 'manage',
+    });
+  });
+
+  it('changes the prompt and documents of its existing agent, versioned like the builder', async () => {
+    const before = (await db.getAgent({ id: agent.id })).versions.length;
+    await request(app)
+      .patch(`/v1/agents/${agent.id}`)
+      .set(manage())
+      .send({ instructions: 'Coach with one hint at a time.' })
+      .expect(200);
+    const after = await db.getAgent({ id: agent.id });
+    expect(after.instructions).toBe('Coach with one hint at a time.');
+    expect(after.versions.length).toBe(before + 1);
+
+    const upload = await request(app)
+      .post('/v1/files')
+      .set(manage())
+      .field('agent_id', agent.id)
+      .attach('file', Buffer.from('Week 3 covers NPV.'), {
+        filename: 'week3.txt',
+        contentType: 'text/plain',
+      })
+      .expect(201);
+    const listed = await request(app).get(`/v1/agents/${agent.id}`).set(manage()).expect(200);
+    expect(listed.body.documents.map((doc) => doc.id)).toEqual([upload.body.id]);
+    await request(app).delete(`/v1/files/${upload.body.id}`).set(manage()).expect(200);
+    expect((await db.getAgent({ id: agent.id })).tool_resources.context.file_ids).toEqual([]);
+  });
+
+  it('never creates, deletes or reaches another agent', async () => {
+    const created = await request(app)
+      .post('/v1/agents')
+      .set(manage())
+      .send({ name: 'x', model: 'gpt-6-luna' })
+      .expect(403);
+    expect(created.body.error.code).toBe('manage_key');
+    await request(app).delete(`/v1/agents/${agent.id}`).set(manage()).expect(403);
+    expect(await db.getAgent({ id: agent.id })).not.toBeNull();
+    await request(app).get('/v1/agents/agent_builder_made').set(manage()).expect(404);
+  });
+
+  it("reads the dashboard's analytics, topics and transcripts as its maker, for its agent", async () => {
+    const analytics = await request(app)
+      .get(`/v1/agents/${agent.id}/analytics?days=7`)
+      .set(manage())
+      .expect(200);
+    expect(analytics.body).toMatchObject({
+      handler: 'analytics',
+      user: String(professor._id),
+      params: { agent_id: agent.id },
+      query: { agentId: agent.id, days: '7' },
+    });
+    const transcript = await request(app)
+      .get(`/v1/agents/${agent.id}/conversations/convo-1`)
+      .set(manage())
+      .expect(200);
+    expect(transcript.body.params).toMatchObject({ agent_id: agent.id, conversationId: 'convo-1' });
+    const site = await request(app)
+      .post(`/v1/agents/${agent.id}/websites`)
+      .set(manage())
+      .send({ url: 'https://example.edu/fin300' })
+      .expect(200);
+    expect(site.body).toMatchObject({
+      handler: 'saveWebsite',
+      body: { url: 'https://example.edu/fin300' },
+    });
+  });
+
+  it('stops working once its maker no longer manages the agent', async () => {
+    const coAdmin = await mongoose.models.User.create({
+      email: 'ta@example.edu',
+      name: 'Teaching Assistant',
+      username: 'ta',
+      provider: 'local',
+      role: 'USER',
+    });
+    await mongoose.models.Agent.updateOne(
+      { id: agent.id },
+      { $set: { coAdmins: [String(coAdmin._id)] } },
+    );
+    const taKey = await db.createAgentApiKey({
+      userId: coAdmin._id,
+      name: 'TA script',
+      agentId: agent.id,
+      kind: 'manage',
+    });
+    const ta = { Authorization: `Bearer ${taKey.key}` };
+    await request(app).get(`/v1/agents/${agent.id}`).set(ta).expect(200);
+
+    await mongoose.models.Agent.updateOne({ id: agent.id }, { $set: { coAdmins: [] } });
+    const refused = await request(app).get(`/v1/agents/${agent.id}`).set(ta).expect(401);
+    expect(refused.body.error.code).toBe('invalid_api_key');
+  });
 });

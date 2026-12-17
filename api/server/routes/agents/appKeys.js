@@ -12,6 +12,16 @@
  *   POST   /v1/files               upload a document (multipart: file, agent_id)
  *   GET    /v1/agents/:id/files    the documents this key uploaded to an agent
  *   DELETE /v1/files/:file_id      remove a document this key uploaded
+ *
+ * Dashboard management keys (made with the key icon on an /admin agent row) reach their one
+ * agent through the same routes, see and remove all of its documents, and never create or
+ * delete agents. Both kinds also read what the dashboard shows, through its own handlers:
+ *
+ *   GET    /v1/agents/:id/analytics                         usage, as on the dashboard
+ *   GET    /v1/agents/:id/topics                            what students ask
+ *   GET    /v1/agents/:id/conversations                     transcripts, when turned on
+ *   GET    /v1/agents/:id/conversations/:conversationId     one transcript
+ *   POST   /v1/agents/:id/websites                          add or refresh a website copy
  */
 const fs = require('fs').promises;
 const express = require('express');
@@ -22,6 +32,7 @@ const {
   callHandler,
   limiterCache,
   createAppKeyAuth,
+  keyAgentAccess,
   generateCheckAccess,
   createAppAgentHandlers,
   preAuthTenantMiddleware,
@@ -37,6 +48,7 @@ const { filterFile, processAgentFileUpload } = require('~/server/services/Files/
 const { getModelsConfig } = require('~/server/controllers/ModelController');
 const { createMulterInstance } = require('~/server/routes/files/multer');
 const { configMiddleware } = require('~/server/middleware');
+const { keyHandlers, isAgentAdmin } = require('~/server/routes/admin/usage');
 const db = require('~/models');
 
 const WINDOW_MS = 60 * 1000;
@@ -66,6 +78,8 @@ const uploadLimiter = keyLimiter('app_key_upload_limiter', 20);
 const appKeyAuth = createAppKeyAuth({
   validateAgentApiKey: db.validateAgentApiKey,
   findUser: db.findUser,
+  keyAgentAccess: (owner, agentId) =>
+    keyAgentAccess({ findAgents: db.getAgents, isAgentAdmin }, owner, agentId),
 });
 
 /** The builder's own gate for making agents, on the key's owner. */
@@ -97,6 +111,7 @@ const handlers = createAppAgentHandlers({
   removeAppKeyRef: db.removeAppKeyRef,
   /** The dashboard builder's limit (`DASHBOARD_DOCUMENT_LIMIT` in client Admin/Dashboard.tsx). */
   documentLimit: 100,
+  dashboard: keyHandlers,
 });
 
 const guard = [preAuthTenantMiddleware, appKeyAuth, configMiddleware, manageLimiter];
@@ -134,5 +149,11 @@ router.post(
   cleanUp(handlers.uploadFile),
 );
 router.delete('/files/:file_id', ...guard, handlers.deleteFile);
+router.get('/agents/:id/analytics', ...guard, handlers.analytics);
+router.get('/agents/:id/topics', ...guard, handlers.topics);
+router.get('/agents/:id/conversations', ...guard, handlers.listConversations);
+router.get('/agents/:id/conversations/:conversationId', ...guard, handlers.getConversation);
+/** A crawl plus a model pass per page: counted with uploads, not with quick setup calls. */
+router.post('/agents/:id/websites', ...guard, uploadLimiter, handlers.saveWebsite);
 
 module.exports = router;

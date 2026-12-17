@@ -36,7 +36,7 @@
   <h2>Two kinds of key</h2>
   <ul>
     <li><b>App key</b> (most apps): made on GiesChat's <b>API keys</b> page (the key icon in the left sidebar). Your app uses it to create its own agents and chat with any of them. Make one key per app. This page covers app keys first.</li>
-    <li><b>Agent key</b>: made in the Agent dashboard for one agent you built there by hand. See <a href="#agent-keys">Agent keys</a> at the end.</li>
+    <li><b>Dashboard key</b>: made in the Agent dashboard for one agent you already built there. Your own scripts use it to change that agent and read how students use it. It can't chat. See <a href="#dashboard-keys">Manage a dashboard agent</a> at the end.</li>
   </ul>
 
   <h2>1. Create an app key</h2>
@@ -151,7 +151,7 @@ follow_up = client.responses.create(
   <ul>
     <li><b>Daily cap</b>: each app key can use 1 million tokens a day (tokens in plus tokens out), counted in Central time. At the cap, chat calls answer <code>429 daily_cap_reached</code> until midnight Central. A call already running finishes. An admin can raise or lower one key's cap.</li>
     <li>300 chat calls a minute per key, and 20 a minute per user (per student, or per <code>user</code> value; without <code>user</code>, only the key's limit applies).</li>
-    <li>60 setup calls a minute per key (agents and documents), and 20 uploads a minute.</li>
+    <li>60 setup calls a minute per key (agents and documents), and 20 uploads a minute (saving a website counts as an upload).</li>
     <li>Over a per-minute limit, GiesChat answers <code>429 rate_limit_exceeded</code> with a <code>Retry-After</code> header in seconds.</li>
     <li>Tools that connect to other services (Canvas, Outlook and so on) are off for API calls. The agent answers from its instructions and documents.</li>
   </ul>
@@ -170,11 +170,12 @@ follow_up = client.responses.create(
       <tr><td>400</td><td style="white-space:nowrap"><code>invalid_user</code></td><td><code>user</code> must be text of 1 to 128 characters.</td></tr>
       <tr><td>400</td><td style="white-space:nowrap"><code>user_token_not_accepted</code></td><td>The key is an anyone key. Send <code>user</code> instead of a token, or edit the key to use Illinois sign-in.</td></tr>
       <tr><td>401</td><td style="white-space:nowrap"><code>invalid_user_token</code></td><td>The student token is missing, expired, or was issued to a different app than the key's. Get a fresh ID token, and check the key's app ID.</td></tr>
-      <tr><td>401</td><td style="white-space:nowrap"><code>invalid_api_key</code></td><td>The key is unknown or revoked, or (agent keys) its agent was deleted.</td></tr>
-      <tr><td>401</td><td style="white-space:nowrap"><code>app_key_required</code></td><td>Creating agents and uploading documents need an app key, not an agent key.</td></tr>
-      <tr><td>404</td><td style="white-space:nowrap"><code>agent_not_found</code></td><td>This key didn't make that agent.</td></tr>
-      <tr><td>404</td><td style="white-space:nowrap"><code>file_not_found</code></td><td>This key didn't upload that document.</td></tr>
-      <tr><td>404</td><td style="white-space:nowrap"><code>model_not_found</code></td><td>In a chat, <code>model</code> must be one of the key's agents (or, for an agent key, an allowed model).</td></tr>
+      <tr><td>401</td><td style="white-space:nowrap"><code>invalid_api_key</code></td><td>The key is unknown or revoked, or (dashboard keys) its agent was deleted or the person who made the key no longer manages it.</td></tr>
+      <tr><td>401</td><td style="white-space:nowrap"><code>app_key_required</code></td><td>Creating agents and uploading documents need an app key or a dashboard key, not an older site key.</td></tr>
+      <tr><td>403</td><td style="white-space:nowrap"><code>manage_key</code></td><td>A dashboard key can't chat, create agents or delete its agent. To use an agent in an app, make an app key.</td></tr>
+      <tr><td>404</td><td style="white-space:nowrap"><code>agent_not_found</code></td><td>This key didn't make that agent, or (dashboard keys) it isn't the key's own agent.</td></tr>
+      <tr><td>404</td><td style="white-space:nowrap"><code>file_not_found</code></td><td>This key didn't upload that document, or (dashboard keys) it isn't on the key's agent.</td></tr>
+      <tr><td>404</td><td style="white-space:nowrap"><code>model_not_found</code></td><td>In a chat, <code>model</code> must be one of the key's agents (or, for an older site key, an allowed model).</td></tr>
       <tr><td>404</td><td style="white-space:nowrap"><code>response_not_found</code></td><td>Reading a past reply: the id is wrong, another key or user started it, or (anyone keys) that <code>user</code> has never chatted. Check the <code>?user=</code> value.</td></tr>
       <tr><td>404</td><td style="white-space:nowrap"><code>conversation_not_found</code></td><td>The conversation id is wrong, or it belongs to another key, agent or user. Start a new conversation.</td></tr>
       <tr><td>429</td><td style="white-space:nowrap"><code>daily_cap_reached</code></td><td>The key used today's tokens. Calls work again after midnight Central time.</td></tr>
@@ -189,7 +190,7 @@ follow_up = client.responses.create(
   </ul>
 
   <h2 id="illinois-sign-in">Illinois sign-in</h2>
-  <p>For an Illinois sign-in key (or an agent key), register your app in Microsoft Entra in the University of Illinois directory and add Illinois sign-in with any standard library (for example MSAL). Then:</p>
+  <p>For an Illinois sign-in key (or an older site key), register your app in Microsoft Entra in the University of Illinois directory and add Illinois sign-in with any standard library (for example MSAL). Then:</p>
   <ul>
     <li>Ask for the scopes <code>openid profile email</code>. GiesChat needs the <code>oid</code> claim, which Microsoft only includes with <code>profile</code>.</li>
     <li>Use the v2.0 sign-in endpoint (the default in current libraries).</li>
@@ -197,8 +198,30 @@ follow_up = client.responses.create(
   </ul>
   <p>After a student signs in, your library gives you their <b>ID token</b>. That is what you send to GiesChat. ID tokens expire after about an hour, so get a fresh one when it runs out.</p>
 
-  <h2 id="agent-keys">Agent keys</h2>
-  <p>To connect a site to one agent you built by hand in the Agent dashboard: hover the agent, choose the key icon (<b>API access</b>), then <b>New key</b>, with the site's Entra app ID. An agent key chats with that agent only, always as a signed-in student (the <code>X-GiesChat-User-Token</code> header is required). Leave <code>model</code> out or set it to the agent's id to use the builder's model, or send an allowed model's id to use another one for that call. Agent keys can't create agents or upload documents. Revoke them in the same dialog; deleting the agent also deletes its keys.</p>
+  <h2 id="dashboard-keys">Manage a dashboard agent</h2>
+  <p>A dashboard key lets a script change one agent you built in the Agent dashboard, and read how students use it, without opening GiesChat. To make one, hover the agent, choose the key icon (<b>API access</b>), then <b>New key</b>. Authors, co-admins and admins can make one. The key acts as the person who made it, and stops working once they no longer manage the agent. It never chats with the agent; for that, make an app key.</p>
+  <table>
+    <thead><tr><th scope="col">Call</th><th scope="col">What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /agents/{id}</code></td><td>The agent, with all of its documents and website copies.</td></tr>
+      <tr><td><code>PATCH /agents/{id}</code></td><td>Change the fields in step 2. Each change is saved as a new version, as in the builder.</td></tr>
+      <tr><td><code>GET /agents/{id}/files</code></td><td>All of its documents, including ones added in the builder.</td></tr>
+      <tr><td><code>POST /files</code></td><td>Add a document, as in step 3.</td></tr>
+      <tr><td><code>DELETE /files/{file_id}</code></td><td>Remove one of its documents or website copies.</td></tr>
+      <tr><td><code>POST /agents/{id}/websites</code></td><td>With <code>{"url": "https://..."}</code>, save a copy of up to 50 pages of that site, or refresh the copy already saved. It can take up to 3 minutes.</td></tr>
+      <tr><td><code>GET /agents/{id}/analytics?days=30</code></td><td>The numbers the dashboard charts. Add <code>source=gieschat</code>, <code>embed</code> or <code>api</code> to count one source only.</td></tr>
+      <tr><td><code>GET /agents/{id}/topics?days=30</code></td><td>What students ask: up to six topics with counts.</td></tr>
+      <tr><td><code>GET /agents/{id}/conversations</code></td><td>Student conversations, newest first, 50 at a time. Pass <code>nextCursor</code> back as <code>?cursor=</code> for more, and <code>?user_id=</code> for one student.</td></tr>
+      <tr><td><code>GET /agents/{id}/conversations/{conversation_id}</code></td><td>One conversation's messages.</td></tr>
+    </tbody>
+  </table>
+  <p>Conversations are readable only while <b>Transcripts</b> is on for the agent (in the builder), and they name the student, so keep them private. Analytics and topics never name a student.</p>
+<pre><code>curl https://gieschat.azurewebsites.net/api/agents/v1/agents/agent_abc123 \
+  -X PATCH \
+  -H "Authorization: Bearer $GIESCHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"instructions": "You are the BADM 350 course assistant..."}'</code></pre>
+  <p><b>Older site keys.</b> Dashboard keys made before December 17, 2026 let a site chat with the agent as signed-in students, with the <code>X-GiesChat-User-Token</code> header (see <a href="#illinois-sign-in">Illinois sign-in</a>). They still work and are marked "Site · old" in the dialog; new ones can't be made. Revoke any key in the same dialog; deleting the agent also deletes its keys.</p>
 
   <div class="callout"><b>App keys are new in December 2026.</b> If something doesn't work, tell us with the bug button. See <a href="use-issues.html">Reporting an issue</a>.</div>
 </main>

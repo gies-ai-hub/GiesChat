@@ -757,6 +757,12 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
    * `?view=admin` lists every owner's agents. `true` for a `manage:agents` holder, `false`
    * when the view was not asked for, `null` when it was asked for by anyone else.
    */
+  /** `?agentId=` narrows analytics and topics to one agent in scope; absent means all of them. */
+  const oneAgent = (req: ServerRequest): string | undefined =>
+    typeof req.query.agentId === 'string' && req.query.agentId !== ''
+      ? req.query.agentId
+      : undefined;
+
   async function adminViewOf(req: ServerRequest, user: IUser): Promise<boolean | null> {
     if (req.query.view !== 'admin') {
       return false;
@@ -1057,7 +1063,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
         return res.status(404).json({ error: 'Group not found' });
       }
 
-      const agents = await findScopedAgents(caller, undefined, undefined, admin);
+      const agents = await findScopedAgents(caller, oneAgent(req), undefined, admin);
       const agentIds = agents.map((agent) => agent.id);
       const match = await resolveSourceMatch(req.query.source, agentIds, findGuestIds);
       if (match === null) {
@@ -1106,7 +1112,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
       }
       const [scope, agents, llm] = await Promise.all([
         resolveMemberScope(rawGroupId),
-        findScopedAgents(caller, undefined, undefined, admin),
+        findScopedAgents(caller, oneAgent(req), undefined, admin),
         resolveTopicsModel(),
       ]);
       if (!scope.found) {

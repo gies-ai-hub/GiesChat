@@ -5,8 +5,11 @@ interface AgentKeyScope {
   agentId?: string;
   /** The site's Entra app (client) id; the key accepts only student ID tokens issued to it. */
   audience?: string;
-  /** `app`: one key per app, reaching the agents it created (`agentIds`). */
-  kind?: 'app';
+  /**
+   * `app`: one key per app, reaching the agents it created (`agentIds`). `manage`: a dashboard
+   * key that edits and reads its one agent (`agentId`) and never chats.
+   */
+  kind?: 'app' | 'manage';
 }
 
 /** App keys only. */

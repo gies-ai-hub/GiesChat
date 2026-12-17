@@ -177,4 +177,17 @@ router.post(
   }),
 );
 
+/**
+ * The dashboard's handlers, which dashboard management keys run as the key's owner
+ * (routes/agents/appKeys.js), so a key reads exactly what the dashboard shows.
+ */
+router.keyHandlers = {
+  analytics: handlers.listAgentAnalytics,
+  topics: handlers.listAgentTopics,
+  listConversations: transcriptHandlers.listConversations,
+  getTranscript: transcriptHandlers.getTranscript,
+  saveWebsite: handlers.saveAgentWebsite,
+};
+router.isAgentAdmin = isAgentAdmin;
+
 module.exports = router;

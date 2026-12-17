@@ -13,7 +13,7 @@ export interface IAgentApiKey extends Document {
   agentId?: string;
   audience?: string;
   requestCount?: number;
-  kind?: 'app';
+  kind?: 'app' | 'manage';
   agentIds?: string[];
   fileIds?: string[];
   dailyTokenCap?: number;
@@ -69,10 +69,14 @@ const agentApiKeySchema: Schema<IAgentApiKey> = new Schema(
       type: Number,
       default: 0,
     },
-    /** `app` = one key per app, reaching the agents it made; absent on the other two kinds. */
+    /**
+     * `app` = one key per app, reaching the agents it made. `manage` = a dashboard key that
+     * edits and reads its one agent (`agentId`) and never chats. Absent on upstream per-user
+     * keys and on the older dashboard site keys (those carry `audience`).
+     */
     kind: {
       type: String,
-      enum: ['app'],
+      enum: ['app', 'manage'],
     },
     /** App keys: the agents this key created, and the documents it uploaded. */
     agentIds: {

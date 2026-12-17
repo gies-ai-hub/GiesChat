@@ -37,6 +37,47 @@ const NAME_MAX = 100;
 export const APP_ID_PATTERN: RegExp =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Dashboard agents the caller may hold keys on: as author or co-admin, or any of them with
+ * `manage:agents` when asking about one agent (`agentId`) or for the Admin view (`all`).
+ * Collaborators and EDIT shares never do. A management key re-checks its maker against this
+ * on every call, because its routes run the builder's handlers without the ACL middleware.
+ */
+export async function findKeyAgentIds(
+  deps: Pick<AdminApiKeyDeps, 'findAgents' | 'isAgentAdmin'>,
+  caller: IUser,
+  agentId?: string,
+  all = false,
+): Promise<string[]> {
+  const callerId = String(caller._id);
+  const admin = (agentId !== undefined || all) && (await deps.isAgentAdmin(caller));
+  const agents = await deps.findAgents(
+    {
+      createdVia: DASHBOARD_ORIGIN,
+      draftOf: { $exists: false },
+      ...(agentId === undefined ? {} : { id: agentId }),
+      ...(admin ? {} : { $or: [{ author: callerId }, { coAdmins: callerId }] }),
+    },
+    'id',
+  );
+  return agents.map((agent) => agent.id);
+}
+
+/** A management key's per-call check: its maker as author or co-admin, as an admin, or neither. */
+export async function keyAgentAccess(
+  deps: Pick<AdminApiKeyDeps, 'findAgents' | 'isAgentAdmin'>,
+  caller: IUser,
+  agentId: string,
+): Promise<'member' | 'admin' | null> {
+  const notAdmin = async () => false;
+  const [own] = await findKeyAgentIds({ ...deps, isAgentAdmin: notAdmin }, caller, agentId);
+  if (own !== undefined) {
+    return 'member';
+  }
+  const [any] = await findKeyAgentIds(deps, caller, agentId);
+  return any === undefined ? null : 'admin';
+}
+
 const iso = (date?: Date | null): string | null => (date ? new Date(date).toISOString() : null);
 
 export function toApiKeyItem(key: AgentApiKeyListItem): AdminAgentApiKey {
@@ -45,6 +86,7 @@ export function toApiKeyItem(key: AgentApiKeyListItem): AdminAgentApiKey {
     agentId: key.agentId ?? '',
     name: key.name,
     keyPrefix: key.keyPrefix,
+    kind: key.kind === 'manage' ? 'manage' : 'site',
     audience: key.audience ?? '',
     lastUsedAt: iso(key.lastUsedAt),
     requestCount: key.requestCount ?? 0,
@@ -53,25 +95,8 @@ export function toApiKeyItem(key: AgentApiKeyListItem): AdminAgentApiKey {
 }
 
 export function createAdminApiKeyHandlers(deps: AdminApiKeyDeps): AdminApiKeyHandlers {
-  /**
-   * Keys are an author/co-admin decision. Collaborators and EDIT shares can see an agent's
-   * analytics but never mint or revoke its keys. A `manage:agents` admin reaches every
-   * agent by id; the list covers every agent only in the Admin view (`all`).
-   */
-  async function managedAgentIds(caller: IUser, agentId?: string, all = false): Promise<string[]> {
-    const callerId = String(caller._id);
-    const admin = (agentId !== undefined || all) && (await deps.isAgentAdmin(caller));
-    const agents = await deps.findAgents(
-      {
-        createdVia: DASHBOARD_ORIGIN,
-        draftOf: { $exists: false },
-        ...(agentId === undefined ? {} : { id: agentId }),
-        ...(admin ? {} : { $or: [{ author: callerId }, { coAdmins: callerId }] }),
-      },
-      'id',
-    );
-    return agents.map((agent) => agent.id);
-  }
+  const managedAgentIds = (caller: IUser, agentId?: string, all = false) =>
+    findKeyAgentIds(deps, caller, agentId, all);
 
   async function listApiKeys(req: ServerRequest, res: Response): Promise<Response> {
     if (req.user == null) {
@@ -100,18 +125,12 @@ export function createAdminApiKeyHandlers(deps: AdminApiKeyDeps): AdminApiKeyHan
     if (req.user == null) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
-    const body = (req.body ?? {}) as { name?: unknown; audience?: unknown };
+    const body = (req.body ?? {}) as { name?: unknown };
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     if (name === '' || name.length > NAME_MAX) {
       return res
         .status(400)
         .json({ error: `Name must be 1 to ${NAME_MAX} characters`, field: 'name' });
-    }
-    const audience = typeof body.audience === 'string' ? body.audience.trim().toLowerCase() : '';
-    if (!APP_ID_PATTERN.test(audience)) {
-      return res
-        .status(400)
-        .json({ error: 'Audience must be an Entra application (client) id', field: 'audience' });
     }
     try {
       const [managed] = await managedAgentIds(req.user, agentId);
@@ -122,7 +141,7 @@ export function createAdminApiKeyHandlers(deps: AdminApiKeyDeps): AdminApiKeyHan
         userId: String(req.user._id),
         name,
         agentId,
-        audience,
+        kind: 'manage',
       });
       return res
         .status(201)

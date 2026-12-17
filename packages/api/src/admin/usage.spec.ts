@@ -718,6 +718,24 @@ describe('createAdminUsageHandlers', () => {
       expect(agentIds).toEqual(expect.arrayContaining(['agent_gamma']));
     });
 
+    it('narrows analytics and topics to one agent with ?agentId=', async () => {
+      const deps = createDeps(adminWorld());
+      asAdmin(deps);
+      const query = { view: 'admin', agentId: 'agent_gamma' };
+      const analytics = createReqRes({ query });
+      await createAdminUsageHandlers(deps).listAgentAnalytics(analytics.req, analytics.res);
+      const [{ agentIds }] = deps.aggregateAgentAnalytics.mock.calls[0] as [{ agentIds: string[] }];
+      expect(agentIds).toEqual(['agent_gamma']);
+
+      deps.findAgents.mockClear();
+      const topics = createReqRes({ query });
+      await createAdminUsageHandlers(deps).listAgentTopics(topics.req, topics.res);
+      expect(deps.findAgents).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'agent_gamma' }),
+        expect.anything(),
+      );
+    });
+
     it('lets an admin set people on someone else’s agent, never giving its author a role', async () => {
       const gammaOwned = mockAgent({ id: 'agent_gamma', name: 'Gamma', author: otherAuthorId });
       const deps = createDeps({ ...adminWorld(), agents: [gammaOwned] });

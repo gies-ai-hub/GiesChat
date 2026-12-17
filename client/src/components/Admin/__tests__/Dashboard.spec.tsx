@@ -699,6 +699,7 @@ describe('AdminDashboard', () => {
       const revokeButton = await screen.findByRole('button', { name: 'Revoke key BADM 350 site' });
       mockGetAdminApiKeys.mockResolvedValue({ keys: [] });
       await userEvent.click(revokeButton);
+      await userEvent.click(screen.getByRole('button', { name: 'Revoke key' }));
 
       await waitFor(() =>
         expect(mockGetAdminAgentAnalytics).toHaveBeenLastCalledWith(

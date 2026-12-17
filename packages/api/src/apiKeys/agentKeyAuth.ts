@@ -434,9 +434,10 @@ export function createAgentKeyGuest(
 }
 
 /**
- * Dashboard per-agent keys and app keys. Anything else (no bearer, an unknown key, an
- * upstream per-user key) falls through to upstream auth, which `interface.remoteAgents`
- * keeps switched off.
+ * Dashboard site keys and app keys. A dashboard management key is refused: it edits and
+ * reads its agent and never chats. Anything else (no bearer, an unknown key, an upstream
+ * per-user key) falls through to upstream auth, which `interface.remoteAgents` keeps
+ * switched off.
  */
 export function createAgentKeyAuth(deps: AgentKeyAuthDeps): AgentKeyMiddleware {
   return async (req, res, next) => {
@@ -448,6 +449,15 @@ export function createAgentKeyAuth(deps: AgentKeyAuthDeps): AgentKeyMiddleware {
       const key = await deps.validateAgentApiKey(header.slice(7).trim());
       if (key?.kind === 'app') {
         return await authenticateAppKey(deps, key, req, res, next);
+      }
+      if (key?.kind === 'manage') {
+        return sendApiError(
+          res,
+          403,
+          'manage_key',
+          "This key manages its agent and can't chat with it. To chat with an agent from an app, make a key on GiesChat's API keys page.",
+          'permission_error',
+        );
       }
       if (key?.agentId == null) {
         return next();

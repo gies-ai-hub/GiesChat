@@ -6,7 +6,7 @@ export { createAdminSkillsSyncAccess, createAdminSkillsSyncHandlers } from './sk
 export { createAdminUsersHandlers } from './users';
 export { createAdminAuditLogHandlers } from './auditLog';
 export { createAdminUsageHandlers, setCoAdminAccess } from './usage';
-export { createAdminApiKeyHandlers } from './apiKeys';
+export { createAdminApiKeyHandlers, findKeyAgentIds, keyAgentAccess } from './apiKeys';
 export { createTranscriptHandlers, transcriptText } from './transcripts';
 export type { TranscriptDeps } from './transcripts';
 export type { AdminApiKeyDeps, AdminApiKeyHandlers } from './apiKeys';

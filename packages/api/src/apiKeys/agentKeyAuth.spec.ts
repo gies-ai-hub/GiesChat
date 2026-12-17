@@ -144,6 +144,25 @@ describe('createAgentKeyAuth', () => {
     expect(req.agentKey?.requestedModel).toBeNull();
   });
 
+  it('refuses a dashboard management key: it manages its agent and never chats', async () => {
+    const deps = makeDeps({
+      validateAgentApiKey: jest.fn().mockResolvedValue({
+        userId: 'prof',
+        keyId: 'mk-1',
+        name: 'Syllabus sync',
+        agentId: 'agent_a',
+        kind: 'manage',
+      }),
+    });
+    const res = makeRes();
+    const next = jest.fn();
+    await createAgentKeyAuth(deps)(makeReq({ model: 'agent_a', input: 'hi' }), res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(errorCode(res)).toBe('manage_key');
+    expect(deps.verifyUserToken).not.toHaveBeenCalled();
+  });
+
   it('refuses another agent', async () => {
     const res = makeRes();
     await createAgentKeyAuth(makeDeps())(makeReq({ model: 'agent_other' }), res, jest.fn());

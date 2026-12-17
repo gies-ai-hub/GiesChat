@@ -238,6 +238,8 @@ export type AdminUsageParams = {
   days?: number;
   /** `gieschat`, `embed`, `api`, or one API key's id. Read by the analytics and topics endpoints. */
   source?: string;
+  /** One agent in scope. Read by the analytics and topics endpoints; absent means all of them. */
+  agentId?: string;
   /** `admin` lists every owner's dashboard agents; 403 without `manage:agents`. */
   view?: AdminDashboardView;
 };
@@ -251,7 +253,12 @@ export type AdminAgentApiKey = {
   name: string;
   /** First characters of the key, for recognising it; the key itself is never stored. */
   keyPrefix: string;
-  /** The site's Entra app (client) id; the key accepts only student ID tokens issued to it. */
+  /**
+   * `manage`: edits and reads this agent from a script, never chats. `site`: an older key that
+   * lets a course site chat as signed-in students; still honoured, no longer made.
+   */
+  kind: 'manage' | 'site';
+  /** Site keys only: the site's Entra app (client) id. Empty on management keys. */
   audience: string;
   lastUsedAt: string | null;
   requestCount: number;
@@ -260,7 +267,7 @@ export type AdminAgentApiKey = {
 
 export type AdminApiKeysResponse = { keys: AdminAgentApiKey[] };
 
-export type AdminApiKeyCreateParams = { name: string; audience: string };
+export type AdminApiKeyCreateParams = { name: string };
 
 /** `key` is the full secret. It is returned here, once, and never again. */
 export type AdminApiKeyCreateResponse = { key: string; apiKey: AdminAgentApiKey };

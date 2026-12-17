@@ -29,6 +29,7 @@ function toListItem(key: IAgentApiKey): AgentApiKeyListItem {
     createdAt: key.createdAt,
     agentId: key.agentId,
     audience: key.audience,
+    kind: key.kind,
     requestCount: key.requestCount ?? 0,
   };
 }
@@ -145,6 +146,7 @@ export function createAgentApiKeyMethods(mongoose: typeof import('mongoose')): {
         name: keyDoc.name,
         agentId: keyDoc.agentId,
         audience: keyDoc.audience,
+        ...(keyDoc.kind === 'manage' ? { kind: keyDoc.kind } : {}),
         ...(keyDoc.kind === 'app'
           ? {
               kind: keyDoc.kind,

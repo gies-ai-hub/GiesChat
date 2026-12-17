@@ -22,6 +22,10 @@ export interface AppKeyScope {
   name: string;
   agentIds: string[];
   fileIds: string[];
+  /** A dashboard management key: its one agent and every document on it; no create or delete. */
+  manage?: boolean;
+  /** Its maker reaches the agent only through `manage:agents`, so dashboard reads use the Admin view. */
+  adminView?: boolean;
 }
 
 export interface AppKeyRequest extends Request {
@@ -33,6 +37,18 @@ export interface AppKeyRequest extends Request {
 }
 
 type Handler = (req: AppKeyRequest, res: Response) => Promise<unknown>;
+
+/** The dashboard's own handlers, run with the key's owner as `req.user`. */
+export interface AppKeyDashboardHandlers {
+  analytics: Handler;
+  topics: Handler;
+  listConversations: Handler;
+  getTranscript: Handler;
+  saveWebsite: Handler;
+}
+
+/** How a person manages one dashboard agent: as author or co-admin, through `manage:agents`, or not. */
+export type KeyAgentAccess = 'member' | 'admin' | null;
 type Row = Record<string, unknown>;
 type AgentRow = Row & { id: string; tool_resources?: { context?: { file_ids?: string[] } } };
 type FileRow = Row & { file_id: string };
@@ -51,6 +67,7 @@ export interface AppAgentDeps {
   removeAppKeyRef: (keyId: string, field: 'agentIds' | 'fileIds', id: string) => Promise<void>;
   /** Documents one agent may hold: the dashboard builder's own limit, enforced here on the server. */
   documentLimit: number;
+  dashboard: AppKeyDashboardHandlers;
 }
 
 function fail(
@@ -169,7 +186,12 @@ export function createAppAgentHandlers(
   | 'deleteAgent'
   | 'uploadFile'
   | 'listFiles'
-  | 'deleteFile',
+  | 'deleteFile'
+  | 'analytics'
+  | 'topics'
+  | 'listConversations'
+  | 'getConversation'
+  | 'saveWebsite',
   (req: AppKeyRequest, res: Response) => Promise<Response>
 > {
   const scope = (req: AppKeyRequest): AppKeyScope => req.appKey as AppKeyScope;
@@ -182,8 +204,18 @@ export function createAppAgentHandlers(
     return deps.getAgent({ id });
   }
 
-  const notFound = (res: Response, id: unknown) =>
-    fail(res, 404, 'agent_not_found', `No agent ${String(id)} was made with this key`);
+  const notFound = (req: AppKeyRequest, res: Response, id: unknown) =>
+    fail(
+      res,
+      404,
+      'agent_not_found',
+      scope(req).manage
+        ? `This key only works with its own agent, ${scope(req).agentIds[0]}`
+        : `No agent ${String(id)} was made with this key`,
+    );
+
+  const manageOnly = (res: Response, message: string) =>
+    fail(res, 403, 'manage_key', message, { type: 'permission_error' });
 
   async function allowedModel(req: AppKeyRequest, model: unknown): Promise<AllowedModel | null> {
     const providers = (req.config?.endpoints?.agents?.allowedProviders ?? []) as string[];
@@ -233,14 +265,66 @@ export function createAppAgentHandlers(
       body,
     }) as unknown as AppKeyRequest;
 
+  /** An app key sees the documents it uploaded; a management key sees all of its agent's. */
   async function keyDocuments(req: AppKeyRequest, agent: AgentRow): Promise<FileRow[]> {
-    const own = new Set(scope(req).fileIds);
-    const ids = (agent.tool_resources?.[CONTEXT]?.file_ids ?? []).filter((id) => own.has(id));
+    const own = scope(req).manage ? null : new Set(scope(req).fileIds);
+    const ids = (agent.tool_resources?.[CONTEXT]?.file_ids ?? []).filter(
+      (id) => own == null || own.has(id),
+    );
     return ids.length > 0 ? deps.getFiles({ file_id: { $in: ids } }) : [];
   }
 
+  const text = (value: unknown): string | undefined =>
+    typeof value === 'string' ? value : undefined;
+
+  /**
+   * A dashboard handler on one of the key's agents, run as its owner. Its own scope check
+   * still applies, and `view=admin` is added when the owner manages the agent only as an admin.
+   */
+  function viaDashboard(
+    pick: (handlers: AppKeyDashboardHandlers) => Handler,
+    query: (req: AppKeyRequest) => Record<string, string | undefined>,
+    label: string,
+    withBody = false,
+  ) {
+    return async (req: AppKeyRequest, res: Response): Promise<Response> => {
+      try {
+        const agent = await ownAgent(req, req.params.id);
+        if (agent == null) {
+          return notFound(req, res, req.params.id);
+        }
+        const ownerReq = asOwner(
+          req,
+          { ...req.params, agent_id: agent.id },
+          withBody ? (req.body as Row) : undefined,
+        );
+        ownerReq.query = {
+          ...query(req),
+          ...(scope(req).adminView ? { view: 'admin' } : {}),
+        } as AppKeyRequest['query'];
+        const { status, body } = await callHandler(pick(deps.dashboard), ownerReq);
+        return status < 400 ? res.status(status).json(body) : builderError(res, status, body);
+      } catch (error) {
+        logger.error(`[appAgents] ${label} error:`, error);
+        return fail(res, 500, 'internal_error', `Could not ${label}`);
+      }
+    };
+  }
+
+  const usageQuery = (req: AppKeyRequest) => ({
+    agentId: req.params.id,
+    days: text(req.query.days),
+    source: text(req.query.source),
+  });
+
   return {
     async createAgent(req, res) {
+      if (scope(req).manage) {
+        return manageOnly(
+          res,
+          "A dashboard key works on its own agent and can't create agents. Make an app key on the API keys page.",
+        );
+      }
       try {
         const body = await builderBody(req, res);
         if (body == null) {
@@ -278,7 +362,7 @@ export function createAppAgentHandlers(
       try {
         const agent = await ownAgent(req, req.params.id);
         if (agent == null) {
-          return notFound(res, req.params.id);
+          return notFound(req, res, req.params.id);
         }
         return res.json(publicAgent(agent, await keyDocuments(req, agent)));
       } catch (error) {
@@ -290,7 +374,7 @@ export function createAppAgentHandlers(
     async updateAgent(req, res) {
       try {
         if ((await ownAgent(req, req.params.id)) == null) {
-          return notFound(res, req.params.id);
+          return notFound(req, res, req.params.id);
         }
         const body = await builderBody(req, res);
         if (body == null) {
@@ -310,10 +394,16 @@ export function createAppAgentHandlers(
     },
 
     async deleteAgent(req, res) {
+      if (scope(req).manage) {
+        return manageOnly(
+          res,
+          "A dashboard key can't delete its agent. Delete it on the Agent dashboard.",
+        );
+      }
       try {
         const id = req.params.id;
         if ((await ownAgent(req, id)) == null) {
-          return notFound(res, id);
+          return notFound(req, res, id);
         }
         const { status, body } = await callHandler(deps.builder.delete, asOwner(req, { id }));
         if (status !== 200) {
@@ -331,7 +421,7 @@ export function createAppAgentHandlers(
       const agentId = (req.body as Row | undefined)?.agent_id;
       const agent = await ownAgent(req, agentId);
       if (agent == null) {
-        return notFound(res, agentId);
+        return notFound(req, res, agentId);
       }
       const documents = agent.tool_resources?.[CONTEXT]?.file_ids?.length ?? 0;
       if (documents >= deps.documentLimit) {
@@ -366,7 +456,9 @@ export function createAppAgentHandlers(
         return builderError(res, status, body);
       }
       const file = body as FileRow;
-      await deps.addAppKeyRef(scope(req).id, 'fileIds', file.file_id);
+      if (!scope(req).manage) {
+        await deps.addAppKeyRef(scope(req).id, 'fileIds', file.file_id);
+      }
       return res.status(201).json({ ...publicFile(file), agent_id: agentId });
     },
 
@@ -374,7 +466,7 @@ export function createAppAgentHandlers(
       try {
         const agent = await ownAgent(req, req.params.id);
         if (agent == null) {
-          return notFound(res, req.params.id);
+          return notFound(req, res, req.params.id);
         }
         const files = await keyDocuments(req, agent);
         return res.json({ object: 'list', data: files.map(publicFile) });
@@ -387,6 +479,20 @@ export function createAppAgentHandlers(
     async deleteFile(req, res) {
       try {
         const fileId = req.params.file_id;
+        if (scope(req).manage) {
+          const [agentId] = scope(req).agentIds;
+          const agent = await deps.getAgent({ id: agentId });
+          if (!agent?.tool_resources?.[CONTEXT]?.file_ids?.includes(fileId)) {
+            return fail(
+              res,
+              404,
+              'file_not_found',
+              `No document ${String(fileId)} is on this key's agent`,
+            );
+          }
+          await deps.removeAgentFile({ agent_id: agentId, file_id: fileId });
+          return res.json({ id: fileId, object: 'file', deleted: true });
+        }
         if (typeof fileId !== 'string' || !scope(req).fileIds.includes(fileId)) {
           return fail(
             res,
@@ -408,23 +514,47 @@ export function createAppAgentHandlers(
         return fail(res, 500, 'internal_error', 'Could not remove the document');
       }
     },
+
+    analytics: viaDashboard((d) => d.analytics, usageQuery, 'read the analytics'),
+    topics: viaDashboard((d) => d.topics, usageQuery, 'read the topics'),
+    listConversations: viaDashboard(
+      (d) => d.listConversations,
+      (req) => ({ userId: text(req.query.user_id), cursor: text(req.query.cursor) }),
+      'list the conversations',
+    ),
+    getConversation: viaDashboard(
+      (d) => d.getTranscript,
+      () => ({}),
+      'read the conversation',
+    ),
+    saveWebsite: viaDashboard(
+      (d) => d.saveWebsite,
+      () => ({}),
+      'save the website',
+      true,
+    ),
   };
 }
 
 /**
- * The management routes take an app key alone, and run as its owner, as the builder does
- * for them. Any other key is refused rather than passed on: these routes have no other auth.
+ * The management routes take an app key or a dashboard management key alone, and run as its
+ * owner, as the builder does for them. Any other key is refused rather than passed on: these
+ * routes have no other auth. A management key reaches its agent only while its owner still
+ * manages it, checked on every call because these routes skip the agent ACL middleware.
  */
 export function createAppKeyAuth(deps: {
   validateAgentApiKey: (key: string) => Promise<{
     userId: unknown;
     keyId: unknown;
     name: string;
-    kind?: 'app';
+    kind?: 'app' | 'manage';
+    agentId?: string;
     agentIds?: string[];
     fileIds?: string[];
   } | null>;
   findUser: (filter: { _id: unknown }) => Promise<IUser | null>;
+  /** Missing means management keys are refused. */
+  keyAgentAccess?: (owner: IUser, agentId: string) => Promise<KeyAgentAccess>;
 }): (req: AppKeyRequest, res: Response, next: NextFunction) => Promise<Response | void> {
   return async (req, res, next) => {
     const header = req.headers.authorization;
@@ -436,12 +566,12 @@ export function createAppKeyAuth(deps: {
       if (key == null) {
         return fail(res, 401, 'invalid_api_key', 'Invalid API key');
       }
-      if (key.kind !== 'app') {
+      if (key.kind !== 'app' && key.kind !== 'manage') {
         return fail(
           res,
           401,
           'app_key_required',
-          "This call needs an app key, made on GiesChat's API keys page",
+          "This call needs an app key from GiesChat's API keys page, or a key made on the Agent dashboard",
         );
       }
       const owner = await deps.findUser({ _id: key.userId });
@@ -449,6 +579,30 @@ export function createAppKeyAuth(deps: {
         return fail(res, 401, 'invalid_api_key', "This key's owner no longer exists");
       }
       owner.id = String(owner._id);
+      if (key.kind === 'manage') {
+        const access =
+          key.agentId != null && deps.keyAgentAccess != null
+            ? await deps.keyAgentAccess(owner, key.agentId)
+            : null;
+        if (access == null) {
+          return fail(
+            res,
+            401,
+            'invalid_api_key',
+            "This key's agent is gone, or the person who made the key no longer manages it",
+          );
+        }
+        req.user = owner as IUser & { id: string };
+        req.appKey = {
+          id: String(key.keyId),
+          name: key.name,
+          agentIds: [key.agentId as string],
+          fileIds: [],
+          manage: true,
+          adminView: access === 'admin',
+        };
+        return next();
+      }
       req.user = owner as IUser & { id: string };
       req.appKey = {
         id: String(key.keyId),
