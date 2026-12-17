@@ -1,0 +1,44 @@
+{
+  "id": "2026-12-17",
+  "edition": "December 17, 2026",
+  "commits": "40649cf76..ff4612eba (Dec 7 to Dec 17; folds in the unsent 2026-12-11 and 2026-12-15 drafts)",
+  "subject": "What's new in GiesChat: API keys, Canvas import, transcripts and a better dashboard",
+  "preheader": "Create agents from your own code, send your course from Canvas to an agent, read your students' conversations if you choose to, and see one agent's numbers at a time.",
+  "headline": "API keys, Canvas import, transcripts and a better dashboard",
+  "intro": {
+    "faculty": "Here is what changed in GiesChat since our last email on December 7 and what it means for the agents you run for your classes. The big ones: you can make an API key and create agents from your own code, send course material straight from Canvas, read your students' conversations with an agent if you turn that on, and see one agent's numbers at a time on the dashboard. The video shows the API key.",
+    "all": "Here is what changed in GiesChat since our last email on December 7. Items marked Faculty are for people who build agents for their classes."
+  },
+  "clip": {
+    "gif": "updates/2026-12-17/main.gif",
+    "mp4": "updates/2026-12-17/main.mp4",
+    "alt": "Before and after: agents used to be built by hand in the agent builder and used inside GiesChat; now code creates an agent through the API and GiesChat runs it. Then: on the API keys page, New key, a name and who can chat; the key shown once; a course site's Case Coach, created through the API, answering a student; and the API keys page showing each key's usage and the agents it created.",
+    "caption": "Before: every agent was built by hand. After: your code creates agents through the API, and GiesChat runs them."
+  },
+  "changes": [
+    {
+      "title": "API keys: create agents from your own code",
+      "body": "You can now create and run GiesChat agents from code. Open the new API keys page (the key icon in the left sidebar) and choose New key, then choose who can chat with its agents: Anyone, no sign-in, or Illinois sign-in only. With that key, a script or app can create agents, set each one's prompt and model, add up to 100 documents, and chat with them. GiesChat runs every agent: the model, the documents and the conversations all stay on GiesChat, so you don't run any AI yourself. Agents made this way are ordinary GiesChat agents: they show up on your Agent dashboard and open in the agent builder. GiesChat shows the key once, so keep it on a server, never in a web page. The guide at gieschat.azurewebsites.net/docs/use-api.html has every step, and Copy for coding agent there sets up Claude Code, Codex or Cursor. Each key can use up to 1 million tokens a day, about 230 short conversations.",
+      "faculty": true
+    },
+    {
+      "title": "Canvas: send your course to an agent",
+      "body": "On the Agent dashboard, open Build agent, or the pencil on an agent's row. Under File Context, choose Add, then From Canvas, and drag the Send to GiesChat button to your bookmarks bar. You only do this once. Then open your course in Canvas and click Send to GiesChat. Pick the parts you want, such as Syllabus, Modules, Pages and Assignments, then tick the items. Anything students can't see yet starts unticked. GiesChat reads the course with your own Canvas login and sends only what you tick. For discussions it sends your prompt, never student replies. You can also start in Canvas: if no agent window is open, GiesChat asks which agent the items go to. New to it? In the From Canvas panel, choose See it done first for a 2-minute video with captions. Chat links you have put on a Canvas page also no longer scroll the page down to the chat as they load.",
+      "faculty": true
+    },
+    {
+      "title": "Transcripts: read your students' conversations, if you choose to",
+      "body": "In the agent window, turn on Let instructors read students' conversations. It is off until you turn it on. From then on, students see \"Your instructor can read this conversation.\" under the message box, and only conversations started after that can be read. Open the agent on the dashboard to find them under Student progress: Read opens a conversation with the time of each message, and Download saves it. Owners and co-admins can turn it on or off, and people working on the agent with you can read the conversations too. If you turn it off and on again, only conversations from the new start can be read.",
+      "faculty": true
+    },
+    {
+      "title": "Dashboard: see one agent at a time",
+      "body": "The charts at the top of the Agent dashboard used to add up all your agents. Choose an agent under Agent, next to the heading, to see only that agent's numbers, including What students ask. Choose All agents to go back.",
+      "faculty": true
+    },
+    {
+      "title": "Other changes",
+      "body": "Export, at the top of a conversation, now offers PDF, and every export shows the date and time of each message. While an agent works on its reply, the chat now says Thinking instead of showing a lone dot. Chats with a class agent are marked in the sidebar with the agent's name. A page left open shows \"GiesChat has been updated\" after we release a new version: choose Reload to get it, or Later to keep working."
+    }
+  ]
+}

@@ -32,6 +32,18 @@ emails, drafted in `config/updates/`.
 
 **December 2026**
 
+- **Transcripts:** turn on "Let instructors read students' conversations"
+  for an agent, then read its conversations under Student progress. Students
+  see a line in the chat saying their instructor can read it.
+- **PDFs read right:** PDFs added to an agent (up to 30 pages) are read the
+  way they look, so Canvas pages saved as PDF no longer come through as
+  unreadable text.
+- **Agents through the API:** a key from the new API keys page lets your
+  code create agents, give them documents and chat with them. GiesChat runs
+  them.
+- **On the Agent dashboard:** pick one agent above the charts to see only
+  its numbers, give an agent more than one owner, or transfer it to someone.
+- **Save a conversation as a PDF,** with the date and time of each message.
 - **Import from Canvas:** pick the course's tabs first (Syllabus,
   Announcements, Modules, Assignments, Discussions, Files, Pages), then the
   items inside them, and send them to an agent with one bookmark. Items

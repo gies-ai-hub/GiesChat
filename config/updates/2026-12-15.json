@@ -1,0 +1,46 @@
+{
+  "id": "2026-12-15",
+  "edition": "December 15, 2026",
+  "commits": "36a680f70..57e37c336 (Agent API app keys, Dec 14)",
+  "subject": "What's new in GiesChat: build your own app on GiesChat",
+  "preheader": "Make an API key, and your own app can create GiesChat agents, give them your documents and chat with your students.",
+  "headline": "Build your own app on GiesChat",
+  "intro": {
+    "faculty": "This email is about one new feature, and it's a big one: your own apps can now use GiesChat. If you have wanted a tutor or a case coach on your own course website, with your own design, here is how it works.",
+    "all": "This email is about one new feature: your own apps can now use GiesChat. It is mostly for people who build agents for their classes, so those items are marked Faculty."
+  },
+  "clip": {
+    "gif": "updates/2026-12-15/main.gif",
+    "mp4": "updates/2026-12-15/main.mp4",
+    "alt": "Before and after: students used to reach your agent only inside GiesChat or a chat link; now a course website with its own design runs on the same agent. Then: on the API keys page, New key, a name and Anyone, no sign-in; the key shown once with a quickstart; the course site's Case Coach answering a student from the course memo guide; and the API keys page showing the app's conversations, users, tokens and the agent it made.",
+    "caption": "Before: your agent lived in GiesChat. After: your own app runs on it, and the API keys page shows what each app uses."
+  },
+  "changes": [
+    {
+      "title": "Build your own app on GiesChat",
+      "body": "A quiz app, a tutor on your course website, a case coach with your own look: your app can now run on GiesChat agents. Your app's server uses an API key to create its own agents, give each one a prompt and your documents, and chat with them for your students. GiesChat does the AI part; your app decides how it looks.",
+      "faculty": true
+    },
+    {
+      "title": "Make a key",
+      "body": "Open the new API keys page (the key icon in the left sidebar) and choose New key. Name it after your app, then choose who can use it: Anyone, no sign-in (students, colleagues, anyone you share the app with) or Illinois sign-in only (your app signs students in with their Illinois account, and each student's chats are saved to their own GiesChat account). GiesChat shows the key once. Keep it on your app's server, never in a web page. Make one key per app, so each app has its own limit and its own numbers.",
+      "faculty": true
+    },
+    {
+      "title": "What your app can do with the key",
+      "body": "With the key alone, your app can create agents, set each one's prompt, model and suggested questions, add up to 100 documents to each, and chat with any of them. These are ordinary GiesChat agents: they show up in your Agent dashboard, and you can open them in the agent builder and change them there too.",
+      "faculty": true
+    },
+    {
+      "title": "Hand it to whoever builds your app",
+      "body": "The API guide at gieschat.azurewebsites.net/docs/use-api.html walks through every step with examples. If your app is being built with Claude Code, Codex or Cursor, choose Copy for coding agent on that page and paste it in: it gives the tool everything it needs to connect your app. The new key's window also has a short quickstart to copy.",
+      "faculty": true
+    },
+    {
+      "title": "See what your app uses, and keep it safe",
+      "body": "The API keys page shows each app's agents, conversations, users and tokens, and how much of today's limit it has used. Each key can use up to 1 million tokens a day, about 230 short conversations; at the limit the app pauses until midnight Central time. If a key may have leaked, choose Regenerate: the old key stops working at once, and the app's agents and conversations stay. Keys you made for one agent in the dashboard's API access dialog keep working as before.",
+      "faculty": true
+    }
+  ],
+  "skipped": "Not sent; folded into 2026-12-17."
+}

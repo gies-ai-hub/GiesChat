@@ -1,0 +1,48 @@
+{
+  "id": "2026-12-11",
+  "edition": "December 11, 2026",
+  "commits": "40649cf76..d91f4e779 (Dec 7 to Dec 11)",
+  "subject": "What's new in GiesChat: import your course from Canvas",
+  "preheader": "Send your syllabus, modules and pages from Canvas to an agent in a few clicks, and fix Canvas PDFs your agent can't read.",
+  "headline": "Import your course from Canvas",
+  "intro": {
+    "faculty": "Here is what changed in GiesChat since our last email on December 7 and what it means for the agents you run for your classes.",
+    "all": "Here is what changed in GiesChat since our last email on December 7. Items marked Faculty are for people who build agents for their classes."
+  },
+  "changes": [
+    {
+      "title": "How Import from Canvas works",
+      "body": "On the Agent dashboard, open Build agent, or the pencil on an agent's row. Under File Context, choose Add, then From Canvas, and add the Send to GiesChat button to your bookmarks bar. You only do this once. Then open your course in Canvas and click Send to GiesChat. Pick the parts of the course you want, such as Syllabus, Modules, Pages, Assignments and Announcements, then tick the items. Anything students can't see yet starts unticked. Choose Send to GiesChat, then Save the agent. You can also start in Canvas: if no agent window is open, GiesChat asks which agent the items go to. GiesChat reads the course with your own Canvas login and sends only what you tick; for discussions it sends your prompt, never student replies. New to it? In the From Canvas panel, choose See it done first for a 2-minute video with captions.",
+      "faculty": true
+    },
+    {
+      "title": "Check documents you saved from Canvas as PDF",
+      "body": "A Canvas page saved as PDF from the browser often reaches GiesChat as unreadable text. The upload says it worked, but the agent can't find anything in it. To check, ask your agent about something on one of those pages. If it can't find it, send the page again with From Canvas and remove the old copy. If both have the same name, GiesChat replaces the old one for you. PDFs made by From Canvas are readable.",
+      "faculty": true
+    },
+    {
+      "title": "Download a document as you uploaded it",
+      "body": "Agents now keep the original file of each document. In the agent window, point at a document, or tab to it, and choose Download. Co-admins can download too. This works for documents added from December 9 on; older ones have no Download button.",
+      "faculty": true
+    },
+    {
+      "title": "Removing documents now sticks",
+      "body": "Removing every document from an agent used to fail without a word, and the documents came back the next time you opened it. Removals now go through, and if one fails, GiesChat names the files.",
+      "faculty": true
+    },
+    {
+      "title": "A notice when GiesChat is updated",
+      "body": "Pages left open, including chat links in Canvas, now show \"GiesChat has been updated\" when we release a new version. Choose Reload to get it, or Later to keep working. GiesChat never reloads on its own, so nothing you are typing is lost."
+    },
+    {
+      "title": "Chat links in Canvas stay put",
+      "body": "A chat link on a Canvas page used to scroll the page down to the chat as it loaded, and take keyboard focus with it. Now the page stays where the student is until they click into the chat.",
+      "faculty": true
+    },
+    {
+      "title": "Easier to rate answers with a keyboard or screen reader",
+      "body": "After a second accessibility review, the thumbs up and down open a named list of reasons, and pressing a thumb again removes your rating. The Fork menu now shows each option's name and description instead of icons."
+    }
+  ],
+  "skipped": "Not sent; the user decided this week needs no email. Fold these items into the next update."
+}
