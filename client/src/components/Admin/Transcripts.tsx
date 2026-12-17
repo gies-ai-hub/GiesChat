@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   Table,
   Button,
@@ -10,8 +10,10 @@ import {
   TableHead,
   TableHeader,
   TableCaption,
-  OGDialogTemplate,
+  OGDialogTitle,
+  OGDialogContent,
   useToastContext,
+  OGDialogDescription,
 } from '@librechat/client';
 import type { RefObject } from 'react';
 import type { AdminAgentUsage, AdminTranscriptConversation } from 'librechat-data-provider';
@@ -29,20 +31,31 @@ export type TranscriptStudent = { userId: string; name: string };
 /** The author and co-admins flip the switch; collaborators and editors only read. */
 const canFlip = (agent: AdminAgentUsage) => agent.isAuthor || agent.isCoAdmin;
 
-/** Turning on is immediate; turning off asks, because older conversations stay hidden for good. */
-export function TranscriptsSwitch({ agent }: { agent: AdminAgentUsage }) {
+type TranscriptsSettingProps = { labelClass: string } & (
+  | { agent: AdminAgentUsage }
+  | { agent?: undefined; pending: boolean; onPendingChange: (on: boolean) => void }
+);
+
+/**
+ * The builder's Transcripts section. On a saved agent a flip saves at once (turning off
+ * asks first, because older conversations stay hidden for good); on a new agent the
+ * choice is held and applied when the agent is created.
+ */
+export function TranscriptsSetting(props: TranscriptsSettingProps) {
+  const { agent, labelClass } = props;
+  const id = useId();
   const localize = useLocalize();
   const { showToast } = useToastContext();
   const update = useUpdateAdminAgentTranscriptsMutation();
   const [confirming, setConfirming] = useState(false);
+  const switchRef = useRef<HTMLButtonElement>(null);
 
-  if (!canFlip(agent)) {
+  if (agent != null && !canFlip(agent)) {
     return null;
   }
 
-  const on = update.isLoading ? update.variables?.enabled === true : agent.transcripts != null;
-  const switchId = `admin-transcripts-switch-${agent.agent_id}`;
   const save = (enabled: boolean) =>
+    agent != null &&
     update.mutate(
       { agentId: agent.agent_id, enabled },
       {
@@ -51,31 +64,84 @@ export function TranscriptsSwitch({ agent }: { agent: AdminAgentUsage }) {
       },
     );
 
+  const saved = agent?.transcripts ?? null;
+  let on = saved != null;
+  if (agent == null) {
+    on = props.pending;
+  } else if (update.isLoading) {
+    on = update.variables?.enabled === true;
+  }
+
+  let state = localize('com_ui_admin_transcripts_setting_off');
+  if (agent == null && on) {
+    state = localize('com_ui_admin_transcripts_setting_pending');
+  } else if (saved != null) {
+    state = localize('com_ui_admin_transcripts_setting_on', {
+      date: formatMessageTime(saved.since),
+    });
+  }
+
+  const onCheckedChange = (next: boolean) => {
+    if (agent == null) {
+      props.onPendingChange(next);
+      return;
+    }
+    if (next) {
+      save(true);
+      return;
+    }
+    setConfirming(true);
+  };
+
   return (
-    <div className="flex items-center gap-2" data-tour="admin-transcripts">
-      <Switch
-        id={switchId}
-        aria-labelledby={`${switchId}-label`}
-        checked={on}
-        disabled={update.isLoading}
-        onCheckedChange={(next) => (next ? save(true) : setConfirming(true))}
-      />
-      <label id={`${switchId}-label`} htmlFor={switchId} className="text-sm text-text-primary">
-        {localize('com_ui_admin_transcripts')}
-      </label>
+    <div className="mb-3 flex flex-col">
+      <span className={labelClass}>{localize('com_ui_admin_transcripts')}</span>
+      <div className="flex flex-col gap-1.5 rounded-xl border border-border-light p-3">
+        <div className="flex items-center gap-2">
+          <Switch
+            id={id}
+            ref={switchRef}
+            aria-labelledby={`${id}-label`}
+            aria-describedby={`${id}-state`}
+            checked={on}
+            disabled={update.isLoading}
+            onCheckedChange={onCheckedChange}
+          />
+          <label id={`${id}-label`} htmlFor={id} className="text-sm text-text-primary">
+            {localize('com_ui_admin_transcripts_setting_label')}
+          </label>
+        </div>
+        <p id={`${id}-state`} className="text-xs text-text-secondary">
+          {state}
+        </p>
+      </div>
       <OGDialog open={confirming} onOpenChange={setConfirming}>
-        <OGDialogTemplate
-          title={localize('com_ui_admin_transcripts_off_title')}
-          className="max-w-[450px]"
-          main={
-            <p className="text-left text-sm">{localize('com_ui_admin_transcripts_off_body')}</p>
-          }
-          selection={{
-            selectHandler: () => save(false),
-            selectClasses: 'bg-red-700 hover:bg-red-800 text-white',
-            selectText: localize('com_ui_admin_transcripts_turn_off'),
+        <OGDialogContent
+          role="alertdialog"
+          showCloseButton={false}
+          className="w-11/12 max-w-md"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            switchRef.current?.focus();
           }}
-        />
+        >
+          <OGDialogTitle>{localize('com_ui_admin_transcripts_off_title')}</OGDialogTitle>
+          <OGDialogDescription>{localize('com_ui_admin_transcripts_off_body')}</OGDialogDescription>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setConfirming(false)}>
+              {localize('com_ui_cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setConfirming(false);
+                save(false);
+              }}
+            >
+              {localize('com_ui_admin_transcripts_turn_off')}
+            </Button>
+          </div>
+        </OGDialogContent>
       </OGDialog>
     </div>
   );
@@ -87,6 +153,8 @@ interface TranscriptsSectionProps {
   student: TranscriptStudent | null;
   onClearStudent: () => void;
   headingRef?: RefObject<HTMLHeadingElement>;
+  /** Opens the agent's builder, where the switch lives. */
+  onEdit?: () => void;
 }
 
 export function TranscriptsSection({
@@ -94,6 +162,7 @@ export function TranscriptsSection({
   student,
   onClearStudent,
   headingRef,
+  onEdit,
 }: TranscriptsSectionProps) {
   const localize = useLocalize();
   const on = agent.transcripts != null;
@@ -129,7 +198,14 @@ export function TranscriptsSection({
         {localize('com_ui_admin_transcripts')}
       </h2>
       {!on || agent.transcripts == null ? (
-        <p className="text-sm text-text-secondary">{offText}</p>
+        <>
+          <p className="text-sm text-text-secondary">{offText}</p>
+          {canFlip(agent) && onEdit != null && (
+            <Button variant="outline" className="mt-3" onClick={onEdit}>
+              {localize('com_ui_admin_edit_agent', { name: agent.name })}
+            </Button>
+          )}
+        </>
       ) : (
         <>
           <p className="mb-3 text-sm text-text-secondary">

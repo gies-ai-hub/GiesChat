@@ -272,6 +272,8 @@ interface AgentPanelProps {
   documentLimit?: number;
   /** Shows the Websites section (dashboard dialogs only). */
   showWebsites?: boolean;
+  /** Renders the dashboard's Transcripts setting for the agent in the form (dashboard dialogs only). */
+  renderTranscripts?: (agentId: string, labelClass: string) => React.ReactNode;
   /** Called with the unsaved work whenever it changes, or null once everything is saved. */
   onUnsavedChange?: (unsaved: UnsavedAgentChanges | null) => void;
 }
@@ -284,6 +286,7 @@ export default function AgentPanel({
   modelCards,
   documentLimit,
   showWebsites,
+  renderTranscripts,
   onUnsavedChange,
 }: AgentPanelProps = {}) {
   const localize = useLocalize();
@@ -757,7 +760,11 @@ export default function AgentPanel({
             />
           )}
           {canEditAgent && !agentQuery.isInitialLoading && activePanel === Panel.builder && (
-            <AgentConfig documentLimit={documentLimit} showWebsites={showWebsites} />
+            <AgentConfig
+              documentLimit={documentLimit}
+              showWebsites={showWebsites}
+              renderTranscripts={renderTranscripts}
+            />
           )}
           {canEditAgent && !agentQuery.isInitialLoading && activePanel === Panel.advanced && (
             <AdvancedPanel />

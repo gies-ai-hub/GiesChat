@@ -320,7 +320,9 @@ export const useUpdateAdminAgentTranscriptsMutation = (): UseMutationResult<
     ({ agentId, enabled }) => dataService.updateAdminAgentTranscripts(agentId, enabled),
     {
       mutationKey: [MutationKeys.updateAdminAgentTranscripts],
+      /** The chat's agent list decides whether students see the transcripts notice. */
       onSuccess: () => {
+        queryClient.invalidateQueries([QueryKeys.agents]);
         queryClient.invalidateQueries([QueryKeys.adminAgentUsage]);
         queryClient.invalidateQueries([QueryKeys.adminAgentConversations]);
       },

@@ -25,6 +25,7 @@ const mockDeleteAgent = jest.fn();
 const mockGetAdminAgentDrafts = jest.fn();
 const mockOpenAdminAgentDraft = jest.fn();
 const mockOpenAdminAgentChat = jest.fn();
+const mockUpdateTranscripts = jest.fn();
 
 jest.mock('librechat-data-provider', () => {
   const actual = jest.requireActual('librechat-data-provider');
@@ -45,6 +46,8 @@ jest.mock('librechat-data-provider', () => {
       getAdminAgentDrafts: (id: string) => mockGetAdminAgentDrafts(id),
       openAdminAgentDraft: (id: string) => mockOpenAdminAgentDraft(id),
       openAdminAgentChat: (id: string) => mockOpenAdminAgentChat(id),
+      updateAdminAgentTranscripts: (id: string, enabled: boolean) =>
+        mockUpdateTranscripts(id, enabled),
       getAdminWeeklyDigest: () => Promise.resolve({ agentIds: [], emails: [] }),
     },
   };
@@ -68,12 +71,14 @@ jest.mock('~/components/SidePanel/Agents/AgentPanelSwitch', () => ({
     createdVia,
     initialAgentId,
     hideAgentSelect,
+    renderTranscripts,
   }: {
     onAgentCreated?: (agentId: string) => void;
     onUnsavedChange?: (unsaved: Record<string, boolean | number> | null) => void;
     createdVia?: string;
     initialAgentId?: string;
     hideAgentSelect?: boolean;
+    renderTranscripts?: (agentId: string, labelClass: string) => React.ReactNode;
   }) => (
     <div
       data-testid="agent-panel-switch"
@@ -86,6 +91,7 @@ jest.mock('~/components/SidePanel/Agents/AgentPanelSwitch', () => ({
         data-testid="simulate-create"
         onClick={() => onAgentCreated?.('agent_new')}
       />
+      {renderTranscripts?.(initialAgentId ?? '', '')}
       <button
         type="button"
         data-testid="simulate-unsaved"
@@ -393,26 +399,32 @@ describe('AdminDashboard', () => {
     );
   });
 
-  it('shows one Transcripts switch while moving between agents the caller authored', async () => {
-    mockGetAdminAgentUsage.mockResolvedValue({
-      agents: [
-        agentUsage.agents[0],
-        { ...agentUsage.agents[0], agent_id: 'agent_2', name: 'Memo Coach' },
-      ],
-    });
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('keeps the Transcripts switch in the builder, not the toolbar', async () => {
     renderDashboard();
     await userEvent.click(await screen.findByRole('button', { name: 'Case Study Coach' }));
-    await screen.findByRole('switch', { name: 'Transcripts' });
-    await userEvent.click(screen.getByRole('button', { name: 'Memo Coach' }));
-    await screen.findByRole('heading', { name: /Student progress — Memo Coach/ });
+    const section = await screen.findByRole('region', { name: 'Transcripts' });
+    expect(screen.queryByRole('switch')).toBeNull();
 
-    expect(screen.getAllByRole('switch', { name: 'Transcripts' })).toHaveLength(1);
-    const duplicateKeys = consoleError.mock.calls.filter((call) =>
-      String(call[0]).includes('two children with the same key'),
+    await userEvent.click(within(section).getByRole('button', { name: 'Edit Case Study Coach' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByRole('switch', { name: "Let instructors read students' conversations" }),
+    ).not.toBeChecked();
+  });
+
+  it('turns transcripts on for a new agent when it is created', async () => {
+    mockUpdateTranscripts.mockResolvedValue({
+      transcripts: { enabled: true, since: '2026-12-16T23:00:00.000Z' },
+    });
+    renderDashboard();
+    await userEvent.click(await screen.findByRole('button', { name: /build an agent/i }));
+    await userEvent.click(
+      await screen.findByRole('switch', { name: "Let instructors read students' conversations" }),
     );
-    consoleError.mockRestore();
-    expect(duplicateKeys).toEqual([]);
+    expect(mockUpdateTranscripts).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByTestId('simulate-create'));
+    await waitFor(() => expect(mockUpdateTranscripts).toHaveBeenCalledWith('agent_new', true));
   });
 
   it('opens a chat with the agent from its row and from the selected-agent toolbar', async () => {

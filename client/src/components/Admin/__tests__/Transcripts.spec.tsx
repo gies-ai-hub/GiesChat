@@ -6,7 +6,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@testing-library/jest-dom/extend-expect';
 import type { AdminAgentUsage } from 'librechat-data-provider';
-import { TranscriptsSwitch, TranscriptsSection } from '../Transcripts';
+import { TranscriptsSetting, TranscriptsSection } from '../Transcripts';
 import StudentProgressTable from '../StudentProgressTable';
 
 const mockUpdate = jest.fn();
@@ -90,27 +90,63 @@ beforeEach(() => {
   });
 });
 
-describe('TranscriptsSwitch', () => {
-  it('lets the author turn transcripts on', async () => {
-    renderWith(<TranscriptsSwitch agent={agent({ transcripts: null })} />);
-    const toggle = screen.getByRole('switch', { name: 'Transcripts' });
+const LABEL = "Let instructors read students' conversations";
+
+describe('TranscriptsSetting', () => {
+  it('lets the author turn transcripts on from the builder', async () => {
+    renderWith(<TranscriptsSetting agent={agent({ transcripts: null })} labelClass="" />);
+    const toggle = screen.getByRole('switch', { name: LABEL });
     expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(/^Off\. Turn it on/);
     await userEvent.click(toggle);
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('agent_t', true));
   });
 
+  it('says since when transcripts have been on', () => {
+    renderWith(<TranscriptsSetting agent={agent()} labelClass="" />);
+    expect(screen.getByRole('switch', { name: LABEL })).toHaveAccessibleDescription(/^On since /);
+  });
+
   it('asks before turning them off, because older conversations stay hidden', async () => {
-    renderWith(<TranscriptsSwitch agent={agent({ isAuthor: false, isCoAdmin: true })} />);
-    await userEvent.click(screen.getByRole('switch', { name: 'Transcripts' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Turn off transcripts?' });
+    renderWith(
+      <TranscriptsSetting agent={agent({ isAuthor: false, isCoAdmin: true })} labelClass="" />,
+    );
+    await userEvent.click(screen.getByRole('switch', { name: LABEL }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Turn off transcripts?' });
     expect(mockUpdate).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('agent_t', false));
   });
 
   it('is not offered to a collaborator', () => {
-    renderWith(<TranscriptsSwitch agent={agent({ isAuthor: false, isCollaborator: true })} />);
+    renderWith(
+      <TranscriptsSetting agent={agent({ isAuthor: false, isCollaborator: true })} labelClass="" />,
+    );
     expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('holds the choice for a new agent until it is created', async () => {
+    const onPendingChange = jest.fn();
+    const { rerender } = renderWith(
+      <TranscriptsSetting pending={false} onPendingChange={onPendingChange} labelClass="" />,
+    );
+    await userEvent.click(screen.getByRole('switch', { name: LABEL }));
+    expect(onPendingChange).toHaveBeenCalledWith(true);
+    expect(mockUpdate).not.toHaveBeenCalled();
+
+    rerender(
+      <RecoilRoot>
+        <QueryClientProvider client={new QueryClient()}>
+          <TranscriptsSetting pending onPendingChange={onPendingChange} labelClass="" />
+        </QueryClientProvider>
+      </RecoilRoot>,
+    );
+    const toggle = screen.getByRole('switch', { name: LABEL });
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(/^Turns on when you create the agent/);
+    await userEvent.click(toggle);
+    expect(onPendingChange).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
@@ -128,6 +164,20 @@ describe('TranscriptsSection', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
     expect(mockList).not.toHaveBeenCalled();
+  });
+
+  it('sends the author to the builder to turn them on', async () => {
+    const onEdit = jest.fn();
+    renderWith(
+      <TranscriptsSection
+        agent={agent({ transcripts: null })}
+        student={null}
+        onClearStudent={jest.fn()}
+        onEdit={onEdit}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Case interview' }));
+    expect(onEdit).toHaveBeenCalled();
   });
 
   it('lists conversations and opens one with its times', async () => {

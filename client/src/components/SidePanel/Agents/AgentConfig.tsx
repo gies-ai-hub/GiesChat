@@ -3,6 +3,7 @@ import { Input } from '@librechat/client';
 import { Controller, useWatch, useFormContext } from 'react-hook-form';
 import { EModelEndpoint, getEndpointField } from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
+import type { ReactNode } from 'react';
 import type { AgentForm, IconComponentTypes } from '~/common';
 import AgentCategorySelector from './AgentCategorySelector';
 import { useLocalize, useAgentCapabilities } from '~/hooks';
@@ -37,7 +38,12 @@ const TOOLS_ENABLED = false;
 export default function AgentConfig({
   documentLimit,
   showWebsites = false,
-}: { documentLimit?: number; showWebsites?: boolean } = {}) {
+  renderTranscripts,
+}: {
+  documentLimit?: number;
+  showWebsites?: boolean;
+  renderTranscripts?: (agentId: string, labelClass: string) => ReactNode;
+} = {}) {
   const localize = useLocalize();
   const methods = useFormContext<AgentForm>();
   const { setActivePanel, endpointsConfig, agentsConfig } = useAgentPanelContext();
@@ -232,6 +238,9 @@ export default function AgentConfig({
           <Websites agent_id={agent_id} />
         </div>
       )}
+
+      {/* TRANSCRIPTS — dashboard dialogs only; the dashboard renders it */}
+      {renderTranscripts?.(agent_id ?? '', labelClass)}
 
       {/* CONTACT FOR STUDENTS */}
       <div className="mb-3 flex flex-col">

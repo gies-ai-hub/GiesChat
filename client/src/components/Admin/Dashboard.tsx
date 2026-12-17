@@ -28,7 +28,7 @@ import AgentPanelSwitch from '~/components/SidePanel/Agents/AgentPanelSwitch';
 import { CollaboratorsDialog, DraftUpdate } from './Drafts';
 import { ADMIN_TOUR_STEPS, ADMIN_TOUR_OPTIONS } from './tour';
 import { useTourOnReplay } from '~/components/Tour';
-import { TranscriptsSwitch, TranscriptsSection } from './Transcripts';
+import { TranscriptsSetting, TranscriptsSection } from './Transcripts';
 import {
   useAdminAccess,
   useAdminGroupsQuery,
@@ -36,6 +36,7 @@ import {
   useAdminAgentUsageQuery,
   useOpenAdminAgentChatMutation,
   useOpenAdminAgentDraftMutation,
+  useUpdateAdminAgentTranscriptsMutation,
 } from '~/data-provider';
 import { useHasAccess, useLocalize } from '~/hooks';
 import Views, { VIEW_PANEL_ID, viewTabId } from './Views';
@@ -48,7 +49,7 @@ import ApiAccessDialog from './ApiAccessDialog';
 import AgentCards from './AgentCards';
 import AgentLink from './AgentLink';
 import AnalyticsSection from './Analytics';
-import { NotificationSeverity } from '~/common';
+import { NotificationSeverity, isEphemeralAgent } from '~/common';
 import store from '~/store';
 
 const DAY_WINDOWS = [7, 30, 90] as const;
@@ -122,6 +123,10 @@ export default function AdminDashboard() {
   const [editingDraftOf, setEditingDraftOf] = useState<string | null>(null);
   const [embeddingAgent, setEmbeddingAgent] = useState<AdminAgentUsage | null>(null);
   const [apiAgent, setApiAgent] = useState<AdminAgentUsage | null>(null);
+  /** Transcripts picked in the Build dialog, applied once the agent exists. */
+  const [newAgentTranscripts, setNewAgentTranscripts] = useState(false);
+  const transcriptsUpdate = useUpdateAdminAgentTranscriptsMutation();
+  const { showToast } = useToastContext();
   const [draftsOpenFor, setDraftsOpenFor] = useState<string | null>(null);
   const [source, setSource] = useState<string>(ALL_SOURCES);
   const [isBuilding, setIsBuilding] = useState(false);
@@ -166,6 +171,23 @@ export default function AdminDashboard() {
     [usageData, selectedAgentId],
   );
   const shownAgentId = selectedAgent?.agent_id ?? null;
+  /** The latest row, so the builder's Transcripts setting reflects a flip it just saved. */
+  const agentRow = (agentId: string) =>
+    usageData?.agents.find((agent) => agent.agent_id === agentId);
+  /** The Build dialog can also switch to an existing agent, which then saves on flip. */
+  const renderNewAgentTranscripts = (agentId: string, labelClass: string) => {
+    if (isEphemeralAgent(agentId)) {
+      return (
+        <TranscriptsSetting
+          pending={newAgentTranscripts}
+          onPendingChange={setNewAgentTranscripts}
+          labelClass={labelClass}
+        />
+      );
+    }
+    const row = agentRow(agentId);
+    return row != null ? <TranscriptsSetting agent={row} labelClass={labelClass} /> : null;
+  };
 
   useEffect(() => {
     const target = refocus.current;
@@ -261,6 +283,7 @@ export default function AdminDashboard() {
     (open: boolean) => {
       setIsBuilding(open);
       if (!open) {
+        setNewAgentTranscripts(false);
         queryClient.invalidateQueries([QueryKeys.adminAgentUsage]);
       }
     },
@@ -298,19 +321,36 @@ export default function AdminDashboard() {
     [navigate],
   );
 
+  /** Awaited so the chat it opens already shows students the transcripts notice. */
   const handleAgentCreated = useCallback(
-    (agentId: string) => {
+    async (agentId: string) => {
+      if (newAgentTranscripts) {
+        try {
+          await transcriptsUpdate.mutateAsync({ agentId, enabled: true });
+        } catch {
+          showToast({
+            message: localize('com_ui_admin_transcripts_create_error'),
+            status: 'error',
+          });
+        }
+      }
       handleBuilderOpenChange(false);
       openAgentChat(agentId);
     },
-    [handleBuilderOpenChange, openAgentChat],
+    [
+      localize,
+      showToast,
+      openAgentChat,
+      transcriptsUpdate,
+      newAgentTranscripts,
+      handleBuilderOpenChange,
+    ],
   );
 
   /** `owner` is set in the Admin view only; anyone else's agent is reached as an admin. */
   const ownedByOther = (agent: AdminAgentUsage | null) =>
     agent?.owner != null && agent.owner.id !== user?.id;
 
-  const { showToast } = useToastContext();
   const chatAccess = useOpenAdminAgentChatMutation();
   /** The chat lists only agents shared with the caller, so an admin is given viewer access first. */
   const handleOpenAgent = (agent: AdminAgentUsage) => {
@@ -500,12 +540,6 @@ export default function AdminDashboard() {
             <div className="ml-auto flex items-center gap-2">
               {view == null && <WeeklyDigest agents={usageData?.agents ?? []} />}
               {selectedAgent != null && (
-                <TranscriptsSwitch
-                  agent={selectedAgent}
-                  key={`transcripts-${selectedAgent.agent_id}`}
-                />
-              )}
-              {selectedAgent != null && (
                 <Button
                   variant="outline"
                   data-tour="admin-open-in-chat"
@@ -639,6 +673,7 @@ export default function AdminDashboard() {
                 }
                 onClearStudent={() => setTranscriptStudent(null)}
                 headingRef={transcriptsHeadingRef}
+                onEdit={() => setEditingAgent(selectedAgent)}
               />
             </section>
           )}
@@ -654,6 +689,7 @@ export default function AdminDashboard() {
                 modelCards
                 documentLimit={DASHBOARD_DOCUMENT_LIMIT}
                 showWebsites
+                renderTranscripts={renderNewAgentTranscripts}
                 onAgentCreated={handleAgentCreated}
                 onUnsavedChange={handleUnsavedChange}
               />
@@ -740,6 +776,16 @@ export default function AdminDashboard() {
                 modelCards
                 documentLimit={DASHBOARD_DOCUMENT_LIMIT}
                 showWebsites
+                renderTranscripts={
+                  editingDraftOf == null
+                    ? (_agentId, labelClass) => (
+                        <TranscriptsSetting
+                          agent={agentRow(editingAgent.agent_id) ?? editingAgent}
+                          labelClass={labelClass}
+                        />
+                      )
+                    : undefined
+                }
                 onUnsavedChange={handleUnsavedChange}
               />
             )}

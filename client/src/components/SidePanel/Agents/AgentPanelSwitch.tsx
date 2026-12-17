@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useRecoilValue } from 'recoil';
 import { AgentPanelProvider, useAgentPanelContext } from '~/Providers/AgentPanelContext';
+import type { ReactNode } from 'react';
 import type { UnsavedAgentChanges } from './AgentPanel';
 import type { AgentModelDefault } from '~/utils';
 import { Panel, isEphemeralAgent } from '~/common';
@@ -25,6 +26,8 @@ interface AgentPanelSwitchProps {
   documentLimit?: number;
   /** Shows the Websites section (dashboard dialogs only). */
   showWebsites?: boolean;
+  /** Renders the dashboard's Transcripts setting for the agent in the form (dashboard dialogs only). */
+  renderTranscripts?: (agentId: string, labelClass: string) => ReactNode;
   /** Called with the builder's unsaved work whenever it changes, or null once it is saved. */
   onUnsavedChange?: (unsaved: UnsavedAgentChanges | null) => void;
 }
@@ -38,6 +41,7 @@ export default function AgentPanelSwitch({
   modelCards,
   documentLimit,
   showWebsites,
+  renderTranscripts,
   onUnsavedChange,
 }: AgentPanelSwitchProps = {}) {
   return (
@@ -51,6 +55,7 @@ export default function AgentPanelSwitch({
         modelCards={modelCards}
         documentLimit={documentLimit}
         showWebsites={showWebsites}
+        renderTranscripts={renderTranscripts}
         onUnsavedChange={onUnsavedChange}
       />
     </AgentPanelProvider>
@@ -66,6 +71,7 @@ function AgentPanelSwitchWithContext({
   modelCards,
   documentLimit,
   showWebsites,
+  renderTranscripts,
   onUnsavedChange,
 }: AgentPanelSwitchProps) {
   const { activePanel, setCurrentAgentId } = useAgentPanelContext();
@@ -96,6 +102,7 @@ function AgentPanelSwitchWithContext({
       modelCards={modelCards}
       documentLimit={documentLimit}
       showWebsites={showWebsites}
+      renderTranscripts={renderTranscripts}
       onUnsavedChange={onUnsavedChange}
     />
   );
