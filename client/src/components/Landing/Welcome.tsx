@@ -120,7 +120,7 @@ export default function Welcome() {
           <a href="#features">{localize('com_ui_landing_students_tag')}</a>
           <a href="#faculty">{localize('com_ui_landing_nav_faculty')}</a>
           <a href={`${DOCS}index.html`}>{localize('com_ui_landing_nav_docs')}</a>
-          <a href={`${DOCS}blog/`}>{localize('com_ui_landing_nav_blog')}</a>
+          <a href={`${DOCS}blog/index.html`}>{localize('com_ui_landing_nav_blog')}</a>
         </div>
         <div className="lp-nav-end">
           <BackgroundToggle icon />

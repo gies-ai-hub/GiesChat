@@ -33,7 +33,7 @@ header.className = 'top';
 header.innerHTML = `
   <button id="menu" aria-label="Menu" aria-controls="docs-nav" aria-expanded="false">☰</button>
   <a class="logo" href="index.html">Gies<span>Chat</span> Docs</a>
-  <a class="hlink" href="blog/">Blog</a>
+  <a class="hlink" href="blog/index.html">Blog</a>
   <div class="sp"></div>
   <input id="q" type="search" placeholder="Search docs" aria-label="Search docs">
   <button id="theme" aria-label="Dark mode" aria-pressed="false">◐</button>`;
