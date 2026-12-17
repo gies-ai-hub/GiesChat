@@ -159,6 +159,18 @@ const agentSchema: Schema<IAgent> = new Schema<IAgent>(
       default: undefined,
       index: true,
     },
+    /** User ids who own this agent with its author, with every owner power: delete, roles, transfer. */
+    coOwners: {
+      type: [String],
+      default: undefined,
+      index: true,
+    },
+    /** Invited owner emails with no account yet; claimed into `coOwners` on first sign-in. */
+    pendingCoOwners: {
+      type: [String],
+      default: undefined,
+      index: true,
+    },
     /** Set on a draft: the id of the production agent it was cloned from. Its presence hides the agent from dashboard lists. */
     draftOf: {
       type: String,

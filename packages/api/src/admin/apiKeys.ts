@@ -38,7 +38,7 @@ export const APP_ID_PATTERN: RegExp =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Dashboard agents the caller may hold keys on: as author or co-admin, or any of them with
+ * Dashboard agents the caller may hold keys on: as an owner or co-admin, or any of them with
  * `manage:agents` when asking about one agent (`agentId`) or for the Admin view (`all`).
  * Collaborators and EDIT shares never do. A management key re-checks its maker against this
  * on every call, because its routes run the builder's handlers without the ACL middleware.
@@ -56,7 +56,9 @@ export async function findKeyAgentIds(
       createdVia: DASHBOARD_ORIGIN,
       draftOf: { $exists: false },
       ...(agentId === undefined ? {} : { id: agentId }),
-      ...(admin ? {} : { $or: [{ author: callerId }, { coAdmins: callerId }] }),
+      ...(admin
+        ? {}
+        : { $or: [{ author: callerId }, { coOwners: callerId }, { coAdmins: callerId }] }),
     },
     'id',
   );

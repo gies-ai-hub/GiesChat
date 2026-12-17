@@ -198,6 +198,9 @@ const readAgentField: FieldReader<IAgent> = (doc, key) => {
   if (key === 'coAdmins') {
     return doc.coAdmins;
   }
+  if (key === 'coOwners') {
+    return doc.coOwners;
+  }
   if (key === 'draftOf') {
     return doc.draftOf;
   }
@@ -352,6 +355,7 @@ interface TestDeps extends AdminUsageDeps {
   sendCollaboratorInvite: jest.Mock;
   revokeAgentAccess: jest.Mock;
   sendRoleChange: jest.Mock;
+  releaseAppKeyAgent: jest.Mock;
   isAgentAdmin: jest.Mock;
 }
 
@@ -450,6 +454,7 @@ function createDeps(world: Partial<WorldFixture> = {}, overrides: DepOverrides =
     sendCollaboratorInvite: jest.fn(async () => undefined),
     revokeAgentAccess: jest.fn(async () => undefined),
     sendRoleChange: jest.fn(async () => undefined),
+    releaseAppKeyAgent: jest.fn(async () => undefined),
     crawlWebsite: jest.fn(async (url: string) => ({ url, pages: [], skipped: [] })),
     cleanWebsitePages: jest.fn(async (pages: WebsitePage[]) => pages),
     replaceWebsiteCopy: jest.fn(
@@ -3056,8 +3061,12 @@ describe('createAdminUsageHandlers', () => {
           pendingCollaborators: [],
           coAdmins: [],
           pendingCoAdmins: [],
+          coOwners: [],
+          pendingCoOwners: [],
         });
         expect(json.mock.calls[0][0]).toEqual({
+          owners: [{ id: callerId.toString(), name: 'Prof', email: 'prof@illinois.edu' }],
+          pendingOwners: [],
           collaborators: [{ id: anaId.toString(), name: 'Ana Member', email: 'ana@illinois.edu' }],
           pending: [],
           coAdmins: [],
@@ -3118,6 +3127,8 @@ describe('createAdminUsageHandlers', () => {
           pendingCollaborators: ['jokafor@illinois.edu'],
           coAdmins: [],
           pendingCoAdmins: [],
+          coOwners: [],
+          pendingCoOwners: [],
         });
         expect(deps.sendCollaboratorInvite).toHaveBeenCalledTimes(1);
         expect(deps.sendCollaboratorInvite).toHaveBeenCalledWith({
@@ -3147,6 +3158,8 @@ describe('createAdminUsageHandlers', () => {
           pendingCollaborators: [],
           coAdmins: [],
           pendingCoAdmins: [],
+          coOwners: [],
+          pendingCoOwners: [],
         });
         expect(deps.sendCollaboratorInvite).toHaveBeenCalledTimes(1);
         expect(deps.sendCollaboratorInvite).toHaveBeenCalledWith(
@@ -3178,6 +3191,8 @@ describe('createAdminUsageHandlers', () => {
           pendingCollaborators: ['jokafor@illinois.edu'],
           coAdmins: [],
           pendingCoAdmins: [],
+          coOwners: [],
+          pendingCoOwners: [],
         });
         expect(deps.sendCollaboratorInvite).not.toHaveBeenCalled();
         expect(json.mock.calls[0][0]).toMatchObject({ invited: [] });
@@ -3203,6 +3218,8 @@ describe('createAdminUsageHandlers', () => {
           pendingCollaborators: ['jokafor@illinois.edu'],
           coAdmins: [],
           pendingCoAdmins: [],
+          coOwners: [],
+          pendingCoOwners: [],
         });
       });
 
@@ -3390,6 +3407,8 @@ describe('createAdminUsageHandlers', () => {
           pendingCollaborators: [],
           coAdmins: [coId.toString()],
           pendingCoAdmins: [],
+          coOwners: [],
+          pendingCoOwners: [],
         });
         expect(deps.grantAgentAccess).toHaveBeenCalledWith(
           expect.objectContaining({ userId: coId.toString(), agentDbId: prod._id, role: 'editor' }),
@@ -3477,6 +3496,8 @@ describe('createAdminUsageHandlers', () => {
           pendingCollaborators: [],
           coAdmins: [],
           pendingCoAdmins: ['invited@illinois.edu'],
+          coOwners: [],
+          pendingCoOwners: [],
         });
         expect(deps.grantAgentAccess).not.toHaveBeenCalled();
         expect(deps.sendRoleChange).toHaveBeenCalledWith(
@@ -3585,6 +3606,287 @@ describe('createAdminUsageHandlers', () => {
         expect(deps.grantAgentAccess).toHaveBeenCalledWith(
           expect.objectContaining({ userId: coId.toString(), role: 'viewer' }),
         );
+      });
+    });
+
+    describe('owners', () => {
+      const ownId = new Types.ObjectId();
+      const olive = mockUser({
+        _id: ownId,
+        role: 'USER',
+        name: 'Olive Owner',
+        email: 'olive@illinois.edu',
+      });
+      const guestId = new Types.ObjectId();
+      const guest = mockUser({ _id: guestId, name: 'Guest', email: 'guest-1@gieschat.local' });
+      const people = [prof, bob, ana, olive, guest];
+      const ids = (mock: jest.Mock) => mock.mock.calls.map(([call]) => call);
+
+      it('makes a known user an owner: the owner rows on production, view on open drafts, an invite', async () => {
+        const { prod, bobDraft } = world();
+        const deps = createDeps(baseWorld({ agents: [prod, bobDraft], users: people }));
+        const { req, res, status, json } = createReqRes({
+          params: { agent_id: 'agent_prod' },
+          body: { userIds: [bobId.toString()], ownerIds: [ownId.toString()] },
+          user: prof,
+        });
+        await createAdminUsageHandlers(deps).updateAgentCollaborators(req, res);
+        expect(status).toHaveBeenCalledWith(200);
+        expect(deps.setAgentMeta).toHaveBeenCalledWith(
+          'agent_prod',
+          expect.objectContaining({
+            coOwners: [ownId.toString()],
+            collaborators: [bobId.toString()],
+          }),
+        );
+        expect(deps.setAgentMeta.mock.calls[0][1]).not.toHaveProperty('author');
+        expect(ids(deps.grantAgentAccess)).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              userId: ownId.toString(),
+              agentDbId: prod._id,
+              role: 'owner',
+            }),
+            expect.objectContaining({
+              userId: ownId.toString(),
+              agentDbId: bobDraft._id,
+              role: 'viewer',
+            }),
+          ]),
+        );
+        expect(deps.sendCollaboratorInvite).toHaveBeenCalledWith(
+          expect.objectContaining({ email: 'olive@illinois.edu', role: 'owner' }),
+        );
+        expect(json.mock.calls[0][0].owners.map((ref: { id: string }) => ref.id)).toEqual([
+          callerId.toString(),
+          ownId.toString(),
+        ]);
+      });
+
+      it('gives a co-owner every owner power on the dashboard row', async () => {
+        const { prod } = world();
+        prod.author = otherAuthorId;
+        prod.coOwners = [callerId.toString()];
+        prod.createdVia = 'dashboard';
+        const deps = createDeps(baseWorld({ agents: [prod], users: people }));
+        const { req, res, json } = createReqRes({ user: prof });
+        await createAdminUsageHandlers(deps).listAgentUsage(req, res);
+        expect(json.mock.calls[0][0].agents).toEqual([
+          expect.objectContaining({ agent_id: 'agent_prod', isAuthor: true, canDelete: true }),
+        ]);
+      });
+
+      it('lets a co-owner step the author down: the author slot moves and the old author keeps edit only', async () => {
+        const { prod, bobDraft } = world();
+        prod.author = ownId;
+        prod.coOwners = [callerId.toString()];
+        const deps = createDeps(baseWorld({ agents: [prod, bobDraft], users: people }));
+        const { req, res, status } = createReqRes({
+          params: { agent_id: 'agent_prod' },
+          body: { userIds: [], ownerIds: [], coAdminIds: [ownId.toString()] },
+          user: prof,
+        });
+        await createAdminUsageHandlers(deps).updateAgentCollaborators(req, res);
+        expect(status).toHaveBeenCalledWith(200);
+        const meta = deps.setAgentMeta.mock.calls[0][1];
+        expect(String(meta.author)).toBe(callerId.toString());
+        expect(meta).toMatchObject({ coOwners: [], coAdmins: [ownId.toString()] });
+        expect(deps.revokeAgentAccess).toHaveBeenCalledWith({
+          userId: ownId.toString(),
+          agentDbId: prod._id,
+        });
+        expect(deps.grantAgentAccess).toHaveBeenCalledWith(
+          expect.objectContaining({
+            userId: ownId.toString(),
+            agentDbId: prod._id,
+            role: 'editor',
+          }),
+        );
+        expect(deps.revokeAgentAccess.mock.invocationCallOrder[0]).toBeLessThan(
+          deps.grantAgentAccess.mock.invocationCallOrder.at(-1) ?? 0,
+        );
+        expect(deps.releaseAppKeyAgent).toHaveBeenCalledWith(ownId.toString(), 'agent_prod');
+        expect(deps.sendRoleChange).toHaveBeenCalledWith(
+          expect.objectContaining({ email: 'olive@illinois.edu', role: 'coAdmin' }),
+        );
+      });
+
+      it('keeps owners as they are when an older tab sends no owner list', async () => {
+        const { prod } = world();
+        prod.coOwners = [ownId.toString()];
+        const deps = createDeps(baseWorld({ agents: [prod], users: people }));
+        const { req, res, status } = createReqRes({
+          params: { agent_id: 'agent_prod' },
+          body: { userIds: [bobId.toString()] },
+          user: prof,
+        });
+        await createAdminUsageHandlers(deps).updateAgentCollaborators(req, res);
+        expect(status).toHaveBeenCalledWith(200);
+        expect(deps.setAgentMeta).toHaveBeenCalledWith(
+          'agent_prod',
+          expect.objectContaining({ coOwners: [ownId.toString()] }),
+        );
+        expect(deps.revokeAgentAccess).not.toHaveBeenCalled();
+      });
+
+      it('refuses a save that leaves the agent with no owner', async () => {
+        const { prod } = world();
+        const deps = createDeps(baseWorld({ agents: [prod], users: people }));
+        deps.isAgentAdmin.mockResolvedValue(true);
+        const { req, res, status } = createReqRes({
+          params: { agent_id: 'agent_prod' },
+          body: { userIds: [callerId.toString()], ownerIds: [] },
+          user: ta,
+        });
+        await createAdminUsageHandlers(deps).updateAgentCollaborators(req, res);
+        expect(status).toHaveBeenCalledWith(400);
+        expect(deps.setAgentMeta).not.toHaveBeenCalled();
+        expect(deps.revokeAgentAccess).not.toHaveBeenCalled();
+      });
+
+      it('refuses to make an account without an Illinois address an owner', async () => {
+        const { prod } = world();
+        const deps = createDeps(baseWorld({ agents: [prod], users: people }));
+        const { req, res, status } = createReqRes({
+          params: { agent_id: 'agent_prod' },
+          body: { userIds: [], ownerIds: [guestId.toString()] },
+          user: prof,
+        });
+        await createAdminUsageHandlers(deps).updateAgentCollaborators(req, res);
+        expect(status).toHaveBeenCalledWith(400);
+        expect(deps.grantAgentAccess).not.toHaveBeenCalled();
+      });
+
+      it('claims an invited owner address into pendingCoOwners', async () => {
+        const { prod } = world();
+        const deps = createDeps(baseWorld({ agents: [prod], users: people }));
+        const { req, res } = createReqRes({
+          params: { agent_id: 'agent_prod' },
+          body: { userIds: [], ownerEmails: ['newprof@illinois.edu'] },
+          user: prof,
+        });
+        await createAdminUsageHandlers(deps).updateAgentCollaborators(req, res);
+        expect(deps.setAgentMeta).toHaveBeenCalledWith(
+          'agent_prod',
+          expect.objectContaining({ pendingCoOwners: ['newprof@illinois.edu'] }),
+        );
+        expect(deps.sendCollaboratorInvite).toHaveBeenCalledWith(
+          expect.objectContaining({ email: 'newprof@illinois.edu', role: 'owner' }),
+        );
+      });
+
+      describe('transferAgent', () => {
+        it('hands the agent to two people and leaves: grants first, then the old owner loses everything', async () => {
+          const { prod, bobDraft } = world();
+          prod.coAdmins = [anaId.toString()];
+          const deps = createDeps(baseWorld({ agents: [prod, bobDraft], users: people }));
+          const { req, res, status, json } = createReqRes({
+            params: { agent_id: 'agent_prod' },
+            body: { userIds: [anaId.toString(), ownId.toString()], me: 'leave' },
+            user: prof,
+          });
+          await createAdminUsageHandlers(deps).transferAgent(req, res);
+          expect(status).toHaveBeenCalledWith(200);
+          const meta = deps.setAgentMeta.mock.calls[0][1];
+          expect(String(meta.author)).toBe(anaId.toString());
+          expect(meta).toMatchObject({
+            coOwners: [ownId.toString()],
+            coAdmins: [],
+            collaborators: [bobId.toString()],
+            pendingCollaborators: ['invited@illinois.edu'],
+          });
+          expect(deps.revokeAgentAccess).toHaveBeenCalledWith({
+            userId: callerId.toString(),
+            agentDbId: prod._id,
+          });
+          expect(deps.revokeAgentAccess).toHaveBeenCalledWith({
+            userId: callerId.toString(),
+            agentDbId: bobDraft._id,
+          });
+          const lastGrant = Math.max(...deps.grantAgentAccess.mock.invocationCallOrder);
+          expect(Math.min(...deps.revokeAgentAccess.mock.invocationCallOrder)).toBeGreaterThan(
+            lastGrant,
+          );
+          expect(deps.releaseAppKeyAgent).toHaveBeenCalledWith(callerId.toString(), 'agent_prod');
+          expect(deps.sendRoleChange).toHaveBeenCalledWith(
+            expect.objectContaining({ email: 'ana@illinois.edu', role: 'owner' }),
+          );
+          expect(deps.sendCollaboratorInvite).toHaveBeenCalledWith(
+            expect.objectContaining({ email: 'olive@illinois.edu', role: 'owner' }),
+          );
+          const emailed = [...ids(deps.sendRoleChange), ...ids(deps.sendCollaboratorInvite)].map(
+            (call) => call.email,
+          );
+          expect(emailed).not.toContain('prof@illinois.edu');
+          expect(json.mock.calls[0][0].owners.map((ref: { id: string }) => ref.id)).toEqual([
+            anaId.toString(),
+            ownId.toString(),
+          ]);
+        });
+
+        it('stays an owner: the author keeps the slot and the new people become co-owners', async () => {
+          const { prod } = world();
+          const deps = createDeps(baseWorld({ agents: [prod], users: people }));
+          const { req, res } = createReqRes({
+            params: { agent_id: 'agent_prod' },
+            body: { userIds: [ownId.toString()], me: 'owner' },
+            user: prof,
+          });
+          await createAdminUsageHandlers(deps).transferAgent(req, res);
+          const meta = deps.setAgentMeta.mock.calls[0][1];
+          expect(meta).not.toHaveProperty('author');
+          expect(meta).toMatchObject({ coOwners: [ownId.toString()] });
+          expect(deps.revokeAgentAccess).not.toHaveBeenCalled();
+          expect(deps.releaseAppKeyAgent).not.toHaveBeenCalled();
+        });
+
+        it('becomes a co-admin: owner rows dropped, editor granted', async () => {
+          const { prod } = world();
+          const deps = createDeps(baseWorld({ agents: [prod], users: people }));
+          const { req, res } = createReqRes({
+            params: { agent_id: 'agent_prod' },
+            body: { userIds: [ownId.toString()], me: 'coAdmin' },
+            user: prof,
+          });
+          await createAdminUsageHandlers(deps).transferAgent(req, res);
+          const meta = deps.setAgentMeta.mock.calls[0][1];
+          expect(String(meta.author)).toBe(ownId.toString());
+          expect(meta).toMatchObject({ coOwners: [], coAdmins: [callerId.toString()] });
+          expect(deps.revokeAgentAccess).toHaveBeenCalledWith({
+            userId: callerId.toString(),
+            agentDbId: prod._id,
+          });
+          expect(deps.grantAgentAccess).toHaveBeenCalledWith(
+            expect.objectContaining({ userId: callerId.toString(), role: 'editor' }),
+          );
+        });
+
+        it('refuses a co-admin, an unknown person and a missing choice', async () => {
+          const { prod } = world();
+          prod.coAdmins = [bobId.toString()];
+          const deps = createDeps(baseWorld({ agents: [prod], users: people }));
+          const handlers = createAdminUsageHandlers(deps);
+          const cases = [
+            { user: ta, body: { userIds: [ownId.toString()], me: 'leave' }, code: 403 },
+            {
+              user: prof,
+              body: { userIds: [new Types.ObjectId().toString()], me: 'leave' },
+              code: 400,
+            },
+            { user: prof, body: { userIds: [ownId.toString()] }, code: 400 },
+            { user: prof, body: { userIds: [callerId.toString()], me: 'leave' }, code: 400 },
+          ];
+          for (const { user, body, code } of cases) {
+            const { req, res, status } = createReqRes({
+              params: { agent_id: 'agent_prod' },
+              body,
+              user,
+            });
+            await handlers.transferAgent(req, res);
+            expect(status).toHaveBeenCalledWith(code);
+          }
+          expect(deps.setAgentMeta).not.toHaveBeenCalled();
+        });
       });
     });
 

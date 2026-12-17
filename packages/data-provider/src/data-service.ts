@@ -1424,6 +1424,13 @@ export function updateAdminAgentCollaborators(
   return request.put(endpoints.adminAgentCollaborators(agentId), people);
 }
 
+export function transferAdminAgent(
+  agentId: string,
+  transfer: q.AdminTransferAgent,
+): Promise<q.AdminCollaboratorsResponse> {
+  return request.post(endpoints.adminAgentTransfer(agentId), transfer);
+}
+
 export function runAdminModelTest(
   payload: q.AdminModelTestRequest,
 ): Promise<q.AdminModelTestResponse> {

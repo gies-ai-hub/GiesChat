@@ -11,11 +11,14 @@ interface UnifiedPeopleSearchProps {
   className?: string;
   typeFilter?: Array<PrincipalType.USER | PrincipalType.GROUP | PrincipalType.ROLE> | null;
   excludeIds?: (string | undefined)[];
+  /** Visible label for the search field; none by default, as upstream renders it. */
+  label?: string;
 }
 
 export default function UnifiedPeopleSearch({
   onAddPeople,
   placeholder,
+  label = '',
   className = '',
   typeFilter = null,
   excludeIds = [],
@@ -76,7 +79,7 @@ export default function UnifiedPeopleSearch({
         }}
         onPick={handlePick}
         isLoading={isLoading}
-        label=""
+        label={label}
       />
     </div>
   );

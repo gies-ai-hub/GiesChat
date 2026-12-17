@@ -40,6 +40,9 @@ export type IAgentMeta = Partial<
     | 'pendingCollaborators'
     | 'coAdmins'
     | 'pendingCoAdmins'
+    | 'coOwners'
+    | 'pendingCoOwners'
+    | 'author'
     | 'postedVersion'
     | 'draftBase'
     | 'notifiedBase'
@@ -94,6 +97,13 @@ export interface IAgent extends Omit<Document, 'model'> {
   coAdmins?: string[];
   /** Invited co-admin emails, lowercased, with no account yet; claimed on first sign-in. */
   pendingCoAdmins?: string[];
+  /**
+   * Users who own this agent with `author`, with the same powers on the dashboard. `author`
+   * stays the one owner upstream needs; when that person stops owning it, a co-owner takes it.
+   */
+  coOwners?: string[];
+  /** Invited owner emails, lowercased, with no account yet; claimed on first sign-in. */
+  pendingCoOwners?: string[];
   /** On a draft: the production agent id it was cloned from. */
   draftOf?: string;
   /** On a draft: production's version count at clone time, moved forward when the owner updates it. */

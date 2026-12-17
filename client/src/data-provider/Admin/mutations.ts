@@ -3,6 +3,7 @@ import { QueryKeys, MutationKeys, dataService, DynamicQueryKeys } from 'librecha
 import type { UseMutationResult } from '@tanstack/react-query';
 import type {
   AdminAgentPeople,
+  AdminTransferAgent,
   AgentEmbedSettings,
   AdminApiKeyCreateParams,
   AdminApiKeyCreateResponse,
@@ -179,6 +180,27 @@ export const useUpdateAdminAgentCollaboratorsMutation = (): UseMutationResult<
       mutationKey: [MutationKeys.updateAdminAgentCollaborators],
       onSuccess: (_data, { agentId }) => {
         queryClient.invalidateQueries([QueryKeys.adminAgentDrafts, agentId]);
+        queryClient.invalidateQueries([QueryKeys.adminAgentUsage]);
+      },
+    },
+  );
+};
+
+/** Ownership changes who sees the row, what it lets them do, and the chat's agent list. */
+export const useTransferAdminAgentMutation = (): UseMutationResult<
+  AdminCollaboratorsResponse,
+  unknown,
+  AdminTransferAgent & { agentId: string }
+> => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    ({ agentId, ...transfer }) => dataService.transferAdminAgent(agentId, transfer),
+    {
+      mutationKey: [MutationKeys.transferAdminAgent],
+      onSuccess: (_data, { agentId }) => {
+        queryClient.invalidateQueries([QueryKeys.adminAgentDrafts, agentId]);
+        queryClient.invalidateQueries([QueryKeys.adminAgentUsage]);
+        queryClient.invalidateQueries([QueryKeys.agents]);
       },
     },
   );

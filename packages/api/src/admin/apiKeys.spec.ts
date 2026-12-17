@@ -72,7 +72,7 @@ describe('admin API key handlers', () => {
     await createAdminApiKeyHandlers(deps).listApiKeys(makeReq(), res);
     expect((deps.findAgents as jest.Mock).mock.calls[0][0]).toMatchObject({
       createdVia: 'dashboard',
-      $or: [{ author: 'prof' }, { coAdmins: 'prof' }],
+      $or: [{ author: 'prof' }, { coOwners: 'prof' }, { coAdmins: 'prof' }],
     });
     expect(deps.listAgentApiKeysForAgents).toHaveBeenCalledWith(['agent_a']);
     expect(res.json.mock.calls[0][0].keys[0]).toMatchObject({

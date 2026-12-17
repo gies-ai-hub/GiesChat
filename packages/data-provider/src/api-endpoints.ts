@@ -546,6 +546,9 @@ export const adminAgentApiKeys = (agentId: string) =>
 export const adminAgentCollaborators = (agentId: string) =>
   `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/collaborators`;
 
+export const adminAgentTransfer = (agentId: string) =>
+  `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/transfer`;
+
 export const adminModelTest = () => `${BASE_URL}/api/admin/usage/model-test`;
 
 export const adminPromptBuilderQuestions = () =>

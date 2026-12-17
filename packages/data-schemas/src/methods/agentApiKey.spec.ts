@@ -167,4 +167,16 @@ describe('app keys', () => {
     await methods.removeAppKeyRef(app.id, 'fileIds', 'file_1');
     expect((await methods.getAppKey(app.id))?.fileIds).toEqual([]);
   });
+
+  it('releaseAppKeyAgent takes the agent off that person’s app keys only', async () => {
+    const mine = await appKey('mine');
+    const theirs = await appKey('theirs', student);
+    for (const key of [mine, theirs]) {
+      await methods.addAppKeyRef(key.id, 'agentIds', 'agent_x');
+      await methods.addAppKeyRef(key.id, 'agentIds', 'agent_y');
+    }
+    await methods.releaseAppKeyAgent(String(professor), 'agent_x');
+    expect((await methods.getAppKey(mine.id))?.agentIds).toEqual(['agent_y']);
+    expect((await methods.getAppKey(theirs.id))?.agentIds).toEqual(['agent_x', 'agent_y']);
+  });
 });

@@ -308,6 +308,14 @@ export function createAgentApiKeyMethods(mongoose: typeof import('mongoose')): {
     await appKeyModel().updateOne({ _id: keyId, ...APP }, { $pull: { [field]: id } });
   }
 
+  /** Takes an agent off every app key of one person, as when they stop owning it. */
+  async function releaseAppKeyAgent(userId: string, agentId: string): Promise<void> {
+    await appKeyModel().updateMany(
+      { ...APP, userId, agentIds: agentId },
+      { $pull: { agentIds: agentId } },
+    );
+  }
+
   /** One atomic update: the same day adds, a new day starts over at `tokens`. */
   async function addAppKeyTokens(keyId: string, tokens: number, day: string): Promise<void> {
     await appKeyModel().updateOne({ _id: keyId, ...APP }, [
@@ -335,6 +343,7 @@ export function createAgentApiKeyMethods(mongoose: typeof import('mongoose')): {
     setAppKeyCap,
     addAppKeyRef,
     removeAppKeyRef,
+    releaseAppKeyAgent,
     addAppKeyTokens,
     createAgentApiKey,
     validateAgentApiKey,

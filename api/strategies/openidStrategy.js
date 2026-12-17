@@ -17,6 +17,7 @@ const {
   selectOpenIdRole,
   getAvatarSaveParams,
   setCoAdminAccess,
+  setAgentRoleAccess,
   isEmailDomainAllowed,
   getAvatarFileStrategy,
   resolveAppConfigForUser,
@@ -35,6 +36,7 @@ const {
   updateUser,
   findRolesByNames,
   claimPendingCoAdmins,
+  claimPendingCoOwners,
   claimPendingCollaborations,
 } = require('~/models');
 const { getAppConfig } = require('~/server/services/Config');
@@ -836,15 +838,17 @@ async function processOpenIDAuth(tokenset, existingUsersOnly = false) {
   try {
     const claimed = await claimPendingCollaborations(user.email, user._id);
     const coAdminOf = await claimPendingCoAdmins(user.email, user._id);
-    await Promise.all(
-      coAdminOf.map((agent) =>
-        setCoAdminAccess(
-          { findAgents: getAgents, grantAgentAccess, revokeAgentAccess },
-          { userId: String(user._id), agent, granted: true },
-        ),
+    const ownerOf = await claimPendingCoOwners(user.email, user._id);
+    const accessDeps = { findAgents: getAgents, grantAgentAccess, revokeAgentAccess };
+    await Promise.all([
+      ...coAdminOf.map((agent) =>
+        setCoAdminAccess(accessDeps, { userId: String(user._id), agent, granted: true }),
       ),
-    );
-    const total = claimed + coAdminOf.length;
+      ...ownerOf.map((agent) =>
+        setAgentRoleAccess(accessDeps, { userId: String(user._id), agent, role: 'owner' }),
+      ),
+    ]);
+    const total = claimed + coAdminOf.length + ownerOf.length;
     if (total > 0) {
       logger.info(`[openidStrategy] ${user.email} claimed ${total} agent invitation(s)`);
     }

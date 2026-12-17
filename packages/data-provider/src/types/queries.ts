@@ -453,7 +453,11 @@ export type AdminAgentDraft = {
 export type AdminAgentDraftsResponse = {
   agent_id: string;
   version: number;
-  /** Empty unless the caller is the author. */
+  /** Every owner, the author first; empty unless the caller is an owner. */
+  owners: AdminUserRef[];
+  /** Invited owner addresses with no account yet; empty unless the caller is an owner. */
+  pendingOwners: string[];
+  /** Empty unless the caller is an owner. */
   collaborators: AdminUserRef[];
   /** Invited addresses with no account yet; empty unless the caller is the author. */
   pending: string[];
@@ -464,19 +468,33 @@ export type AdminAgentDraftsResponse = {
   drafts: AdminAgentDraft[];
 };
 
-/** A person's role on one class agent, below its author. */
-export type AdminAgentRole = 'coAdmin' | 'collaborator';
+/** A person's role on one class agent. Every owner has the same powers. */
+export type AdminAgentRole = 'owner' | 'coAdmin' | 'collaborator';
 
 export type AdminAgentPeople = {
-  /** Account ids, by role. Someone listed under both is saved as a co-admin. */
+  /** Account ids, by role. Someone listed twice keeps the higher role. */
+  ownerIds?: string[];
+  coAdminIds?: string[];
   userIds: string[];
-  coAdminIds: string[];
   /** Invited @illinois.edu addresses, by role. */
+  ownerEmails?: string[];
+  coAdminEmails?: string[];
   emails: string[];
-  coAdminEmails: string[];
+};
+
+/** What the person handing an agent over becomes. */
+export type AdminTransferRole = 'owner' | 'coAdmin' | 'leave';
+
+export type AdminTransferAgent = {
+  /** People with GiesChat accounts, who become owners. */
+  userIds: string[];
+  me: AdminTransferRole;
 };
 
 export type AdminCollaboratorsResponse = {
+  /** Every owner, the author first. */
+  owners: AdminUserRef[];
+  pendingOwners: string[];
   collaborators: AdminUserRef[];
   /** Invited addresses still waiting for a first sign-in. */
   pending: string[];

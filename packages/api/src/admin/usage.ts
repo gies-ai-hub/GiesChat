@@ -1,9 +1,12 @@
+import { Types } from 'mongoose';
 import { randomBytes } from 'node:crypto';
 import { ResourceType, PermissionBits, sanitizeLayout } from 'librechat-data-provider';
 import { logger, isValidObjectIdString } from '@librechat/data-schemas';
 import type {
   AdminAgentRole,
   AdminDraftChoice,
+  AdminAgentPeople,
+  AdminTransferRole,
   AdminDashboardPanel,
   AdminWeeklyDigest,
   AdminModelTestAnswer,
@@ -24,7 +27,7 @@ import type {
   AgentEmbedTheme,
   AgentEmbedAudience,
 } from '@librechat/data-schemas';
-import type { FilterQuery, Types } from 'mongoose';
+import type { FilterQuery } from 'mongoose';
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
 import type { DraftDocument, DraftUpdatePlan } from './merge';
@@ -58,7 +61,7 @@ const MIN_DAYS = 1;
 const MAX_DAYS = 365;
 
 const AGENT_SCOPE_FIELDS =
-  '_id id name author description avatar category course collaborators pendingCollaborators coAdmins pendingCoAdmins draftOf draftBase postedVersion transcripts embed.audience embed.greeting embed.theme +embed.key';
+  '_id id name author description avatar category course collaborators pendingCollaborators coAdmins pendingCoAdmins coOwners pendingCoOwners draftOf draftBase postedVersion transcripts embed.audience embed.greeting embed.theme +embed.key';
 /** ponytail: `versions` is loaded whole to count it; switch to a `$size` aggregation if agents ever carry hundreds of versions. */
 const AGENT_LIST_FIELDS = `${AGENT_SCOPE_FIELDS} versions`;
 const DRAFT_FIELDS =
@@ -215,6 +218,11 @@ export interface AdminUsageDeps {
   sendCollaboratorInvite: (params: AgentPersonEmail) => Promise<void>;
   /** One email when someone already on the agent changes role. Failures are logged, never surfaced. */
   sendRoleChange: (params: AgentPersonEmail) => Promise<void>;
+  /**
+   * Drops the agent from the person's app keys. An app key lists its agents and never
+   * re-checks ownership, so someone who stops owning an agent must leave it there.
+   */
+  releaseAppKeyAgent: (userId: string, agentId: string) => Promise<void>;
   /** Same-site crawl; throws `WebsiteError` for a malformed or private address. */
   crawlWebsite: (url: string) => Promise<CrawlResult>;
   /** GPT-6 Luna cleanup for the Test panel; plain text when Luna is unavailable. */
@@ -240,27 +248,36 @@ export interface AgentPersonEmail {
   role: AdminAgentRole;
 }
 
-type CoAdminAccessDeps = Pick<
-  AdminUsageDeps,
-  'findAgents' | 'grantAgentAccess' | 'revokeAgentAccess'
->;
+type RoleAccessDeps = Pick<AdminUsageDeps, 'findAgents' | 'grantAgentAccess' | 'revokeAgentAccess'>;
+
+/** Every owner of a dashboard agent: its author first, then its co-owners. */
+export const ownersOf = (agent: Pick<IAgent, 'author' | 'coOwners'>): string[] => [
+  ...new Set([String(agent.author), ...(agent.coOwners ?? []).map(String)]),
+];
 
 /**
- * A co-admin edits production and can open its open drafts in chat (a draft of their
- * own already makes them its owner, so those are skipped). Granted on promotion or a
- * claimed invite, revoked on demotion or removal.
+ * The ACL rows a role needs on a production agent: an owner holds the owner rows the
+ * creator gets (delete and share included), a co-admin edits it, and both can open its
+ * open drafts in chat (a draft of their own already makes them its owner, so those are
+ * skipped). `null` removes them. `wasOwner` first drops the owner rows a former owner
+ * holds, the remote-agent one included, since a grant only replaces its own resource type.
  */
-export async function setCoAdminAccess(
-  deps: CoAdminAccessDeps,
-  params: { userId: string; agent: Pick<IAgent, '_id' | 'id' | 'author'>; granted: boolean },
+export async function setAgentRoleAccess(
+  deps: RoleAccessDeps,
+  params: {
+    userId: string;
+    agent: Pick<IAgent, '_id' | 'id' | 'author'>;
+    role: 'owner' | 'coAdmin' | null;
+    wasOwner?: boolean;
+  },
 ): Promise<void> {
-  const { userId, agent, granted } = params;
+  const { userId, agent, role, wasOwner = false } = params;
   const drafts = await deps.findAgents({ draftOf: agent.id }, DRAFT_FIELDS);
   const reviewable = drafts
     .filter((draft) => draft.postedVersion == null && String(draft.author) !== userId)
     .map((draft) => draft._id as Types.ObjectId);
   const productionId = agent._id as Types.ObjectId;
-  if (!granted) {
+  if (role == null) {
     await Promise.all(
       [productionId, ...reviewable].map((agentDbId) =>
         deps.revokeAgentAccess({ userId, agentDbId }),
@@ -268,14 +285,29 @@ export async function setCoAdminAccess(
     );
     return;
   }
+  if (wasOwner && role !== 'owner') {
+    await deps.revokeAgentAccess({ userId, agentDbId: productionId });
+  }
   const grantedBy = String(agent.author);
   await Promise.all([
-    deps.grantAgentAccess({ userId, agentDbId: productionId, role: 'editor', grantedBy }),
+    deps.grantAgentAccess({
+      userId,
+      agentDbId: productionId,
+      role: role === 'owner' ? 'owner' : 'editor',
+      grantedBy,
+    }),
     ...reviewable.map((agentDbId) =>
       deps.grantAgentAccess({ userId, agentDbId, role: 'viewer', grantedBy }),
     ),
   ]);
 }
+
+/** Granted on promotion or a claimed invite, revoked on demotion or removal. */
+export const setCoAdminAccess = (
+  deps: RoleAccessDeps,
+  params: { userId: string; agent: Pick<IAgent, '_id' | 'id' | 'author'>; granted: boolean },
+): Promise<void> =>
+  setAgentRoleAccess(deps, { ...params, role: params.granted ? 'coAdmin' : null });
 
 /** What the dashboard shows the professor; `key` is the only place it ever leaves the server. */
 interface AgentEmbedItem {
@@ -314,12 +346,12 @@ const EMAIL_PATTERN = /^[a-z0-9][a-z0-9._%+-]*@illinois\.edu$/;
 /** Untrusted body → lowercased Illinois addresses, or `null` when malformed. */
 export function parseInviteEmails(
   body: unknown,
-  key: 'emails' | 'coAdminEmails' = 'emails',
+  key: 'emails' | 'coAdminEmails' | 'ownerEmails' = 'emails',
 ): string[] | null {
   if (body == null || typeof body !== 'object') {
     return null;
   }
-  const raw = (body as { emails?: unknown; coAdminEmails?: unknown })[key];
+  const raw = (body as Partial<Record<typeof key, unknown>>)[key];
   if (raw === undefined) {
     return [];
   }
@@ -464,13 +496,13 @@ export function pickDraftFields(agent: IAgent): Partial<DraftFields> {
  */
 export function parseCollaboratorIds(
   body: unknown,
-  key: 'userIds' | 'coAdminIds' = 'userIds',
+  key: 'userIds' | 'coAdminIds' | 'ownerIds' = 'userIds',
 ): string[] | null {
   if (body == null || typeof body !== 'object') {
     return null;
   }
-  const raw = (body as { userIds?: unknown; coAdminIds?: unknown })[key];
-  if (raw === undefined && key === 'coAdminIds') {
+  const raw = (body as Partial<Record<typeof key, unknown>>)[key];
+  if (raw === undefined && key !== 'userIds') {
     return [];
   }
   if (!Array.isArray(raw) || raw.length > MAX_COLLABORATORS) {
@@ -481,6 +513,29 @@ export function parseCollaboratorIds(
   );
   return [...new Set(ids)];
 }
+
+/** Everyone a People save names: account ids and invited addresses, by role, highest first. */
+export type RoleLists = Required<AdminAgentPeople>;
+
+/** The six lists of a People save; `null` when any of them is malformed. */
+export function parseRoleLists(body: unknown): RoleLists | null {
+  const lists = {
+    ownerIds: parseCollaboratorIds(body, 'ownerIds'),
+    coAdminIds: parseCollaboratorIds(body, 'coAdminIds'),
+    userIds: parseCollaboratorIds(body),
+    ownerEmails: parseInviteEmails(body, 'ownerEmails'),
+    coAdminEmails: parseInviteEmails(body, 'coAdminEmails'),
+    emails: parseInviteEmails(body),
+  };
+  const { ownerIds, coAdminIds, userIds, ownerEmails, coAdminEmails, emails } = lists;
+  if (!ownerIds || !coAdminIds || !userIds || !ownerEmails || !coAdminEmails || !emails) {
+    return null;
+  }
+  return { ownerIds, coAdminIds, userIds, ownerEmails, coAdminEmails, emails };
+}
+
+/** What the person transferring an agent becomes. */
+const TRANSFER_ROLES: AdminTransferRole[] = ['owner', 'coAdmin', 'leave'];
 
 const DRAFT_CHOICES: AdminDraftChoice[] = ['mine', 'theirs'];
 
@@ -673,6 +728,7 @@ export async function findDashboardAgents(
       { _id: { $in: editableIds } },
       { collaborators: callerId },
       { coAdmins: callerId },
+      { coOwners: callerId },
     ],
   };
   return deps.findAgents(scope, fields);
@@ -691,6 +747,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
   revokeAgentEmbed: (req: ServerRequest, res: Response) => Promise<Response>;
   openAgentChat: (req: ServerRequest, res: Response) => Promise<Response>;
   updateAgentCollaborators: (req: ServerRequest, res: Response) => Promise<Response>;
+  transferAgent: (req: ServerRequest, res: Response) => Promise<Response>;
   listAgentDrafts: (req: ServerRequest, res: Response) => Promise<Response>;
   openAgentDraft: (req: ServerRequest, res: Response) => Promise<Response>;
   postAgentDraft: (req: ServerRequest, res: Response) => Promise<Response>;
@@ -729,6 +786,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     copyDocuments,
     sendCollaboratorInvite,
     sendRoleChange,
+    releaseAppKeyAgent,
     crawlWebsite,
     cleanWebsitePages,
     replaceWebsiteCopy,
@@ -770,17 +828,23 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     return (await isAgentAdmin(user)) ? true : null;
   }
 
+  /** Who made this agent; for a draft, the person drafting. Production uses `isOwner`. */
   function isAuthor(user: IUser, agent: IAgent): boolean {
     return String(agent.author) === String(user._id);
   }
 
-  function isCoAdmin(user: IUser, agent: IAgent): boolean {
-    return !isAuthor(user, agent) && (agent.coAdmins ?? []).includes(String(user._id));
+  /** The author or a co-owner: every owner power, from deleting the agent to setting roles. */
+  function isOwner(user: IUser, agent: IAgent): boolean {
+    return ownersOf(agent).includes(String(user._id));
   }
 
-  /** Author or co-admin: sees every draft and may post one. Setting roles stays author-only. */
+  function isCoAdmin(user: IUser, agent: IAgent): boolean {
+    return !isOwner(user, agent) && (agent.coAdmins ?? []).includes(String(user._id));
+  }
+
+  /** An owner or co-admin: sees every draft and may post one. Setting roles stays with owners. */
   function canManage(user: IUser, agent: IAgent): boolean {
-    return isAuthor(user, agent) || isCoAdmin(user, agent);
+    return isOwner(user, agent) || isCoAdmin(user, agent);
   }
 
   function isCollaborator(user: IUser, agent: IAgent): boolean {
@@ -953,11 +1017,11 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
           userCount: row?.userCount ?? 0,
           messageCount: row?.messageCount ?? 0,
           lastActivity: row?.lastActivity?.toISOString() ?? null,
-          canDelete: admin || isAuthor(caller, agent) || deletableIds.has(String(agent._id)),
+          canDelete: admin || isOwner(caller, agent) || deletableIds.has(String(agent._id)),
           embed: toEmbedItem(agent.embed),
           transcripts: toTranscriptsItem(agent.transcripts),
           version: agent.versions?.length ?? 0,
-          isAuthor: admin || isAuthor(caller, agent),
+          isAuthor: admin || isOwner(caller, agent),
           isCoAdmin: !admin && isCoAdmin(caller, agent),
           isCollaborator: !admin && isCollaborator(caller, agent),
           draftCount: visibleDrafts(caller, agent, drafts, admin).length,
@@ -1346,34 +1410,172 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
       [agent.pendingCollaborators, 'collaborator'],
       [agent.coAdmins, 'coAdmin'],
       [agent.pendingCoAdmins, 'coAdmin'],
+      [ownersOf(agent), 'owner'],
+      [agent.pendingCoOwners, 'owner'],
     ];
     return new Map(
       entries.flatMap(([keys, role]) => (keys ?? []).map((key) => [String(key), role] as const)),
     );
   }
 
+  type SaveRolesResult =
+    | { ok: true; body: AdminCollaboratorsResponse }
+    | { ok: false; status: number; error: string };
+
   /**
-   * Author only: who works on this agent, and in which role. Ids without a user and the
-   * author itself are dropped; someone listed under both roles is saved as a co-admin.
-   * An invited address with an account joins straight away, the rest stay pending.
-   * Newly added people get an invite naming their role, people whose role changed get
-   * one email saying so, and co-admin access is granted or revoked to match.
+   * Replaces who holds which role on a production agent. An earlier list wins, so someone
+   * named twice keeps the higher role; an invited address with an account joins at once.
+   * Every owner holds the creator's ACL rows. `author` stays while its holder still owns
+   * the agent and otherwise moves to the first owner listed. New access is granted before
+   * any is taken away, and a former owner's app keys drop the agent. Newcomers get an
+   * invite naming their role, people whose role changed one notice; never the caller.
+   */
+  async function saveRoles(
+    caller: IUser,
+    agent: IAgent,
+    lists: RoleLists,
+  ): Promise<SaveRolesResult> {
+    const callerId = String(caller._id);
+    const ordered: [AdminAgentRole, string[], string[]][] = [
+      ['owner', lists.ownerIds, lists.ownerEmails],
+      ['coAdmin', lists.coAdminIds, lists.coAdminEmails],
+      ['collaborator', lists.userIds, lists.emails],
+    ];
+    const allEmails = [...new Set(ordered.flatMap(([, , emails]) => emails))];
+    const existing =
+      allEmails.length > 0 ? await findUsers({ email: { $in: allEmails } }, USER_FIELDS) : [];
+    const byEmail = new Map(
+      existing.map((user) => [user.email?.toLowerCase() ?? '', String(user._id)]),
+    );
+    const known = await findUserRefs([...new Set(ordered.flatMap(([, ids]) => ids))]);
+    for (const user of [caller, ...existing]) {
+      known.set(String(user._id), toUserRef(user));
+    }
+
+    const roles = new Map<string, AdminAgentRole>();
+    const pendingRoles = new Map<string, AdminAgentRole>();
+    for (const [role, ids, emails] of ordered) {
+      for (const id of [...ids, ...emails.flatMap((email) => byEmail.get(email) ?? [])]) {
+        if (known.has(id) && !roles.has(id)) {
+          roles.set(id, role);
+        }
+      }
+      for (const email of emails) {
+        if (!byEmail.has(email) && !pendingRoles.has(email)) {
+          pendingRoles.set(email, role);
+        }
+      }
+    }
+
+    const keysWith = (source: Map<string, AdminAgentRole>, role: AdminAgentRole) =>
+      [...source].filter(([, held]) => held === role).map(([key]) => key);
+    const before = previousRoles(agent);
+    const owners = keysWith(roles, 'owner');
+    if (owners.length === 0) {
+      return { ok: false, status: 400, error: 'An agent needs at least one owner' };
+    }
+    const emailOf = (id: string) => known.get(id)?.email.trim().toLowerCase() ?? '';
+    if (owners.some((id) => before.get(id) !== 'owner' && !EMAIL_PATTERN.test(emailOf(id)))) {
+      return { ok: false, status: 400, error: 'Owners need an Illinois account' };
+    }
+    const currentAuthor = String(agent.author);
+    const author = owners.includes(currentAuthor) ? currentAuthor : owners[0];
+    const meta: IAgentMeta = {
+      collaborators: keysWith(roles, 'collaborator'),
+      pendingCollaborators: keysWith(pendingRoles, 'collaborator'),
+      coAdmins: keysWith(roles, 'coAdmin'),
+      pendingCoAdmins: keysWith(pendingRoles, 'coAdmin'),
+      coOwners: owners.filter((id) => id !== author),
+      pendingCoOwners: keysWith(pendingRoles, 'owner'),
+      ...(author === currentAuthor ? {} : { author: new Types.ObjectId(author) }),
+    };
+
+    /** Collaborators hold no ACL on production, so only owners and co-admins move. */
+    const access = (role?: AdminAgentRole) =>
+      role === 'owner' || role === 'coAdmin' ? role : null;
+    const accountIds = new Set([...ownersOf(agent), ...(agent.coAdmins ?? []), ...roles.keys()]);
+    const moves = [...accountIds].flatMap((userId) => {
+      const was = access(before.get(userId));
+      const now = access(roles.get(userId));
+      return was === now ? [] : [{ userId, was, now }];
+    });
+    const losesAccess = (move: (typeof moves)[number]) =>
+      move.now == null || (move.was === 'owner' && move.now === 'coAdmin');
+    const apply = (move: (typeof moves)[number]) =>
+      setAgentRoleAccess(deps, {
+        userId: move.userId,
+        agent,
+        role: move.now,
+        wasOwner: move.was === 'owner',
+      });
+    await Promise.all(moves.filter((move) => !losesAccess(move)).map(apply));
+    await setAgentMeta(agent.id, meta);
+    await Promise.all([
+      ...moves.filter(losesAccess).map(apply),
+      ...moves
+        .filter((move) => move.was === 'owner')
+        .map((move) => releaseAppKeyAgent(move.userId, agent.id)),
+    ]);
+
+    /** Read before the write: a new person gets an invite, a changed role one notice. */
+    const people = [
+      ...[...roles].map(([id, role]) => ({
+        id,
+        email: emailOf(id),
+        role,
+        previous: before.get(id) ?? before.get(emailOf(id)),
+      })),
+      ...[...pendingRoles].map(([email, role]) => ({
+        id: email,
+        email,
+        role,
+        previous: before.get(email),
+      })),
+    ].filter((person) => person.email !== '' && person.id !== callerId);
+    const invites = people.filter((person) => person.previous == null);
+    const changes = people.filter(
+      (person) => person.previous != null && person.previous !== person.role,
+    );
+    const inviterName = caller.name ?? caller.email ?? '';
+    const notify = (
+      send: (params: AgentPersonEmail) => Promise<void>,
+      { email, role }: { email: string; role: AdminAgentRole },
+    ) =>
+      send({ email, agentName: agent.name ?? '', inviterName, role }).catch((error) =>
+        logger.warn(`[adminUsage] could not email ${email} about their role`, error),
+      );
+    await Promise.all([
+      ...invites.map((person) => notify(sendCollaboratorInvite, person)),
+      ...changes.map((person) => notify(sendRoleChange, person)),
+    ]);
+
+    const refs = (ids: string[] = []) => ids.flatMap((id) => known.get(id) ?? []);
+    return {
+      ok: true,
+      body: {
+        owners: refs([author, ...(meta.coOwners ?? [])]),
+        pendingOwners: meta.pendingCoOwners ?? [],
+        collaborators: refs(meta.collaborators),
+        pending: meta.pendingCollaborators ?? [],
+        coAdmins: refs(meta.coAdmins),
+        pendingCoAdmins: meta.pendingCoAdmins ?? [],
+        invited: invites.map((person) => person.email),
+        roleChanged: changes.map((person) => person.email),
+      },
+    };
+  }
+
+  /**
+   * An owner (or admin) sets who works on this agent, and in which role. An owner saving
+   * the list always stays an owner: they step down through Transfer, never by accident.
    */
   async function updateAgentCollaborators(req: ServerRequest, res: Response): Promise<Response> {
     const rawAgentId = (req.params as AgentUsageParams).agent_id;
     if (typeof rawAgentId !== 'string') {
       return res.status(400).json({ error: 'agent_id is required' });
     }
-    const requested = parseCollaboratorIds(req.body);
-    const requestedCoAdmins = parseCollaboratorIds(req.body, 'coAdminIds');
-    const invited = parseInviteEmails(req.body);
-    const invitedCoAdmins = parseInviteEmails(req.body, 'coAdminEmails');
-    if (
-      requested == null ||
-      requestedCoAdmins == null ||
-      invited == null ||
-      invitedCoAdmins == null
-    ) {
+    const lists = parseRoleLists(req.body);
+    if (lists == null) {
       return res.status(400).json({ error: 'userIds and emails must be arrays' });
     }
     const caller = req.user;
@@ -1382,116 +1584,85 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     }
     try {
       const { agent, admin } = await findAgentForCaller(caller, rawAgentId);
-      if (!agent) {
+      if (!agent || agent.draftOf != null) {
         return res.status(404).json({ error: 'Agent not found' });
       }
-      if (!admin && !isAuthor(caller, agent)) {
-        return res.status(403).json({ error: 'Only the author can set collaborators' });
+      const owns = isOwner(caller, agent);
+      if (!admin && !owns) {
+        return res.status(403).json({ error: 'Only an owner can set roles' });
       }
-      /** The author can never hold a role on their own agent, whoever is saving the list. */
-      const authorId = String(agent.author);
-      const author = isAuthor(caller, agent)
-        ? toUserRef(caller)
-        : (await findUserRefs([authorId])).get(authorId);
-      const authorEmail = author?.email.trim().toLowerCase();
-      const coAdminEmails = invitedCoAdmins.filter((email) => email !== authorEmail);
-      const collaboratorEmails = invited.filter(
-        (email) => email !== authorEmail && !coAdminEmails.includes(email),
-      );
-      const allEmails = [...coAdminEmails, ...collaboratorEmails];
-      const existing =
-        allEmails.length > 0 ? await findUsers({ email: { $in: allEmails } }, USER_FIELDS) : [];
-      const byEmail = new Map(existing.map((user) => [user.email?.toLowerCase() ?? '', user]));
-      const known = await findUserRefs([...requestedCoAdmins, ...requested]);
-      for (const user of existing) {
-        known.set(String(user._id), toUserRef(user));
-      }
-
-      const roles = new Map<string, AdminAgentRole>();
-      const assign = (id: string | undefined, role: AdminAgentRole) => {
-        if (id != null && id !== authorId && known.has(id) && roles.get(id) !== 'coAdmin') {
-          roles.set(id, role);
-        }
-      };
-      const accountOf = (email: string) => {
-        const user = byEmail.get(email);
-        return user ? String(user._id) : undefined;
-      };
-      requestedCoAdmins.forEach((id) => assign(id, 'coAdmin'));
-      coAdminEmails.forEach((email) => assign(accountOf(email), 'coAdmin'));
-      requested.forEach((id) => assign(id, 'collaborator'));
-      collaboratorEmails.forEach((email) => assign(accountOf(email), 'collaborator'));
-      const pendingRoles = new Map<string, AdminAgentRole>([
-        ...coAdminEmails.filter((email) => !byEmail.has(email)).map((e) => [e, 'coAdmin'] as const),
-        ...collaboratorEmails
-          .filter((email) => !byEmail.has(email))
-          .map((e) => [e, 'collaborator'] as const),
-      ]);
-
-      const keysWith = (source: Map<string, AdminAgentRole>, role: AdminAgentRole) =>
-        [...source].filter(([, held]) => held === role).map(([key]) => key);
-      const meta = {
-        collaborators: keysWith(roles, 'collaborator'),
-        pendingCollaborators: keysWith(pendingRoles, 'collaborator'),
-        coAdmins: keysWith(roles, 'coAdmin'),
-        pendingCoAdmins: keysWith(pendingRoles, 'coAdmin'),
-      };
-
-      /** Read before the write: a new person gets an invite, a changed role one notice. */
-      const before = previousRoles(agent);
-      const people = [
-        ...[...roles].map(([id, role]) => {
-          const email = known.get(id)?.email.trim().toLowerCase() ?? '';
-          return { id, email, role, previous: before.get(id) ?? before.get(email) };
-        }),
-        ...[...pendingRoles].map(([email, role]) => ({
-          email,
-          role,
-          previous: before.get(email),
-        })),
-      ].filter((person) => person.email !== '');
-      const invites = people.filter((person) => person.previous == null);
-      const changes = people.filter(
-        (person) => person.previous != null && person.previous !== person.role,
-      );
-
-      const wasCoAdmin = new Set((agent.coAdmins ?? []).map(String));
-      const isNowCoAdmin = new Set(meta.coAdmins);
-      await Promise.all([
-        ...meta.coAdmins
-          .filter((userId) => !wasCoAdmin.has(userId))
-          .map((userId) => setCoAdminAccess(deps, { userId, agent, granted: true })),
-        ...[...wasCoAdmin]
-          .filter((userId) => !isNowCoAdmin.has(userId))
-          .map((userId) => setCoAdminAccess(deps, { userId, agent, granted: false })),
-      ]);
-      await setAgentMeta(agent.id, meta);
-
-      const inviterName = caller.name ?? caller.email ?? '';
-      const notify = (
-        send: (params: AgentPersonEmail) => Promise<void>,
-        { email, role }: { email: string; role: AdminAgentRole },
-      ) =>
-        send({ email, agentName: agent.name ?? '', inviterName, role }).catch((error) =>
-          logger.warn(`[adminUsage] could not email ${email} about their role`, error),
-        );
-      await Promise.all([
-        ...invites.map((person) => notify(sendCollaboratorInvite, person)),
-        ...changes.map((person) => notify(sendRoleChange, person)),
-      ]);
-
-      const body: AdminCollaboratorsResponse = {
-        collaborators: meta.collaborators.flatMap((id) => known.get(id) ?? []),
-        pending: meta.pendingCollaborators,
-        coAdmins: meta.coAdmins.flatMap((id) => known.get(id) ?? []),
-        pendingCoAdmins: meta.pendingCoAdmins,
-        invited: invites.map((person) => person.email),
-        roleChanged: changes.map((person) => person.email),
-      };
-      return res.status(200).json(body);
+      /** A tab from before co-owners sends no owner lists; it leaves owners as they are. */
+      const body = req.body as Partial<Record<'ownerIds' | 'ownerEmails', unknown>>;
+      const ownerIds = body.ownerIds === undefined ? ownersOf(agent) : lists.ownerIds;
+      const ownerEmails =
+        body.ownerEmails === undefined ? (agent.pendingCoOwners ?? []) : lists.ownerEmails;
+      const result = await saveRoles(caller, agent, {
+        ...lists,
+        ownerIds: owns ? [String(caller._id), ...ownerIds] : ownerIds,
+        ownerEmails,
+      });
+      return result.ok
+        ? res.status(200).json(result.body)
+        : res.status(result.status).json({ error: result.error });
     } catch (error) {
       logger.error('[adminUsage] updateAgentCollaborators error:', error);
       return res.status(500).json({ error: 'Failed to update collaborators' });
+    }
+  }
+
+  /**
+   * An owner hands the agent to one or more people with accounts, who become owners, and
+   * stays an owner, becomes a co-admin or leaves. Everyone else keeps their role.
+   */
+  async function transferAgent(req: ServerRequest, res: Response): Promise<Response> {
+    const rawAgentId = (req.params as AgentUsageParams).agent_id;
+    if (typeof rawAgentId !== 'string') {
+      return res.status(400).json({ error: 'agent_id is required' });
+    }
+    const userIds = parseCollaboratorIds(req.body);
+    const me = (req.body as { me?: unknown } | undefined)?.me;
+    const then = TRANSFER_ROLES.find((role) => role === me);
+    if (userIds == null || userIds.length === 0 || then == null) {
+      return res.status(400).json({ error: 'userIds and me are required' });
+    }
+    const caller = req.user;
+    if (caller == null) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    try {
+      const { agent } = await findAgentForCaller(caller, rawAgentId);
+      if (!agent || agent.draftOf != null) {
+        return res.status(404).json({ error: 'Agent not found' });
+      }
+      if (!isOwner(caller, agent)) {
+        return res.status(403).json({ error: 'Only an owner can transfer this agent' });
+      }
+      const callerId = String(caller._id);
+      const recipients = userIds.filter((id) => id !== callerId);
+      const found = await findUserRefs(recipients);
+      if (recipients.length === 0 || recipients.some((id) => !found.has(id))) {
+        return res.status(400).json({ error: 'Pick people who have signed in to GiesChat' });
+      }
+      const others = (ids: string[] = []) =>
+        ids.map(String).filter((id) => id !== callerId && !recipients.includes(id));
+      const result = await saveRoles(caller, agent, {
+        ownerIds: [
+          ...recipients,
+          ...others(ownersOf(agent)),
+          ...(then === 'owner' ? [callerId] : []),
+        ],
+        coAdminIds: [...others(agent.coAdmins), ...(then === 'coAdmin' ? [callerId] : [])],
+        userIds: others(agent.collaborators),
+        ownerEmails: agent.pendingCoOwners ?? [],
+        coAdminEmails: agent.pendingCoAdmins ?? [],
+        emails: agent.pendingCollaborators ?? [],
+      });
+      return result.ok
+        ? res.status(200).json(result.body)
+        : res.status(result.status).json({ error: result.error });
+    } catch (error) {
+      logger.error('[adminUsage] transferAgent error:', error);
+      return res.status(500).json({ error: 'Failed to transfer the agent' });
     }
   }
 
@@ -1509,7 +1680,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     embed: toEmbedItem(draft.embed),
   });
 
-  /** The author sees every open draft and the people lists; a co-admin every draft; a collaborator their own. */
+  /** Owners see every open draft and the people lists; a co-admin every draft; a collaborator their own. */
   async function listAgentDrafts(req: ServerRequest, res: Response): Promise<Response> {
     const rawAgentId = (req.params as AgentUsageParams).agent_id;
     if (typeof rawAgentId !== 'string') {
@@ -1524,23 +1695,27 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
       if (!agent || agent.draftOf != null) {
         return res.status(404).json({ error: 'Agent not found' });
       }
-      const author = admin || isAuthor(caller, agent);
+      const owner = admin || isOwner(caller, agent);
       const drafts = visibleDrafts(caller, agent, await findDraftsOf([agent.id]), admin);
-      const collaboratorIds = author ? (agent.collaborators ?? []) : [];
-      const coAdminIds = author ? (agent.coAdmins ?? []) : [];
+      const collaboratorIds = owner ? (agent.collaborators ?? []) : [];
+      const coAdminIds = owner ? (agent.coAdmins ?? []) : [];
+      const ownerIds = owner ? ownersOf(agent) : [];
       const people = await findUserRefs([
         ...drafts.map((draft) => String(draft.author)),
         ...collaboratorIds,
         ...coAdminIds,
+        ...ownerIds,
       ]);
       const refs = (ids: string[]) => ids.flatMap((id) => people.get(id) ?? []);
       return res.status(200).json({
         agent_id: agent.id,
         version: agent.versions?.length ?? 0,
+        owners: refs(ownerIds),
+        pendingOwners: owner ? (agent.pendingCoOwners ?? []) : [],
         collaborators: refs(collaboratorIds),
-        pending: author ? (agent.pendingCollaborators ?? []) : [],
+        pending: owner ? (agent.pendingCollaborators ?? []) : [],
         coAdmins: refs(coAdminIds),
-        pendingCoAdmins: author ? (agent.pendingCoAdmins ?? []) : [],
+        pendingCoAdmins: owner ? (agent.pendingCoAdmins ?? []) : [],
         drafts: drafts.map((draft) => toDraftItem(draft, people, caller)),
       });
     } catch (error) {
@@ -1647,7 +1822,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
         draftOf: production.id,
         draftBase: production.versions?.length ?? 0,
       });
-      const reviewers = [String(production.author), ...(production.coAdmins ?? [])].filter(
+      const reviewers = [...ownersOf(production), ...(production.coAdmins ?? [])].filter(
         (userId) => userId !== callerId,
       );
       await Promise.all([
@@ -2124,6 +2299,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     revokeAgentEmbed,
     openAgentChat,
     updateAgentCollaborators,
+    transferAgent,
     listAgentDrafts,
     openAgentDraft,
     postAgentDraft,

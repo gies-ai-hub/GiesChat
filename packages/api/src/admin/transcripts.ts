@@ -14,10 +14,10 @@ import type {
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
 import type { AdminUsageDeps } from './usage';
-import { findDashboardAgents, toTranscriptsItem } from './usage';
+import { ownersOf, findDashboardAgents, toTranscriptsItem } from './usage';
 
 const PAGE_SIZE = 50;
-const AGENT_FIELDS = 'id author coAdmins collaborators draftOf transcripts';
+const AGENT_FIELDS = 'id author coOwners coAdmins collaborators draftOf transcripts';
 
 export interface TranscriptDeps
   extends Pick<
@@ -132,9 +132,9 @@ export function createTranscriptHandlers(deps: TranscriptDeps): {
         return res.status(404).json({ error: 'Agent not found' });
       }
       const canFlip =
-        admin || String(agent.author) === callerId || (agent.coAdmins ?? []).includes(callerId);
+        admin || ownersOf(agent).includes(callerId) || (agent.coAdmins ?? []).includes(callerId);
       if (!canFlip) {
-        return res.status(403).json({ error: 'Only the author or a co-admin can change this' });
+        return res.status(403).json({ error: 'Only an owner or a co-admin can change this' });
       }
       const updated = await deps.setAgentTranscripts(agent.id, enabled);
       return res.status(200).json({ transcripts: toTranscriptsItem(updated?.transcripts) });

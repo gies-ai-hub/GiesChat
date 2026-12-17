@@ -72,6 +72,8 @@ const AGENT_PARAM = 'agent';
 /** `?view=admin` is the Admin tab: every owner's agents, for `manage:agents` holders. */
 const VIEW_PARAM = 'view';
 const NO_PEOPLE: AgentPeopleLists = {
+  owners: [],
+  pendingOwners: [],
   collaborators: [],
   pending: [],
   coAdmins: [],
@@ -725,6 +727,7 @@ export default function AdminDashboard() {
               setCollaboratorsFor(null);
             }
           }}
+          onLeft={() => agentsHeadingRef.current?.focus()}
         />
 
         {/* Not gated on canCreateAgents: editing is authorised by the EDIT scope the server

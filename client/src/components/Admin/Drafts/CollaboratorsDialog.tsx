@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { useRecoilValue } from 'recoil';
 import { X, Mail, ChevronDown } from 'lucide-react';
 import { PrincipalType } from 'librechat-data-provider';
@@ -14,6 +14,7 @@ import type {
   AdminUserRef,
   AdminAgentRole,
   AdminAgentUsage,
+  AdminTransferRole,
   AdminAgentDraftsResponse,
 } from 'librechat-data-provider';
 import UnifiedPeopleSearch from '~/components/Sharing/PeoplePicker/UnifiedPeopleSearch';
@@ -21,18 +22,21 @@ import { useUpdateAdminAgentCollaboratorsMutation } from '~/data-provider';
 import { NotificationSeverity } from '~/common';
 import { ILLINOIS_EMAIL } from '~/utils/email';
 import { useLocalize } from '~/hooks';
+import Transfer from './Transfer';
 import store from '~/store';
 
-/** The four people lists the drafts endpoint returns to the author. */
+/** The people lists the drafts endpoint returns to an owner. */
 export type AgentPeopleLists = Pick<
   AdminAgentDraftsResponse,
-  'collaborators' | 'pending' | 'coAdmins' | 'pendingCoAdmins'
+  'owners' | 'pendingOwners' | 'collaborators' | 'pending' | 'coAdmins' | 'pendingCoAdmins'
 >;
 
 interface CollaboratorsDialogProps {
   agent: AdminAgentUsage | null;
   people: AgentPeopleLists;
   onOpenChange: (open: boolean) => void;
+  /** After the caller transferred the agent and left it: its row is gone, so focus moves on. */
+  onLeft?: () => void;
 }
 
 type Member = AdminUserRef & { role: AdminAgentRole };
@@ -41,8 +45,9 @@ type Invite = { email: string; role: AdminAgentRole };
 /** Sign-in is Illinois SSO, so no other domain could ever claim an invite. */
 /** Long enough to read the spam reminder that follows an email going out. */
 const EMAILED_TOAST_MS = 9000;
-const ROLES: AdminAgentRole[] = ['collaborator', 'coAdmin'];
+const ROLES: AdminAgentRole[] = ['owner', 'coAdmin', 'collaborator'];
 const ROLE_KEY = {
+  owner: 'com_ui_admin_role_owner',
   coAdmin: 'com_ui_admin_role_coadmin',
   collaborator: 'com_ui_admin_role_collaborator',
 } as const;
@@ -57,12 +62,17 @@ const toUserRef = (principal: TPrincipal): AdminUserRef | null =>
       }
     : null;
 
-const membersFrom = (people: AgentPeopleLists): Member[] => [
+/** Everyone but the caller, whose own row is fixed: they step down only through Transfer. */
+const membersFrom = (people: AgentPeopleLists, meId?: string): Member[] => [
+  ...people.owners
+    .filter((ref) => ref.id !== meId)
+    .map((ref): Member => ({ ...ref, role: 'owner' })),
   ...people.coAdmins.map((ref): Member => ({ ...ref, role: 'coAdmin' })),
   ...people.collaborators.map((ref): Member => ({ ...ref, role: 'collaborator' })),
 ];
 
 const invitesFrom = (people: AgentPeopleLists): Invite[] => [
+  ...people.pendingOwners.map((email): Invite => ({ email, role: 'owner' })),
   ...people.pendingCoAdmins.map((email): Invite => ({ email, role: 'coAdmin' })),
   ...people.pending.map((email): Invite => ({ email, role: 'collaborator' })),
 ];
@@ -71,35 +81,49 @@ const withRole = <T extends { role: AdminAgentRole }>(list: T[], role: AdminAgen
   list.filter((entry) => entry.role === role);
 
 /**
- * The author's People dialog: everyone working on the agent with a role each. Co-admins
- * run it with the author; collaborators draft their own copy. Saving replaces all four
- * lists at once, so the server decides who gets an invite or a role-change email.
+ * An owner's People dialog: everyone working on the agent with a role each. Owners can do
+ * everything, co-admins all but delete and set roles, collaborators draft their own copy.
+ * Saving replaces every list at once, so the server decides who gets an invite or a
+ * role-change email. Transfer… on the caller's own row opens the hand-over step.
  */
 export default function CollaboratorsDialog({
   agent,
   people,
   onOpenChange,
+  onLeft,
 }: CollaboratorsDialogProps) {
   const localize = useLocalize();
   const user = useRecoilValue(store.user);
   const { showToast } = useToastContext();
   const update = useUpdateAdminAgentCollaboratorsMutation();
-  const [members, setMembers] = useState<Member[]>(() => membersFrom(people));
+  const meId = user?.id;
+  const iOwn = people.owners.some((owner) => owner.id === meId);
+  const [members, setMembers] = useState<Member[]>(() => membersFrom(people, meId));
   /** Addresses with no account yet: those already invited, plus ones added in this dialog. */
   const [invites, setInvites] = useState<Invite[]>(() => invitesFrom(people));
   const [draft, setDraft] = useState('');
   const [draftRole, setDraftRole] = useState<AdminAgentRole>('collaborator');
   const [invalid, setInvalid] = useState(false);
+  const [needsOwner, setNeedsOwner] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+  const transferButtonRef = useRef<HTMLButtonElement>(null);
+  const leftRef = useRef(false);
 
   useEffect(() => {
-    setMembers(membersFrom(people));
+    setMembers(membersFrom(people, meId));
     setInvites(invitesFrom(people));
     setDraft('');
     setDraftRole('collaborator');
     setInvalid(false);
-  }, [people, agent?.agent_id]);
+    setNeedsOwner(false);
+    setTransferring(false);
+  }, [people, agent?.agent_id, meId]);
 
-  const alreadyInvited = new Set([...people.pending, ...people.pendingCoAdmins]);
+  const alreadyInvited = new Set([
+    ...people.pending,
+    ...people.pendingCoAdmins,
+    ...people.pendingOwners,
+  ]);
 
   const addEmail = (value: string, role: AdminAgentRole) => {
     const email = value.trim().toLowerCase();
@@ -152,13 +176,21 @@ export default function CollaboratorsDialog({
     if (agent == null) {
       return;
     }
+    const ownerIds = withRole(members, 'owner').map((member) => member.id);
+    if (!iOwn && ownerIds.length === 0) {
+      setNeedsOwner(true);
+      return;
+    }
+    setNeedsOwner(false);
     update.mutate(
       {
         agentId: agent.agent_id,
-        userIds: withRole(members, 'collaborator').map((member) => member.id),
+        ownerIds,
         coAdminIds: withRole(members, 'coAdmin').map((member) => member.id),
-        emails: withRole(invites, 'collaborator').map((invite) => invite.email),
+        userIds: withRole(members, 'collaborator').map((member) => member.id),
+        ownerEmails: withRole(invites, 'owner').map((invite) => invite.email),
         coAdminEmails: withRole(invites, 'coAdmin').map((invite) => invite.email),
+        emails: withRole(invites, 'collaborator').map((invite) => invite.email),
       },
       {
         onSuccess: (data) => {
@@ -223,122 +255,181 @@ export default function CollaboratorsDialog({
     </Button>
   );
 
+  const backToPeople = () => {
+    setTransferring(false);
+    requestAnimationFrame(() => transferButtonRef.current?.focus());
+  };
+
+  const transferred = (then: AdminTransferRole) => {
+    leftRef.current = then === 'leave';
+    onOpenChange(false);
+  };
+
   return (
     <OGDialog open={agent != null} onOpenChange={onOpenChange}>
-      <OGDialogContent className="w-11/12 max-w-lg">
-        <OGDialogTitle>
-          {localize('com_ui_admin_collaborators_title', { name: agent?.name ?? '' })}
-        </OGDialogTitle>
-        <p className="text-sm text-text-secondary">
-          {localize('com_ui_admin_collaborators_intro')}
-        </p>
-        <UnifiedPeopleSearch
-          onAddPeople={add}
-          placeholder={localize('com_ui_admin_collaborators_search')}
-          typeFilter={[PrincipalType.USER]}
-          excludeIds={members.map((member) => member.id)}
-        />
-        <div className="mt-3">
-          <label
-            htmlFor="collaborator-invite"
-            className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-text-secondary"
-          >
-            {localize('com_ui_admin_collaborators_invite_label')}
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="collaborator-invite"
-              type="email"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  addEmail(draft, draftRole);
-                }
-              }}
-              placeholder={localize('com_ui_admin_collaborators_invite_placeholder')}
-              aria-invalid={invalid}
-              aria-describedby={invalid ? 'collaborator-invite-error' : undefined}
-              className="w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm text-text-primary"
-            />
-            {roleSelect(draftRole, localize('com_ui_admin_invite_role'), setDraftRole)}
-            <Button variant="outline" onClick={() => addEmail(draft, draftRole)}>
-              {localize('com_ui_admin_collaborators_invite_add')}
-            </Button>
-          </div>
-          <p className="mt-1 text-xs text-text-secondary">
-            {localize('com_ui_admin_collaborators_invite_hint')}
-          </p>
-          {invalid && (
-            <p id="collaborator-invite-error" role="alert" className="mt-1 text-xs text-red-500">
-              {localize('com_ui_admin_collaborators_invite_domain')}
+      <OGDialogContent
+        className="w-11/12 max-w-lg"
+        onCloseAutoFocus={(event) => {
+          if (leftRef.current) {
+            leftRef.current = false;
+            event.preventDefault();
+            onLeft?.();
+          }
+        }}
+      >
+        {agent != null && transferring ? (
+          <Transfer
+            agent={agent}
+            ownerIds={people.owners.map((owner) => owner.id)}
+            onBack={backToPeople}
+            onDone={transferred}
+          />
+        ) : (
+          <>
+            <OGDialogTitle>
+              {localize('com_ui_admin_collaborators_title', { name: agent?.name ?? '' })}
+            </OGDialogTitle>
+            <p className="text-sm text-text-secondary">
+              {localize('com_ui_admin_collaborators_intro')}
             </p>
-          )}
-        </div>
-        <ul className="mt-2 divide-y divide-border-light">
-          {user != null && (
-            <li className="flex items-center gap-3 py-2 text-sm">
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium text-text-primary">{user.name}</span>
-                <span className="block truncate text-xs text-text-secondary">{user.email}</span>
-              </span>
-              <span className="pr-2 text-xs text-text-secondary">
-                {localize('com_ui_admin_role_owner')}
-              </span>
-            </li>
-          )}
-          {members.map((member) => (
-            <li key={member.id} className="flex items-center gap-3 py-2 text-sm">
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium text-text-primary">{member.name}</span>
-                <span className="block truncate text-xs text-text-secondary">{member.email}</span>
-              </span>
-              {roleSelect(
-                member.role,
-                localize('com_ui_admin_role_for', { name: member.name }),
-                (role) => setMemberRole(member.id, role),
+            <UnifiedPeopleSearch
+              onAddPeople={add}
+              placeholder={localize('com_ui_admin_collaborators_search')}
+              typeFilter={[PrincipalType.USER]}
+              excludeIds={[meId, ...members.map((member) => member.id)]}
+            />
+            <div className="mt-3">
+              <label
+                htmlFor="collaborator-invite"
+                className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-text-secondary"
+              >
+                {localize('com_ui_admin_collaborators_invite_label')}
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="collaborator-invite"
+                  type="email"
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      addEmail(draft, draftRole);
+                    }
+                  }}
+                  placeholder={localize('com_ui_admin_collaborators_invite_placeholder')}
+                  aria-invalid={invalid}
+                  aria-describedby={invalid ? 'collaborator-invite-error' : undefined}
+                  className="w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm text-text-primary"
+                />
+                {roleSelect(draftRole, localize('com_ui_admin_invite_role'), setDraftRole)}
+                <Button variant="outline" onClick={() => addEmail(draft, draftRole)}>
+                  {localize('com_ui_admin_collaborators_invite_add')}
+                </Button>
+              </div>
+              <p className="mt-1 text-xs text-text-secondary">
+                {localize('com_ui_admin_collaborators_invite_hint')}
+              </p>
+              {invalid && (
+                <p
+                  id="collaborator-invite-error"
+                  role="alert"
+                  className="mt-1 text-xs text-red-500"
+                >
+                  {localize('com_ui_admin_collaborators_invite_domain')}
+                </p>
               )}
-              {removeButton(member.name, () =>
-                setMembers((current) => current.filter((entry) => entry.id !== member.id)),
+            </div>
+            <ul className="mt-2 divide-y divide-border-light">
+              {user != null && iOwn && (
+                <li className="flex items-center gap-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium text-text-primary">
+                      {localize('com_ui_admin_people_you', { name: user.name ?? '' })}
+                    </span>
+                    <span className="block truncate text-xs text-text-secondary">{user.email}</span>
+                  </span>
+                  <span className="text-xs text-text-secondary">
+                    {localize('com_ui_admin_role_owner')}
+                  </span>
+                  <Button
+                    ref={transferButtonRef}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setTransferring(true)}
+                  >
+                    {localize('com_ui_admin_transfer_open')}
+                  </Button>
+                </li>
               )}
-            </li>
-          ))}
-          {invites.map((invite) => (
-            <li key={invite.email} className="flex items-center gap-3 py-2 text-sm">
-              <Mail className="size-4 flex-none text-text-secondary" aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium text-text-primary">{invite.email}</span>
-                <span className="block text-xs text-text-secondary">
-                  {localize(
-                    alreadyInvited.has(invite.email)
-                      ? 'com_ui_admin_collaborators_invited_pending'
-                      : 'com_ui_admin_collaborators_invited_new',
+              {members.map((member) => (
+                <li key={member.id} className="flex items-center gap-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium text-text-primary">{member.name}</span>
+                    <span className="block truncate text-xs text-text-secondary">
+                      {member.email}
+                    </span>
+                  </span>
+                  {roleSelect(
+                    member.role,
+                    localize('com_ui_admin_role_for', { name: member.name }),
+                    (role) => setMemberRole(member.id, role),
                   )}
-                </span>
-              </span>
-              <span className="rounded-full border border-orange-200 bg-orange-50 px-2 text-[11px] font-semibold text-orange-800 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-300">
-                {localize('com_ui_admin_collaborators_invited_chip')}
-              </span>
-              {roleSelect(
-                invite.role,
-                localize('com_ui_admin_role_for', { name: invite.email }),
-                (role) => setInviteRole(invite.email, role),
-              )}
-              {removeButton(invite.email, () =>
-                setInvites((current) => current.filter((entry) => entry.email !== invite.email)),
-              )}
-            </li>
-          ))}
-        </ul>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={update.isLoading}>
-            {localize('com_ui_cancel')}
-          </Button>
-          <Button onClick={save} disabled={update.isLoading}>
-            {localize('com_ui_save')}
-          </Button>
-        </div>
+                  {removeButton(member.name, () =>
+                    setMembers((current) => current.filter((entry) => entry.id !== member.id)),
+                  )}
+                </li>
+              ))}
+              {invites.map((invite) => (
+                <li key={invite.email} className="flex items-center gap-3 py-2 text-sm">
+                  <Mail className="size-4 flex-none text-text-secondary" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-text-primary">
+                      {invite.email}
+                    </span>
+                    <span className="block text-xs text-text-secondary">
+                      {localize(
+                        alreadyInvited.has(invite.email)
+                          ? 'com_ui_admin_collaborators_invited_pending'
+                          : 'com_ui_admin_collaborators_invited_new',
+                      )}
+                    </span>
+                  </span>
+                  <span className="rounded-full border border-orange-200 bg-orange-50 px-2 text-[11px] font-semibold text-orange-800 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-300">
+                    {localize('com_ui_admin_collaborators_invited_chip')}
+                  </span>
+                  {roleSelect(
+                    invite.role,
+                    localize('com_ui_admin_role_for', { name: invite.email }),
+                    (role) => setInviteRole(invite.email, role),
+                  )}
+                  {removeButton(invite.email, () =>
+                    setInvites((current) =>
+                      current.filter((entry) => entry.email !== invite.email),
+                    ),
+                  )}
+                </li>
+              ))}
+            </ul>
+            {needsOwner && (
+              <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                {localize('com_ui_admin_people_needs_owner')}
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                disabled={update.isLoading}
+              >
+                {localize('com_ui_cancel')}
+              </Button>
+              <Button onClick={save} disabled={update.isLoading}>
+                {localize('com_ui_save')}
+              </Button>
+            </div>
+          </>
+        )}
       </OGDialogContent>
     </OGDialog>
   );

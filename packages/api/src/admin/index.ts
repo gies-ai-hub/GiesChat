@@ -5,7 +5,7 @@ export { createAdminRolesHandlers } from './roles';
 export { createAdminSkillsSyncAccess, createAdminSkillsSyncHandlers } from './skills';
 export { createAdminUsersHandlers } from './users';
 export { createAdminAuditLogHandlers } from './auditLog';
-export { createAdminUsageHandlers, setCoAdminAccess } from './usage';
+export { createAdminUsageHandlers, setCoAdminAccess, setAgentRoleAccess, ownersOf } from './usage';
 export { createAdminApiKeyHandlers, findKeyAgentIds, keyAgentAccess } from './apiKeys';
 export { createTranscriptHandlers, transcriptText } from './transcripts';
 export type { TranscriptDeps } from './transcripts';

@@ -20,9 +20,10 @@
     <li>API: <span class="path">api/server/routes/admin/usage.js</span> (<code>/api/admin/usage/*</code>) → <span class="path">packages/api/src/admin/</span> <code>usage.ts</code>, <code>analytics.ts</code>, <code>topics.ts</code></li>
   </ul>
 
-  <h3>Collaborators, co-admins &amp; invites</h3>
+  <h3>Collaborators, co-admins, owners &amp; invites</h3>
   <ul>
-    <li>UI: <span class="path">client/src/components/Admin/Drafts/CollaboratorsDialog.tsx</span></li>
+    <li>UI: <span class="path">client/src/components/Admin/Drafts/CollaboratorsDialog.tsx</span>, with the transfer step in <span class="path">client/src/components/Admin/Drafts/Transfer.tsx</span></li>
+    <li>Roles and transfer: <code>saveRoles</code> and <code>transferAgent</code> in <span class="path">packages/api/src/admin/usage.ts</span>. A former owner's app keys drop the agent.</li>
     <li>Emails: <span class="path">api/server/services/AgentInvites.js</span>, template <span class="path">api/server/utils/emails/inviteCollaborator.handlebars</span></li>
     <li>Role → ACL mapping: <span class="path">api/server/services/AgentAccess.js</span>. Invites are claimed at sign-in in <span class="path">api/strategies/openidStrategy.js</span>.</li>
   </ul>

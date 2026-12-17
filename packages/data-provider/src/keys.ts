@@ -149,6 +149,7 @@ export enum MutationKeys {
   createAdminApiKey = 'createAdminApiKey',
   revokeAdminApiKey = 'revokeAdminApiKey',
   updateAdminAgentCollaborators = 'updateAdminAgentCollaborators',
+  transferAdminAgent = 'transferAdminAgent',
   openAdminAgentDraft = 'openAdminAgentDraft',
   runAdminModelTest = 'runAdminModelTest',
   suggestAdminQuestions = 'suggestAdminQuestions',

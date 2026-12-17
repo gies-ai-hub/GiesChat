@@ -38,6 +38,7 @@ erDiagram
     <tr><td><code>embed</code></td><td><code>{ key, audience, greeting, theme }</code>. <code>key</code> is the link credential and is never selected by default.</td></tr>
     <tr><td><code>collaborators</code> / <code>pendingCollaborators</code></td><td>User ids allowed to draft, and invited emails waiting for a first sign-in.</td></tr>
     <tr><td><code>coAdmins</code> / <code>pendingCoAdmins</code></td><td>Same, for co-admins.</td></tr>
+    <tr><td><code>coOwners</code> / <code>pendingCoOwners</code></td><td>Same, for owners besides <code>author</code>. Every owner has the same dashboard powers; <code>author</code> stays one person because upstream needs one, and moves to another owner when its holder stops owning the agent.</td></tr>
     <tr><td><code>draftOf</code>, <code>draftBase</code>, <code>postedVersion</code></td><td>Set on drafts: which production agent it copies, the production version it started from (used to detect "production has changed since"), and the version it became when posted.</td></tr>
     <tr><td><code>support_contact</code></td><td>Who students should contact.</td></tr>
   </table>

@@ -73,6 +73,7 @@ const handlers = createAdminUsageHandlers({
   sendCollaboratorInvite,
   createAgentId: () => `agent_${nanoid()}`,
   sendRoleChange,
+  releaseAppKeyAgent: db.releaseAppKeyAgent,
   grantAgentAccess,
   revokeAgentAccess,
   crawlWebsite: (url) => crawlSite(url),
@@ -145,6 +146,7 @@ router.post('/agents/:agent_id/websites', handlers.saveAgentWebsite);
  * handlers themselves narrow "author only" or "draft owner only" where the design says so.
  */
 router.put('/agents/:agent_id/collaborators', handlers.updateAgentCollaborators);
+router.post('/agents/:agent_id/transfer', handlers.transferAgent);
 router.get('/agents/:agent_id/drafts', handlers.listAgentDrafts);
 router.post('/agents/:agent_id/drafts', handlers.openAgentDraft);
 router.post('/agents/:agent_id/drafts/:draft_id/post', handlers.postAgentDraft);

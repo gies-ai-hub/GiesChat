@@ -1,5 +1,6 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
+import { RecoilRoot } from 'recoil';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/extend-expect';
@@ -58,6 +59,8 @@ const row = (overrides: Partial<AdminAgentUsage> = {}): AdminAgentUsage => ({
 const drafts: AdminAgentDraftsResponse = {
   agent_id: 'agent_prod',
   version: 7,
+  owners: [{ id: 'o1', name: 'Olu Owner', email: 'o@illinois.edu' }],
+  pendingOwners: [],
   collaborators: [{ id: 'u1', name: 'Priya Natarajan', email: 'p@illinois.edu' }],
   pending: [],
   coAdmins: [],
@@ -94,9 +97,11 @@ function renderPanel(agent = row(), props: Partial<React.ComponentProps<typeof D
     ...props,
   };
   render(
-    <QueryClientProvider client={client}>
-      <DraftsPanel agent={agent} {...handlers} />
-    </QueryClientProvider>,
+    <RecoilRoot>
+      <QueryClientProvider client={client}>
+        <DraftsPanel agent={agent} {...handlers} />
+      </QueryClientProvider>
+    </RecoilRoot>,
   );
   return handlers;
 }
@@ -126,10 +131,14 @@ describe('DraftsPanel (author)', () => {
       screen.getAllByRole('button', { name: /com_ui_admin_draft_open_in_chat/ })[1],
     );
     expect(handlers.onOpenInChat).toHaveBeenCalledWith('agent_prod_marcus');
-    await userEvent.click(screen.getByRole('button', { name: /com_ui_admin_collaborators_count/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'com_ui_admin_collaborators_count {"count":2}' }),
+    );
     expect(handlers.onManageCollaborators).toHaveBeenCalledWith(
       expect.objectContaining({ agent_id: 'agent_prod' }),
       {
+        owners: drafts.owners,
+        pendingOwners: [],
         collaborators: drafts.collaborators,
         pending: drafts.pending,
         coAdmins: [],

@@ -5,12 +5,29 @@ const db = require('~/models');
 
 /** What each role may do, in the words the email uses. */
 const ROLE_DETAIL = {
+  owner:
+    'As an owner you can do everything with the agent: edit it, post drafts, share it with the class, choose who works on it, and delete it.',
   coAdmin:
     'As a co-admin you can edit the agent, post drafts for students, manage its embed link, and see how the class uses it.',
   collaborator:
     'From there you can make your own draft of the agent, share a test link, and hand the draft back to be posted for students.',
 };
-const ROLE_NAME = { coAdmin: 'co-admin', collaborator: 'collaborator' };
+const ROLE_NAME = { owner: 'owner', coAdmin: 'co-admin', collaborator: 'collaborator' };
+/** How an invite opens, by role: `action` precedes the agent's name in the email. */
+const INVITE = {
+  owner: {
+    action: 'made you an owner of',
+    subject: (by, name) => `${by} made you an owner of “${name}”`,
+  },
+  coAdmin: {
+    action: 'made you a co-admin of',
+    subject: (by, name) => `${by} made you a co-admin of “${name}”`,
+  },
+  collaborator: {
+    action: 'invited you to collaborate on',
+    subject: (by, name) => `${by} invited you to work on “${name}”`,
+  },
+};
 
 /**
  * Emails one person about a class agent. Sign-in is Illinois SSO, so the email carries no
@@ -62,27 +79,26 @@ const sendAgentEmail = async ({
  * Invites someone newly added to a class agent, naming their role. Sent once; the
  * invitee joins in that role when they sign in with Illinois SSO.
  *
- * @param {{ email: string, agentName: string, inviterName: string, role?: 'coAdmin'|'collaborator' }} params
+ * @param {{ email: string, agentName: string, inviterName: string, role?: 'owner'|'coAdmin'|'collaborator' }} params
  * @returns {Promise<void>}
  */
-const sendCollaboratorInvite = ({ email, agentName, inviterName, role = 'collaborator' }) =>
-  sendAgentEmail({
+const sendCollaboratorInvite = ({ email, agentName, inviterName, role = 'collaborator' }) => {
+  const invite = INVITE[role] ?? INVITE.collaborator;
+  return sendAgentEmail({
     email,
     agentName,
     inviterName,
     detail: ROLE_DETAIL[role] ?? ROLE_DETAIL.collaborator,
-    action: role === 'coAdmin' ? 'made you a co-admin of' : 'invited you to collaborate on',
+    action: invite.action,
     actionEnd: '',
-    subject:
-      role === 'coAdmin'
-        ? `${inviterName} made you a co-admin of “${agentName}”`
-        : `${inviterName} invited you to work on “${agentName}”`,
+    subject: invite.subject(inviterName, agentName),
   });
+};
 
 /**
  * Tells someone already on a class agent that their role changed.
  *
- * @param {{ email: string, agentName: string, inviterName: string, role: 'coAdmin'|'collaborator' }} params
+ * @param {{ email: string, agentName: string, inviterName: string, role: 'owner'|'coAdmin'|'collaborator' }} params
  * @returns {Promise<void>}
  */
 const sendRoleChange = ({ email, agentName, inviterName, role }) =>

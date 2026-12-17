@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useRecoilValue } from 'recoil';
 import { Button } from '@librechat/client';
 import { Link2, Pencil, Users, MessageSquare } from 'lucide-react';
 import type { AdminAgentUsage, AdminAgentDraft } from 'librechat-data-provider';
@@ -11,6 +12,7 @@ import DraftUpdate from './DraftUpdate';
 import QueryState from '../QueryState';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
+import store from '~/store';
 
 interface DraftsPanelProps {
   agent: AdminAgentUsage;
@@ -29,8 +31,8 @@ const initials = (name: string) =>
     .join('');
 
 /**
- * The expanded row under a production agent. The author and co-admins see every open
- * draft with Post, and only the author manages People; a collaborator sees their own
+ * The expanded row under a production agent. Owners and co-admins see every open
+ * draft with Post, and only owners manage People; a collaborator sees their own
  * draft (or a Start button). All of them see test links.
  */
 export default function DraftsPanel({
@@ -41,6 +43,7 @@ export default function DraftsPanel({
   onManageCollaborators,
 }: DraftsPanelProps) {
   const localize = useLocalize();
+  const meId = useRecoilValue(store.user)?.id;
   const { data, isLoading, error, refetch } = useAdminAgentDraftsQuery(agent.agent_id);
   const openDraft = useOpenAdminAgentDraftMutation();
   const [posting, setPosting] = useState<AdminAgentDraft | null>(null);
@@ -52,12 +55,17 @@ export default function DraftsPanel({
     ? localize('com_ui_admin_drafts_heading', { name: agent.name })
     : localize('com_ui_admin_your_draft');
   const people: AgentPeopleLists = {
+    owners: data?.owners ?? [],
+    pendingOwners: data?.pendingOwners ?? [],
     collaborators: data?.collaborators ?? [],
     pending: data?.pending ?? [],
     coAdmins: data?.coAdmins ?? [],
     pendingCoAdmins: data?.pendingCoAdmins ?? [],
   };
-  const peopleCount = Object.values(people).reduce((sum, list) => sum + list.length, 0);
+  /** Everyone but the viewer, who is never counted among the people they work with. */
+  const peopleCount =
+    Object.values(people).reduce((sum, list) => sum + list.length, 0) -
+    people.owners.filter((owner) => owner.id === meId).length;
 
   const startDraft = () =>
     openDraft.mutate(agent.agent_id, { onSuccess: (result) => onEditDraft(result.draft_id) });

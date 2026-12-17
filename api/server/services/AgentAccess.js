@@ -40,13 +40,18 @@ const grantAgentAccess = async ({ userId, agentDbId, role, grantedBy }) => {
 };
 
 /**
- * Removes the user's grant on one agent, whatever its role.
+ * Removes the user's grants on one agent, whatever their role, the remote-agent row an
+ * owner also holds included.
  *
  * @param {{ userId: string, agentDbId: string }} params
  * @returns {Promise<void>}
  */
 const revokeAgentAccess = async ({ userId, agentDbId }) => {
-  await db.revokePermission(PrincipalType.USER, userId, ResourceType.AGENT, agentDbId);
+  await Promise.all(
+    [ResourceType.AGENT, ResourceType.REMOTE_AGENT].map((resourceType) =>
+      db.revokePermission(PrincipalType.USER, userId, resourceType, agentDbId),
+    ),
+  );
 };
 
 module.exports = { grantAgentAccess, revokeAgentAccess };

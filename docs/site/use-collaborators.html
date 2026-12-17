@@ -16,27 +16,39 @@
   <h2>The three roles</h2>
   <table>
     <tr><th>Role</th><th>Can</th><th>Can't</th></tr>
-    <tr><td><b>Owner</b> (you)</td><td>Everything: edit, post drafts, embed, see usage, delete, change roles.</td><td>—</td></tr>
+    <tr><td><b>Owner</b></td><td>Everything: edit, post drafts, embed, see usage, share with the class, delete, change roles, transfer.</td><td>—</td></tr>
     <tr><td><b>Co-admin</b></td><td>Edit the agent, post drafts, manage its embed link, see how the class uses it.</td><td>Delete the agent or change roles.</td></tr>
     <tr><td><b>Collaborator</b></td><td>Make their own draft copy, edit it, share a test link.</td><td>Change what students get, unless the owner or a co-admin posts their draft.</td></tr>
   </table>
 
+  <p>An agent can have several owners, and every owner has the same powers. It always keeps at least one.</p>
+
   <h2>Adding people</h2>
-  <p>In the dashboard, open the agent's <b>People</b> button. Search by name or NetID, or <b>Invite by Illinois email</b> for someone who has never used GiesChat.</p>
+  <p>In the dashboard, open the agent's <b>People</b> button. Search by name or NetID, or <b>Invite by Illinois email</b> for someone who has never used GiesChat. Pick <b>Owner</b>, <b>Co-admin</b> or <b>Collaborator</b> for each person.</p>
   <div class="shot">
     <div class="title">People on "FIN 300 Office Hours"</div>
-    <div class="row"><b>Prof. Dana Whitfield</b><span class="chip">Owner</span></div>
+    <div class="row"><b>Prof. Dana Whitfield (you)</b><span class="chip">Owner</span><span class="btn">Transfer…</span></div>
+    <div class="row">Prof. Priya Raman<span class="chip">Owner</span></div>
     <div class="row">Jordan Kim<span class="chip">Co-admin</span></div>
     <div class="row">ta-example@illinois.edu<span class="chip">Collaborator</span><span class="chip">Invited</span></div>
     <div class="row"><span class="hint">Invite by Illinois email: netid@illinois.edu</span><span class="btn">Add</span></div>
   </div>
   <p>Everyone you add gets an email right away. An invited person joins with that role the first time they sign in. Only <code>@illinois.edu</code> addresses can be invited, because GiesChat sign-in is Illinois-only.</p>
 
+  <h2>Transferring an agent</h2>
+  <p>When you hand a course to someone else, choose <b>Transfer…</b> on your own row in <b>People</b>. Pick one or more new owners (they need to have signed in to GiesChat once), then choose what you become:</p>
+  <ul>
+    <li><b>Stay an owner</b>: you share ownership with them.</li>
+    <li><b>Become a co-admin</b>: you can still edit the agent and see its numbers, but not delete it or change roles.</li>
+    <li><b>Leave the agent</b>: it leaves your dashboard, and your API keys for it stop working.</li>
+  </ul>
+  <p>The new owners get an email. Students, the chat link, the embed, documents, drafts and version history stay as they are. If you stop being an owner, apps that use your app keys can no longer reach the agent.</p>
+
   <h2>How drafts work</h2>
   <ol>
     <li>A collaborator chooses <b>Start a draft</b>. This makes their own copy of the agent, including its documents. Students never see it.</li>
     <li>They edit the instructions, model or documents, and can share a <b>Test link</b> that lets anyone try the draft without logging in.</li>
-    <li>The owner or a co-admin opens the <b>Drafts</b> panel and chooses <b>Post to production</b>.</li>
+    <li>An owner or a co-admin opens the <b>Drafts</b> panel and chooses <b>Post to production</b>.</li>
     <li>The draft replaces what students get (instructions, model and documents) as a new version. The old version stays in version history.</li>
   </ol>
   <div class="callout"><b>Tip:</b> if production changed after a draft was started, the draft is marked <i>"production has changed since,"</i> so you don't silently undo someone else's edit.</div>

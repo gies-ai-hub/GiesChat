@@ -1152,6 +1152,24 @@ export function createAgentMethods(
     return agents;
   }
 
+  /** Same as `claimPendingCoAdmins` for owner invites; the caller grants owner access on each. */
+  async function claimPendingCoOwners(email: string, userId: string): Promise<IAgent[]> {
+    const Agent = mongoose.models.Agent as Model<IAgent>;
+    const address = email?.trim().toLowerCase();
+    if (!address || !userId) {
+      return [];
+    }
+    const agents = await Agent.find({ pendingCoOwners: address }, '_id id author').lean<IAgent[]>();
+    if (agents.length === 0) {
+      return [];
+    }
+    await Agent.updateMany(
+      { _id: { $in: agents.map((agent) => agent._id) } },
+      { $addToSet: { coOwners: String(userId) }, $pull: { pendingCoOwners: address } },
+    );
+    return agents;
+  }
+
   /** Deliberately not `updateAgent`: who may draft, and whether a draft was posted, are not versioned edits. */
   async function setAgentMeta(agentId: string, meta: IAgentMeta): Promise<IAgent | null> {
     const Agent = mongoose.models.Agent as Model<IAgent>;
@@ -1170,6 +1188,7 @@ export function createAgentMethods(
     setAgentMeta,
     claimPendingCollaborations,
     claimPendingCoAdmins,
+    claimPendingCoOwners,
     getAgentVersions,
     getAgentWithVersionCount,
     getAgents,
