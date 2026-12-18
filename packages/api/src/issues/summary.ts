@@ -198,7 +198,9 @@ export async function getReportSummary(
       ...(recent.length
         ? [
             'Last messages:',
-            ...recent.map((m) => `${m.isCreatedByUser ? 'User' : 'Assistant'}: ${oneLine(messageText(m))}`),
+            ...recent.map(
+              (m) => `${m.isCreatedByUser ? 'User' : 'Assistant'}: ${oneLine(messageText(m))}`,
+            ),
           ]
         : []),
     ].filter(Boolean);
