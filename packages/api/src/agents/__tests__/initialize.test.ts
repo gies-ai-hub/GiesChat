@@ -2223,3 +2223,73 @@ describe('initializeAgent — run-scoped MCP tool definitions', () => {
     expect(result.mcpAvailableTools).toEqual(mcpAvailableTools);
   });
 });
+
+describe('initializeAgent — Auto model', () => {
+  const key = process.env.AZURE_OPENAI_API_KEY;
+  let fetchSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.AZURE_OPENAI_API_KEY = 'test-key';
+    fetchSpy = jest.spyOn(global, 'fetch');
+  });
+
+  afterEach(() => {
+    fetchSpy.mockRestore();
+    process.env.AZURE_OPENAI_API_KEY = key;
+  });
+
+  const decide = (choice: string) =>
+    new Response(JSON.stringify({ answers: { model: { type: 'choice', choice } } }));
+
+  async function run(autoModel: boolean) {
+    const { agent, req, res, loadTools, db } = createMocks({
+      provider: 'Azure OpenAI',
+      overrideProvider: Providers.OPENAI,
+      model: 'gpt-6-luna',
+    });
+    Object.assign(agent, { autoModel });
+    Object.assign(req, { body: { text: 'now do it at 7%' } });
+    db.getMessages = jest.fn().mockResolvedValue([
+      { messageId: 'u1', isCreatedByUser: true, text: 'Compute the NPV at 9%' },
+      { messageId: 'a1', parentMessageId: 'u1', isCreatedByUser: false, text: '$38k' },
+    ]);
+    await initializeAgent(
+      {
+        req,
+        res,
+        agent,
+        loadTools,
+        conversationId: 'convo-1',
+        parentMessageId: 'a1',
+        endpointOption: { endpoint: EModelEndpoint.agents },
+        allowedProviders: new Set(['Azure OpenAI']),
+        isInitialAgent: true,
+      },
+      db,
+    );
+    return agent;
+  }
+
+  it('runs the turn on the model the router picked, given the previous student message', async () => {
+    fetchSpy.mockResolvedValueOnce(decide('deep'));
+    const agent = await run(true);
+    expect(agent.model).toBe('gpt-6.2-sol');
+    expect(mockExtractLibreChatParams).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'gpt-6.2-sol' }),
+    );
+    expect(JSON.parse(fetchSpy.mock.calls[0][1].body).state).toBe(
+      'Previous student message: Compute the NPV at 9%\nLatest student message: now do it at 7%',
+    );
+  });
+
+  it('keeps the saved model when the router fails', async () => {
+    fetchSpy.mockRejectedValueOnce(new Error('timeout'));
+    expect((await run(true)).model).toBe('gpt-6-luna');
+  });
+
+  it('never calls the router for an agent not on Auto', async () => {
+    expect((await run(false)).model).toBe('gpt-6-luna');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});

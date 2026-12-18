@@ -11,6 +11,8 @@ export type RequestBody = {
   fileTokenLimit?: number;
   conversationId?: string;
   parentMessageId?: string;
+  /** The user's message on a chat request */
+  text?: string;
   endpoint?: string;
   endpointType?: string;
   model?: string;

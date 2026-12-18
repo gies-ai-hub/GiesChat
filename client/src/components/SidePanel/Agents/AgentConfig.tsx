@@ -55,6 +55,8 @@ export default function AgentConfig({
   } = methods;
   const provider = useWatch({ control, name: 'provider' });
   const model = useWatch({ control, name: 'model' });
+  const autoModel = useWatch({ control, name: 'autoModel' });
+  const modelLabel = autoModel === true ? localize('com_ui_model_auto') : model && modelName(model);
   const agent = useWatch({ control, name: 'agent' });
   const agent_id = useWatch({ control, name: 'id' });
   const { contextFiles } = useAgentFileEntries();
@@ -157,7 +159,7 @@ export default function AgentConfig({
           <button
             type="button"
             onClick={() => setActivePanel(Panel.model)}
-            title={model ? modelName(model) : undefined}
+            title={modelLabel || undefined}
             className={cn(
               'relative flex h-9 w-full min-w-0 items-center overflow-hidden rounded-lg border border-border-light bg-surface-secondary text-sm font-medium text-text-primary transition-colors hover:bg-surface-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring-primary',
               model != null && model ? 'px-1' : 'px-3',
@@ -174,9 +176,7 @@ export default function AgentConfig({
                   />
                 </div>
               )}
-              <span className="truncate">
-                {model != null && model ? modelName(model) : localize('com_ui_select_model')}
-              </span>
+              <span className="truncate">{modelLabel || localize('com_ui_select_model')}</span>
             </div>
           </button>
         </div>

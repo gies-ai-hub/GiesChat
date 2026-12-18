@@ -186,9 +186,17 @@ export function withoutMcpTools<T extends { tools?: string[] }>(agent: T): T {
   return { ...agent, tools: withoutMcpToolNames(agent.tools ?? []) };
 }
 
-/** Runs the agent on `override` for this turn. A provider switch drops provider-specific settings. */
+/**
+ * Runs the agent on `override` for this turn. A provider switch drops provider-specific
+ * settings, and a model the caller named turns Auto off.
+ */
 export function withModel<
-  T extends { provider?: string; model?: string; model_parameters?: Record<string, unknown> },
+  T extends {
+    provider?: string;
+    model?: string;
+    model_parameters?: Record<string, unknown>;
+    autoModel?: boolean;
+  },
 >(agent: T, override: AllowedModel | null): T {
   if (override == null) {
     return agent;
@@ -199,6 +207,7 @@ export function withModel<
     provider: override.provider,
     model: override.model,
     model_parameters: { ...kept, model: override.model },
+    autoModel: false,
   };
 }
 

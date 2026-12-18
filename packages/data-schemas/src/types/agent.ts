@@ -83,6 +83,8 @@ export interface IAgent extends Omit<Document, 'model'> {
   category: string;
   /** Free-text course label shown on the professor dashboard. Display only. */
   course?: string;
+  /** Pick GPT-6 Luna or GPT-6.2 Sol for each student message; `model` is the fallback. */
+  autoModel?: boolean;
   /** Which surface built this agent. A UI hint for filtering — never an access check. */
   createdVia?: string;
   /** Present only while the agent is embeddable without login; see `IAgentEmbed`. */

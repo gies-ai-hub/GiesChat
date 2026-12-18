@@ -57,6 +57,8 @@ export type AgentForm = {
   category: string;
   /** Free-text course label. Display only — nothing matches on it. */
   course?: string;
+  /** Pick GPT-6 Luna or GPT-6.2 Sol for each student message; `model` is the fallback. */
+  autoModel?: boolean;
   // Avatar management fields
   avatar_file?: File | null;
   avatar_preview?: string | null;

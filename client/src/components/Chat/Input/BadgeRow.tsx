@@ -343,7 +343,11 @@ function BadgeRow({
               <ModelSelector startupConfig={startupConfig} />
             ) : (
               <div className="my-1 flex h-9 items-center rounded-xl border border-border-light bg-surface-secondary px-3 py-2 text-sm text-text-secondary">
-                {lockedModel}
+                <span className="sr-only">{localize('com_ui_model')}: </span>
+                {lockedModel.label}
+                {lockedModel.auto && (
+                  <span className="sr-only">, {localize('com_ui_model_auto_locked')}</span>
+                )}
                 <span className="sr-only">, {localize('com_ui_model_locked')}</span>
               </div>
             )}

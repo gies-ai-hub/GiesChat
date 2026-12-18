@@ -108,6 +108,10 @@ const agentSchema: Schema<IAgent> = new Schema<IAgent>(
       trim: true,
       maxlength: 64,
     },
+    /** Pick GPT-6 Luna or GPT-6.2 Sol for each student message; `model` is the fallback. */
+    autoModel: {
+      type: Boolean,
+    },
     /** Which surface built this agent. A UI hint for filtering — never an access check. */
     createdVia: {
       type: String,

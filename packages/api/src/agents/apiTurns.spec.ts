@@ -250,6 +250,14 @@ describe('turn helpers', () => {
       model_parameters: { model: 'claude-sonnet-5-5' },
     });
   });
+
+  it('turns Auto off when the caller names a model', () => {
+    const agent = { provider: 'Azure OpenAI', model: 'gpt-6-luna', autoModel: true };
+    expect(withModel(agent, null).autoModel).toBe(true);
+    expect(withModel(agent, { model: 'gpt-6.2-sol', provider: 'Azure OpenAI' }).autoModel).toBe(
+      false,
+    );
+  });
 });
 
 describe('sumUsageTokens', () => {

@@ -472,6 +472,7 @@ export const DRAFT_FIELDS_TO_COPY = [
   'tool_resources',
   'category',
   'course',
+  'autoModel',
   'tool_options',
   'memory_scope',
   'end_after_tools',

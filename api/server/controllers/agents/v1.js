@@ -564,6 +564,7 @@ const getAgentHandler = async (req, res, expandProperties = false) => {
         isPublic: agent.isPublic,
         version: agent.version,
         createdVia: agent.createdVia,
+        autoModel: agent.autoModel,
         transcripts: agent.transcripts?.enabled ? { enabled: true } : undefined,
         // Safe metadata
         createdAt: agent.createdAt,

@@ -304,6 +304,8 @@ export type Agent = {
   category?: string;
   /** Free-text course label shown on the professor dashboard. Display only. */
   course?: string;
+  /** Pick GPT-6 Luna or GPT-6.2 Sol for each student message; `model` is the fallback. */
+  autoModel?: boolean;
   /** Which surface built this agent. A UI hint for filtering — never an access check. */
   createdVia?: string;
   /** Set while the agent's admins and collaborators can read students' conversations with it. */
@@ -354,6 +356,7 @@ export type AgentCreateParams = {
   | 'recursion_limit'
   | 'category'
   | 'course'
+  | 'autoModel'
   | 'createdVia'
   | 'support_contact'
   | 'tool_options'
@@ -385,6 +388,7 @@ export type AgentUpdateParams = {
   | 'recursion_limit'
   | 'category'
   | 'course'
+  | 'autoModel'
   | 'createdVia'
   | 'support_contact'
   | 'tool_options'

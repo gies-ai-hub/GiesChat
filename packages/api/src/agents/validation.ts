@@ -689,6 +689,7 @@ export const agentBaseSchema: z.ZodObject<
     category: z.ZodOptional<z.ZodString>;
     course: z.ZodOptional<z.ZodString>;
     createdVia: z.ZodOptional<z.ZodString>;
+    autoModel: z.ZodOptional<z.ZodBoolean>;
   },
   'strip'
 > = z.object({
@@ -717,6 +718,7 @@ export const agentBaseSchema: z.ZodObject<
   category: z.string().optional(),
   course: z.string().max(64).optional(),
   createdVia: z.string().max(32).optional(),
+  autoModel: z.boolean().optional(),
 });
 
 /** Create schema extends base with required fields for creation */
@@ -1043,6 +1045,7 @@ export const agentCreateSchema: z.ZodObject<
     category: z.ZodOptional<z.ZodString>;
     course: z.ZodOptional<z.ZodString>;
     createdVia: z.ZodOptional<z.ZodString>;
+    autoModel: z.ZodOptional<z.ZodBoolean>;
   } & {
     provider: z.ZodString;
     model: z.ZodNullable<z.ZodString>;
@@ -1360,6 +1363,7 @@ export const agentUpdateSchema: z.ZodObject<
     category: z.ZodOptional<z.ZodString>;
     course: z.ZodOptional<z.ZodString>;
     createdVia: z.ZodOptional<z.ZodString>;
+    autoModel: z.ZodOptional<z.ZodBoolean>;
   } & {
     avatar: z.ZodOptional<
       z.ZodUnion<

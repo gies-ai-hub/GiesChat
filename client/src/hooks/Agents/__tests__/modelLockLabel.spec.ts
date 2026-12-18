@@ -30,6 +30,22 @@ describe('modelLockLabel', () => {
     );
   });
 
+  it('says Auto when the server picks the model per message', () => {
+    expect(modelLockLabel(agent({ createdVia: 'dashboard', autoModel: true }), specs, 'Auto')).toBe(
+      'Auto',
+    );
+  });
+
+  it('ignores Auto on a provider it does not route', () => {
+    const claude = agent({
+      createdVia: 'dashboard',
+      autoModel: true,
+      provider: 'anthropic',
+      model: 'claude-sonnet-5-5',
+    });
+    expect(modelLockLabel(claude, specs, 'Auto')).toBe('Claude Sonnet 5.5');
+  });
+
   it('leaves the picker alone for agents built anywhere else', () => {
     expect(modelLockLabel(agent({ createdVia: 'marketplace' }), specs)).toBeNull();
     expect(modelLockLabel(agent({}), specs)).toBeNull();

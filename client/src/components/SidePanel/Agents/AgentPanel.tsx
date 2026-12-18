@@ -84,6 +84,7 @@ export function composeAgentUpdatePayload(data: AgentForm, agent_id?: string | n
     recursion_limit,
     category,
     course,
+    autoModel,
     support_contact,
     conversation_starters,
     tool_options,
@@ -122,6 +123,7 @@ export function composeAgentUpdatePayload(data: AgentForm, agent_id?: string | n
       recursion_limit,
       category,
       course,
+      ...(autoModel != null ? { autoModel } : {}),
       support_contact,
       conversation_starters: conversation_starters
         ?.map((question) => question.trim())

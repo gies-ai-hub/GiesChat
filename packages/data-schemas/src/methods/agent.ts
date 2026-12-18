@@ -937,6 +937,7 @@ export function createAgentMethods(
       provider: 1,
       model: 1,
       createdVia: 1,
+      autoModel: 1,
       'transcripts.enabled': 1,
     };
 

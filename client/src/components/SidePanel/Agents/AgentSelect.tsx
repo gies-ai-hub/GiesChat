@@ -126,6 +126,11 @@ function AgentSelect({
           return;
         }
 
+        if (name === 'autoModel' && typeof value === 'boolean') {
+          formValues[name] = value;
+          return;
+        }
+
         if (name === 'skills_enabled' && typeof value === 'boolean') {
           formValues[name] = value;
           return;

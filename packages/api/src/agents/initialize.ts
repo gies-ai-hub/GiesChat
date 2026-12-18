@@ -51,6 +51,7 @@ import {
   isFileAuthoringToolDefinition,
 } from './tools';
 import { normalizeServerName, requiresEphemeralUserConnection } from '~/mcp/utils';
+import { AUTO_PROVIDER, pickAutoModel, previousStudentText } from './auto';
 import { registerMemoryTools, memoryToolUsageGuard } from './memory';
 import { applyBackgroundToolCalls } from './background';
 import { filterFilesByEndpointConfig } from '~/files';
@@ -408,6 +409,8 @@ export interface InitializeAgentParams {
   allowedProviders: Set<string>;
   /** Whether this is the initial agent */
   isInitialAgent?: boolean;
+  /** The student's message when the request body has no `text` (Agent API calls); routes Auto agents */
+  userText?: string;
   /** Accessible skill IDs for this user (pre-computed by the caller via ACL query) */
   accessibleSkillIds?: import('mongoose').Types.ObjectId[];
   /** Whether skill file authoring should be exposed even before a user has viewable skills. */
@@ -481,6 +484,8 @@ export interface InitializeAgentDbMethods extends EndpointDbMethods {
   ) => Promise<Array<{
     messageId: string;
     parentMessageId?: string;
+    isCreatedByUser?: boolean;
+    text?: string;
     files?: Array<{ file_id: string }>;
   }> | null>;
   /** List skill summaries for catalog injection (paginated, omits body/frontmatter) */
@@ -608,6 +613,7 @@ export async function initializeAgent(
     parentMessageId,
     allowedProviders,
     isInitialAgent = false,
+    userText,
   } = params;
   const requestFileOwnerId = req.user?.id;
   const requestFileOwnerScope: FileOwnerScope | undefined = requestFileOwnerId
@@ -629,6 +635,24 @@ export async function initializeAgent(
   }
 
   let currentFiles: IMongoFile[] | undefined;
+
+  if (isInitialAgent && agent.autoModel === true && agent.provider === AUTO_PROVIDER) {
+    const latest = userText ?? req.body?.text ?? '';
+    const hasThread =
+      conversationId != null && parentMessageId && parentMessageId !== Constants.NO_PARENT;
+    const thread =
+      hasThread && db.getMessages
+        ? await db.getMessages({ conversationId }, 'messageId parentMessageId isCreatedByUser text')
+        : null;
+    const picked = await pickAutoModel(
+      latest,
+      previousStudentText(thread ?? [], parentMessageId ?? undefined),
+    );
+    if (picked != null) {
+      agent.model = picked;
+      agent.model_parameters = { ...agent.model_parameters, model: picked };
+    }
+  }
 
   const _modelOptions = structuredClone(
     Object.assign(

@@ -49,6 +49,7 @@ export default function ModelPanel({
   const { control, setValue } = useFormContext<AgentForm>();
 
   const model = useWatch({ control, name: 'model' });
+  const autoModel = useWatch({ control, name: 'autoModel' });
   const agentId = useWatch({ control, name: 'id' });
   const instructions = useWatch({ control, name: 'instructions' });
   const providerOption = useWatch({ control, name: 'provider' });
@@ -93,6 +94,14 @@ export default function ModelPanel({
       setValue('model', models[0] ?? '');
     }
   }, [provider, models, modelsData, setValue, model]);
+
+  /** Auto only picks between models on one endpoint, so another provider turns it off. */
+  const offersAuto = modelCards && provider === MODEL_TEST_PROVIDER;
+  useEffect(() => {
+    if (provider && provider !== MODEL_TEST_PROVIDER && autoModel === true) {
+      setValue('autoModel', false, { shouldDirty: true });
+    }
+  }, [provider, autoModel, setValue]);
 
   const { data: endpointsConfig = {} } = useGetEndpointsQuery();
 
@@ -220,7 +229,10 @@ export default function ModelPanel({
                 current={model ?? ''}
                 agentId={agentId ?? ''}
                 instructions={instructions ?? ''}
-                onUse={(picked) => setValue('model', picked, { shouldDirty: true })}
+                onUse={(picked) => {
+                  setValue('model', picked, { shouldDirty: true });
+                  setValue('autoModel', false, { shouldDirty: true });
+                }}
               />
             </div>
           )}
@@ -240,6 +252,13 @@ export default function ModelPanel({
                       onChange={field.onChange}
                       defaultModel={defaultModel}
                       invalid={error != null}
+                      {...(offersAuto
+                        ? {
+                            auto: autoModel === true,
+                            onAutoChange: (on: boolean) =>
+                              setValue('autoModel', on, { shouldDirty: true }),
+                          }
+                        : {})}
                     />
                     {error && (
                       <span className="mt-1 text-xs text-red-500" role="alert">

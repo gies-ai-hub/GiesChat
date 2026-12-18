@@ -102,6 +102,62 @@ describe('ModelCards', () => {
   });
 });
 
+describe('the Auto card', () => {
+  it('comes first when offered, and picking it saves Luna with Auto on', () => {
+    const onChange = jest.fn();
+    const onAutoChange = jest.fn();
+    render(
+      <ModelCards
+        provider="Azure OpenAI"
+        models={models}
+        specs={specs}
+        value="gpt-6.2-sol"
+        onChange={onChange}
+        onAutoChange={onAutoChange}
+      />,
+    );
+    const auto = screen.getAllByRole('radio')[0];
+    expect(auto).toHaveAccessibleName('com_ui_model_auto');
+    expect(auto).toHaveAccessibleDescription(/com_ui_model_auto_description/);
+    fireEvent.click(auto);
+    expect(onChange).toHaveBeenCalledWith('gpt-6-luna');
+    expect(onAutoChange).toHaveBeenCalledWith(true);
+  });
+
+  it('is the only checked card while on, and picking a model turns it off', () => {
+    const onChange = jest.fn();
+    const onAutoChange = jest.fn();
+    render(
+      <ModelCards
+        provider="Azure OpenAI"
+        models={models}
+        specs={specs}
+        value="gpt-6-luna"
+        onChange={onChange}
+        auto
+        onAutoChange={onAutoChange}
+      />,
+    );
+    expect(screen.getByRole('radio', { name: 'com_ui_model_auto' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'GPT-6 Luna' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: 'GPT-6.2 Sol' }));
+    expect(onChange).toHaveBeenCalledWith('gpt-6.2-sol');
+    expect(onAutoChange).toHaveBeenCalledWith(false);
+  });
+
+  it('is not shown unless offered', () => {
+    render(
+      <ModelCards
+        provider="Azure OpenAI"
+        models={models}
+        value="gpt-6-luna"
+        onChange={jest.fn()}
+      />,
+    );
+    expect(screen.queryByRole('radio', { name: 'com_ui_model_auto' })).not.toBeInTheDocument();
+  });
+});
+
 describe('the Gies course model', () => {
   const gies = 'tinker://run:train:0/sampler_weights/gies-chat-02';
 
