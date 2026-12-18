@@ -31,6 +31,11 @@ const answerSchema = z.object({ summary: z.string().trim().min(1).max(400) });
 const CONVERSATION_ROUTE = /^\/c\/([0-9a-f-]{36})$/;
 const RECENT_MESSAGES = 10;
 const DEFAULT_TIMEOUT_MS = 8000;
+const MAX_LINE = 500;
+const MAX_DESCRIPTION = 2000;
+
+/** One line, whitespace collapsed, cut to 500 characters, so one huge log or message cannot flood the prompt. */
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, MAX_LINE);
 
 const BROWSERS: [RegExp, string][] = [
   [/Edg\//, 'Edge'],
@@ -84,14 +89,15 @@ type Identity = { email?: string; netid?: string; name?: string; guest: boolean 
 
 /**
  * Replaces the user's email, full name, name parts (3+ letters, case-sensitive so "will" survives
- * for a user named Will) and netid with "the user". Longest terms first, on word boundaries.
+ * for a user named Will) and netid with "the user". Email, full name, name parts, then netid, on word
+ * boundaries. A one-word full name is case-sensitive like a name part; only a multi-part name is not.
  */
 function scrub(text: string, { email, netid, name, guest }: Identity): string {
   const fullName = guest ? undefined : name?.trim();
   const parts = fullName ? fullName.split(/[\s,.-]+/).filter((part) => part.length >= 3) : [];
   const terms: [string, string][] = [
     ...(email ? [[email, 'i'] as [string, string]] : []),
-    ...(fullName ? [[fullName, 'i'] as [string, string]] : []),
+    ...(fullName ? [[fullName, /\s/.test(fullName) ? 'i' : ''] as [string, string]] : []),
     ...parts.map((part): [string, string] => [part, '']),
     ...(netid ? [[netid, 'i'] as [string, string]] : []),
   ];
@@ -183,16 +189,16 @@ export async function getReportSummary(
         ).reverse() as MessageDoc[])
       : [];
     const lines = [
-      `Description: ${report.description}`,
+      `Description: ${String(report.description).slice(0, MAX_DESCRIPTION)}`,
       report.route ? `Route: ${report.route}` : '',
       `Auto-diagnosis: ${report.diagnosis}`,
       ...(report.evidence.length
-        ? ['Evidence:', ...report.evidence.map((item) => item.message)]
+        ? ['Evidence:', ...report.evidence.map((item) => oneLine(item.message))]
         : []),
       ...(recent.length
         ? [
             'Last messages:',
-            ...recent.map((m) => `${m.isCreatedByUser ? 'User' : 'Assistant'}: ${messageText(m)}`),
+            ...recent.map((m) => `${m.isCreatedByUser ? 'User' : 'Assistant'}: ${oneLine(messageText(m))}`),
           ]
         : []),
     ].filter(Boolean);
