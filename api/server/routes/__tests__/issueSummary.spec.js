@@ -75,7 +75,10 @@ describe('GET /api/issues/reports/:reportId/summary', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(summary);
     expect(res.headers['cache-control']).toBe('no-store');
-    expect(getReportSummary).toHaveBeenCalledWith('ISS-ABCDEFGHIJ', expect.any(Object));
+    expect(getReportSummary).toHaveBeenCalledWith(
+      'ISS-ABCDEFGHIJ',
+      expect.objectContaining({ resolveModel: expect.any(Function) }),
+    );
   });
 
   it('does not require a GiesChat login', async () => {

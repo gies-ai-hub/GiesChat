@@ -231,3 +231,40 @@ test.each([
     expect(prompt).toContain('the user');
   },
 );
+
+test('a 5000-character message reaches the model at most 500 characters long', async () => {
+  const { User, Message } = createModels(mongoose);
+  const u = await User.create({
+    name: 'Long Talker',
+    provider: 'openid',
+    role: 'USER',
+    email: 'longtalker@gmail.com',
+  });
+  const cid = '323e4567-e89b-12d3-a456-426614174000';
+  await Message.create({
+    messageId: 'long1',
+    conversationId: cid,
+    user: String(u._id),
+    isCreatedByUser: true,
+    sender: 'User',
+    text: 'x'.repeat(5000),
+  });
+  await addReport('ISS-LONGMSG0001', String(u._id), { route: `/c/${cid}` });
+  await getReportSummary('ISS-LONGMSG0001', deps);
+  const line = (ask.mock.calls[0][2] as string).split('\n').find((l) => l.startsWith('User: x'));
+  expect(line!.length).toBeLessThanOrEqual('User: '.length + 500);
+  expect(line).toContain('x'.repeat(100));
+});
+
+test('a one-word name is case-sensitive: "Will" is scrubbed, "will" survives', async () => {
+  const { User } = createModels(mongoose);
+  const u = await User.create({
+    name: 'Will',
+    provider: 'openid',
+    role: 'USER',
+    email: 'willuser@gmail.com',
+  });
+  await addReport('ISS-WILL0000001', String(u._id), { description: 'Will says it will not load' });
+  await getReportSummary('ISS-WILL0000001', deps);
+  expect(ask.mock.calls[0][2] as string).toContain('the user says it will not load');
+});
