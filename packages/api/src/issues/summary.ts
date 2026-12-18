@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { createModels, logger } from '@librechat/data-schemas';
+import { createModels, escapeRegExp, logger } from '@librechat/data-schemas';
 import { askJsonModel } from '~/admin/topics';
 import type { TopicsModel } from '~/admin/topics';
 
@@ -80,13 +80,26 @@ export function filedByFor(
   return netid ? { kind, netid, browser } : { kind, browser };
 }
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+type Identity = { email?: string; netid?: string; name?: string; guest: boolean };
 
-/** Email first, then the bare netid, so the email never survives as "the user@...". */
-function scrub(text: string, email?: string, netid?: string): string {
-  return [email, netid]
-    .filter((term): term is string => !!term)
-    .reduce((out, term) => out.replace(new RegExp(escapeRegExp(term), 'gi'), 'the user'), text);
+/**
+ * Replaces the user's email, full name, name parts (3+ letters, case-sensitive so "will" survives
+ * for a user named Will) and netid with "the user". Longest terms first, on word boundaries.
+ */
+function scrub(text: string, { email, netid, name, guest }: Identity): string {
+  const fullName = guest ? undefined : name?.trim();
+  const parts = fullName ? fullName.split(/\s+/).filter((part) => part.length >= 3) : [];
+  const terms: [string, string][] = [
+    ...(email ? [[email, 'i'] as [string, string]] : []),
+    ...(fullName ? [[fullName, 'i'] as [string, string]] : []),
+    ...parts.map((part): [string, string] => [part, '']),
+    ...(netid ? [[netid, 'i'] as [string, string]] : []),
+  ];
+  return terms.reduce(
+    (out, [term, flags]) =>
+      out.replace(new RegExp(`\\b${escapeRegExp(term)}\\b`, `g${flags}`), 'the user'),
+    text,
+  );
 }
 
 type MessageDoc = {
@@ -134,6 +147,13 @@ export async function getReportSummary(
     ? filedByFor(user, isInstructor, report.userAgent)
     : { kind: 'student', browser: parseBrowser(report.userAgent) };
 
+  const identity: Identity = {
+    email: user?.email,
+    netid: filedBy.netid,
+    name: user?.name,
+    guest: user?.provider === 'guest',
+  };
+
   const result: ReportSummary = {
     reportId,
     summary: report.summary ?? null,
@@ -176,10 +196,10 @@ export async function getReportSummary(
 
     const ask = deps.ask ?? askJsonModel;
     const raw = await withTimeout(
-      ask(llm, SYSTEM_PROMPT, lines.join('\n')),
+      ask(llm, SYSTEM_PROMPT, scrub(lines.join('\n'), identity)),
       deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     );
-    const summary = scrub(answerSchema.parse(raw).summary, user?.email, filedBy.netid);
+    const summary = scrub(answerSchema.parse(raw).summary, identity);
     await IssueReport.updateOne({ reportId, summary: { $exists: false } }, { $set: { summary } });
     result.summary = summary;
   } catch (error) {
