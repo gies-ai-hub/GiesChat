@@ -209,3 +209,25 @@ test('a short netid only matches whole words, so "online" survives', async () =>
   const prompt = ask.mock.calls[0][2] as string;
   expect(prompt).toContain('the user was online but the user saw an error');
 });
+
+test.each([
+  ['José Núñez', 'Ask José about it, Núñez knows', /José|Núñez/],
+  ['Doe, Jane', 'Doe, Jane and Mary-Jane said hi', /Doe|Jane/],
+])(
+  'name "%s" is scrubbed from the prompt, including non-ASCII and comma forms',
+  async (name, description, leak) => {
+    const { User } = createModels(mongoose);
+    const id = name.replace(/\W/g, '') + 'ISS';
+    const u = await User.create({
+      name,
+      provider: 'openid',
+      role: 'USER',
+      email: `${id}@gmail.com`,
+    });
+    await addReport(`ISS-${id}`, String(u._id), { description });
+    await getReportSummary(`ISS-${id}`, deps);
+    const prompt = ask.mock.calls[0][2] as string;
+    expect(prompt).not.toMatch(leak);
+    expect(prompt).toContain('the user');
+  },
+);

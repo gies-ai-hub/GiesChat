@@ -88,7 +88,7 @@ type Identity = { email?: string; netid?: string; name?: string; guest: boolean 
  */
 function scrub(text: string, { email, netid, name, guest }: Identity): string {
   const fullName = guest ? undefined : name?.trim();
-  const parts = fullName ? fullName.split(/\s+/).filter((part) => part.length >= 3) : [];
+  const parts = fullName ? fullName.split(/[\s,.-]+/).filter((part) => part.length >= 3) : [];
   const terms: [string, string][] = [
     ...(email ? [[email, 'i'] as [string, string]] : []),
     ...(fullName ? [[fullName, 'i'] as [string, string]] : []),
@@ -97,7 +97,10 @@ function scrub(text: string, { email, netid, name, guest }: Identity): string {
   ];
   return terms.reduce(
     (out, [term, flags]) =>
-      out.replace(new RegExp(`\\b${escapeRegExp(term)}\\b`, `g${flags}`), 'the user'),
+      out.replace(
+        new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(term)}(?![\\p{L}\\p{N}_])`, `gu${flags}`),
+        'the user',
+      ),
     text,
   );
 }
