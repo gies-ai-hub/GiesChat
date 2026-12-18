@@ -2,7 +2,11 @@ import { PrincipalType, SystemRoles } from 'librechat-data-provider';
 import type { Types, Model, ClientSession, FilterQuery } from 'mongoose';
 import type { SystemCapability } from '~/types/admin';
 import type { ISystemGrant } from '~/types';
-import { SystemCapabilities, CapabilityImplications } from '~/admin/capabilities';
+import {
+  SystemCapabilities,
+  CapabilityImplications,
+  ADMIN_ROLE_CAPABILITIES,
+} from '~/admin/capabilities';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
 import { normalizePrincipalId } from '~/utils/principal';
 import logger from '~/config/winston';
@@ -400,6 +404,19 @@ export function createSystemGrantMethods(mongoose: typeof import('mongoose')): {
       .lean<ISystemGrant[]>();
   }
 
+  /** Ids of the users granted `capability` directly (not through a role or group). */
+  async function listUserIdsWithCapability(
+    capability: SystemCapability,
+    tenantId?: string,
+  ): Promise<string[]> {
+    const SystemGrant = mongoose.models.SystemGrant as Model<ISystemGrant>;
+    const grants = await SystemGrant.find(
+      { principalType: PrincipalType.USER, capability, ...tenantCondition(tenantId) },
+      { principalId: 1 },
+    ).lean<Pick<ISystemGrant, 'principalId'>[]>();
+    return grants.map((grant) => String(grant.principalId));
+  }
+
   async function countGrants(options?: {
     tenantId?: string;
     principalTypes?: PrincipalType[];
@@ -445,7 +462,7 @@ export function createSystemGrantMethods(mongoose: typeof import('mongoose')): {
   }
 
   /**
-   * Seed the ADMIN role with all system capabilities.
+   * Seed the ADMIN role with every capability in `ADMIN_ROLE_CAPABILITIES` (all but `test:features`).
    * Context-agnostic: caller provides tenant context (e.g., `runAsSystem()` for
    * startup, `tenantStorage.run()` for future per-tenant provisioning).
    * Idempotent and concurrency-safe: uses bulkWrite with ordered:false so parallel
@@ -458,7 +475,7 @@ export function createSystemGrantMethods(mongoose: typeof import('mongoose')): {
       try {
         const SystemGrant = mongoose.models.SystemGrant as Model<ISystemGrant>;
         const now = new Date();
-        const ops = Object.values(SystemCapabilities).map((capability) => ({
+        const ops = ADMIN_ROLE_CAPABILITIES.map((capability) => ({
           updateOne: {
             filter: {
               principalType: PrincipalType.ROLE,
@@ -537,6 +554,7 @@ export function createSystemGrantMethods(mongoose: typeof import('mongoose')): {
     getHeldCapabilities,
     listGrants,
     countGrants,
+    listUserIdsWithCapability,
     getCapabilitiesForPrincipal,
     getCapabilitiesForPrincipals,
     deleteGrantsForPrincipal,

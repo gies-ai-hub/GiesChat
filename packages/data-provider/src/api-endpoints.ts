@@ -511,6 +511,8 @@ export const adminAgentTopics = (params: q.AdminUsageParams = {}) =>
 export const adminDashboardLayout = () => `${BASE_URL}/api/admin/usage/layout`;
 export const adminWeeklyDigest = () => `${BASE_URL}/api/admin/usage/digest`;
 export const adminWeeklyDigestTest = () => `${BASE_URL}/api/admin/usage/digest/test`;
+export const adminTesters = (userId?: string) =>
+  `${BASE_URL}/api/admin/usage/testers${userId ? `/${encodeURIComponent(userId)}` : ''}`;
 
 export const adminAgentEmbed = (agentId: string) =>
   `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/embed`;

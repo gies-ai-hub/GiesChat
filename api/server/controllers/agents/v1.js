@@ -31,6 +31,7 @@ const {
   AgentCapabilities,
   EModelEndpoint,
   needsAgentAdmin,
+  needsTester,
   removeNullishValues,
 } = require('librechat-data-provider');
 const {
@@ -76,6 +77,11 @@ const refusesAdminOnlyModel = async (user, next, current) =>
   needsAgentAdmin(next, current) &&
   !(await hasCapability(user, SystemCapabilities.MANAGE_AGENTS).catch(() => false));
 const ADMIN_ONLY_MODEL_ERROR = 'Only admins can put an agent on this model';
+/** Moving an agent onto a test model needs `test:features`; keeping it there does not. */
+const refusesTestModel = async (user, next, current) =>
+  needsTester(next, current) &&
+  !(await hasCapability(user, SystemCapabilities.TEST_FEATURES).catch(() => false));
+const TEST_MODEL_ERROR = 'Only testers can put an agent on this model';
 
 const sanitizeViewerSkillScope = (agent, accessibleSkillSet) => {
   const skillScopeEnabled = agent.skills_enabled === true;
@@ -376,6 +382,9 @@ const createAgentHandler = async (req, res) => {
 
     if (await refusesAdminOnlyModel(req.user, agentData.provider)) {
       return res.status(403).json({ error: ADMIN_ONLY_MODEL_ERROR });
+    }
+    if (await refusesTestModel(req.user, agentData.model)) {
+      return res.status(403).json({ error: TEST_MODEL_ERROR });
     }
 
     if (agentData.tool_resources) {
@@ -697,6 +706,9 @@ const updateAgentHandler = async (req, res) => {
 
     if (await refusesAdminOnlyModel(req.user, updateData.provider, existingAgent.provider)) {
       return res.status(403).json({ error: ADMIN_ONLY_MODEL_ERROR });
+    }
+    if (await refusesTestModel(req.user, updateData.model, existingAgent.model)) {
+      return res.status(403).json({ error: TEST_MODEL_ERROR });
     }
 
     // Convert legacy OCR tool resource to context format in existing agent

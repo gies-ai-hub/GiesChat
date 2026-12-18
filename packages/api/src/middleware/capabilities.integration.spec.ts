@@ -127,7 +127,7 @@ describe('capabilities integration (real MongoDB)', () => {
 
       for (const cap of Object.values(SystemCapabilities)) {
         const result = await hasCapability(adminUser, cap);
-        expect(result).toBe(true);
+        expect(result).toBe(cap !== SystemCapabilities.TEST_FEATURES);
       }
     });
 

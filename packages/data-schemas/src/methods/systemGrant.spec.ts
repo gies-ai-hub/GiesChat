@@ -3,7 +3,11 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { PrincipalType, SystemRoles } from 'librechat-data-provider';
 import type { SystemCapability } from '~/types/admin';
 import type * as t from '~/types';
-import { SystemCapabilities, CapabilityImplications } from '~/admin/capabilities';
+import {
+  SystemCapabilities,
+  CapabilityImplications,
+  ADMIN_ROLE_CAPABILITIES,
+} from '~/admin/capabilities';
 import { createSystemGrantMethods } from './systemGrant';
 import systemGrantSchema from '~/schema/systemGrant';
 import logger from '~/config/winston';
@@ -38,7 +42,7 @@ beforeEach(async () => {
 
 describe('systemGrant methods', () => {
   describe('seedSystemGrants', () => {
-    it('seeds every SystemCapabilities value for the ADMIN role', async () => {
+    it('seeds every capability but test:features for the ADMIN role', async () => {
       await methods.seedSystemGrants();
 
       const grants = await SystemGrant.find({
@@ -46,9 +50,10 @@ describe('systemGrant methods', () => {
         principalId: SystemRoles.ADMIN,
       }).lean();
 
-      const expected = Object.values(SystemCapabilities).sort();
       const actual = grants.map((g) => g.capability).sort();
-      expect(actual).toEqual(expected);
+      expect(actual).toEqual([...ADMIN_ROLE_CAPABILITIES].sort());
+      expect(actual).not.toContain(SystemCapabilities.TEST_FEATURES);
+      expect(actual).toHaveLength(Object.values(SystemCapabilities).length - 1);
     });
 
     it('is idempotent — duplicate calls produce no extra documents', async () => {
@@ -60,7 +65,7 @@ describe('systemGrant methods', () => {
         principalType: PrincipalType.ROLE,
         principalId: SystemRoles.ADMIN,
       });
-      expect(count).toBe(Object.values(SystemCapabilities).length);
+      expect(count).toBe(ADMIN_ROLE_CAPABILITIES.length);
     });
 
     it('seeds platform-level grants (no tenantId field)', async () => {
@@ -695,9 +700,9 @@ describe('systemGrant methods', () => {
         principalId: SystemRoles.ADMIN,
       });
 
-      expect(grants).toHaveLength(Object.values(SystemCapabilities).length);
+      expect(grants).toHaveLength(ADMIN_ROLE_CAPABILITIES.length);
       const caps = grants.map((g) => g.capability).sort();
-      expect(caps).toEqual(Object.values(SystemCapabilities).sort());
+      expect(caps).toEqual([...ADMIN_ROLE_CAPABILITIES].sort());
     });
 
     it('returns empty array when principal has no grants', async () => {
@@ -760,7 +765,7 @@ describe('systemGrant methods', () => {
       });
 
       expect(grants.some((g) => g.capability === SystemCapabilities.ACCESS_ADMIN)).toBe(true);
-      expect(grants).toHaveLength(Object.values(SystemCapabilities).length);
+      expect(grants).toHaveLength(ADMIN_ROLE_CAPABILITIES.length);
     });
 
     it('throws TypeError for invalid ObjectId string on USER principal', async () => {

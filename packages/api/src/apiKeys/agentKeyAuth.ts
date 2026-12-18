@@ -1,5 +1,10 @@
 import { logger } from '@librechat/data-schemas';
-import { ADMIN_ONLY_PROVIDERS, RETIRED_MODELS, SystemRoles } from 'librechat-data-provider';
+import {
+  ADMIN_ONLY_PROVIDERS,
+  RETIRED_MODELS,
+  TEST_MODELS,
+  SystemRoles,
+} from 'librechat-data-provider';
 import type { AgentApiKeyValidation, AppConfig, IUser } from '@librechat/data-schemas';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { JwtPayload } from 'jsonwebtoken';
@@ -523,8 +528,8 @@ export function createAgentKeyAuth(deps: AgentKeyAuthDeps): AgentKeyMiddleware {
 }
 
 /**
- * What an API key may pick: configured models of the allowed providers, minus retired ones and
- * admin-only providers (an agent an admin already put on one keeps running on it).
+ * What an API key may pick: configured models of the allowed providers, minus retired and test
+ * ones and admin-only providers (an agent already put on one keeps running on it).
  */
 export function resolveAllowedModels(
   modelsConfig: Record<string, string[] | undefined>,
@@ -536,7 +541,7 @@ export function resolveAllowedModels(
       continue;
     }
     for (const model of modelsConfig[provider] ?? []) {
-      if (!RETIRED_MODELS.has(model)) {
+      if (!RETIRED_MODELS.has(model) && !TEST_MODELS.has(model)) {
         allowed.push({ model, provider });
       }
     }

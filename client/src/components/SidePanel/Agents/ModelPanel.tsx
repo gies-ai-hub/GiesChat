@@ -4,6 +4,8 @@ import { ControlCombobox } from '@librechat/client';
 import { ChevronLeft, RotateCcw } from 'lucide-react';
 import { useFormContext, useWatch, Controller } from 'react-hook-form';
 import {
+  TEST_MODELS,
+  needsTester,
   alternateName,
   getSettingsKeys,
   ADMIN_ONLY_PROVIDERS,
@@ -63,7 +65,7 @@ export default function ModelPanel({
     return value ?? '';
   }, [providerOption]);
 
-  const { canAdminAgents } = useAdminAccess();
+  const { canAdminAgents, isTester } = useAdminAccess();
   /** Admin-only providers stay listed for an agent already on one, so its editors can keep it. */
   const offeredProviders = useMemo(
     () =>
@@ -76,6 +78,16 @@ export default function ModelPanel({
   const models = useMemo(
     () => (provider ? (modelsData[provider] ?? []) : []),
     [modelsData, provider],
+  );
+  /** Test models only for testers; an agent already on one keeps it listed so it can move off. */
+  const offeredModels = useMemo(
+    () => (isTester ? models : models.filter((option) => !needsTester(option, model))),
+    [isTester, models, model],
+  );
+  /** The server refuses test models in a comparison for anyone but a tester. */
+  const testableModels = useMemo(
+    () => (isTester ? models : models.filter((option) => !TEST_MODELS.has(option))),
+    [isTester, models],
   );
 
   useEffect(() => {
@@ -224,7 +236,7 @@ export default function ModelPanel({
             <div className="mb-2 flex justify-end">
               <ModelTest
                 provider={provider}
-                models={models}
+                models={testableModels}
                 specs={startupConfig?.modelSpecs?.list}
                 current={model ?? ''}
                 agentId={agentId ?? ''}
@@ -246,7 +258,7 @@ export default function ModelPanel({
                   <>
                     <ModelCards
                       provider={provider}
-                      models={models}
+                      models={offeredModels}
                       specs={startupConfig?.modelSpecs?.list}
                       value={field.value || ''}
                       onChange={field.onChange}
@@ -279,7 +291,7 @@ export default function ModelPanel({
                     }
                     searchPlaceholder={localize('com_ui_select_model')}
                     setValue={field.onChange}
-                    items={models.flatMap((model) =>
+                    items={offeredModels.flatMap((model) =>
                       RETIRED_MODELS.has(model) && model !== field.value
                         ? []
                         : [{ label: model, value: model }],

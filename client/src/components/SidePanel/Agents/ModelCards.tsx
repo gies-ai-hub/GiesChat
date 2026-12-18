@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { ADMIN_ONLY_PROVIDERS, COURSE_AGENT_PROVIDER } from 'librechat-data-provider';
+import { TEST_MODELS, ADMIN_ONLY_PROVIDERS, COURSE_AGENT_PROVIDER } from 'librechat-data-provider';
 import type { TModelSpec } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import type { TranslationKeys } from '~/hooks/useLocalize';
@@ -204,6 +204,7 @@ export default function ModelCards({
           const label = getModelLabel(specs, provider, model);
           const showId = label !== model && checkpointName(model) == null;
           const adminOnly = ADMIN_ONLY_PROVIDERS.has(provider);
+          const testing = TEST_MODELS.has(model);
           const isDefault = isDefaultProvider && defaultModel?.model === model;
           return (
             <Card
@@ -217,7 +218,7 @@ export default function ModelCards({
               }}
               label={label}
               meta={
-                showId || adminOnly || isDefault ? (
+                showId || adminOnly || testing || isDefault ? (
                   <>
                     {showId && (
                       <span className="font-mono text-[11px] font-normal text-text-secondary">
@@ -232,6 +233,16 @@ export default function ModelCards({
                         )}
                       >
                         {localize('com_ui_model_admin_only_badge')}
+                      </span>
+                    )}
+                    {testing && (
+                      <span
+                        className={cn(
+                          pillClass,
+                          'border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-300',
+                        )}
+                      >
+                        {localize('com_ui_model_testing_badge')}
                       </span>
                     )}
                     {isDefault && (

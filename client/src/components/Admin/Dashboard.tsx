@@ -44,6 +44,7 @@ import StudentProgressTable from './StudentProgressTable';
 import AgentUsageTable from './AgentUsageTable';
 import ShareWithClass from './ShareWithClass';
 import WeeklyDigest from './WeeklyDigest';
+import Testers from './Testers';
 import EmbedDialog from './EmbedDialog';
 import ApiAccessDialog from './ApiAccessDialog';
 import AgentCards from './AgentCards';
@@ -543,6 +544,7 @@ export default function AdminDashboard() {
             </div>
             <div className="ml-auto flex items-center gap-2">
               {view == null && <WeeklyDigest agents={usageData?.agents ?? []} />}
+              {view === 'admin' && <Testers />}
               {selectedAgent != null && (
                 <Button
                   variant="outline"

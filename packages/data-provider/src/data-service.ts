@@ -1329,6 +1329,19 @@ export function sendAdminWeeklyDigestTest(
   return request.post(endpoints.adminWeeklyDigestTest(), settings);
 }
 
+export function getAdminTesters(): Promise<q.AdminTestersResponse> {
+  return request.get(endpoints.adminTesters());
+}
+
+/** Grants `test:features` to the account with this Illinois address. */
+export function addAdminTester(email: string): Promise<{ tester: q.AdminTester }> {
+  return request.post(endpoints.adminTesters(), { email });
+}
+
+export function removeAdminTester(userId: string): Promise<void> {
+  return request.delete(endpoints.adminTesters(userId));
+}
+
 export function updateAdminAgentEmbed(
   agentId: string,
   settings: q.AgentEmbedSettings,

@@ -9,6 +9,8 @@ export { createAdminUsageHandlers, setCoAdminAccess, setAgentRoleAccess, ownersO
 export { createAdminApiKeyHandlers, findKeyAgentIds, keyAgentAccess } from './apiKeys';
 export { createTranscriptHandlers, transcriptText } from './transcripts';
 export type { TranscriptDeps } from './transcripts';
+export { createTesterHandlers } from './testers';
+export type { TesterDeps } from './testers';
 export type { AdminApiKeyDeps, AdminApiKeyHandlers } from './apiKeys';
 export { notifyOutdatedDrafts, startDraftNotify } from './notify';
 export {

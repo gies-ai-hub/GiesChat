@@ -752,6 +752,11 @@ export type AdminWeeklyDigest = {
 /** Where the test email went: always the caller's own address. */
 export type AdminWeeklyDigestTestResponse = { email: string };
 
+/** Someone holding `test:features`: sees test models and features gated for testers. */
+export type AdminTester = { id: string; name: string; email: string };
+
+export type AdminTestersResponse = { testers: AdminTester[] };
+
 export interface MCPServerStatus {
   requiresOAuth: boolean;
   connectionState: 'disconnected' | 'connecting' | 'connected' | 'error';

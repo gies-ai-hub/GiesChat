@@ -20,6 +20,7 @@ import type {
   AdminGroupListResponse,
   AdminDashboardLayoutResponse,
   AdminWeeklyDigest,
+  AdminTestersResponse,
   AdminAgentStudentUsageResponse,
   AdminEffectiveCapabilitiesResponse,
   AdminTranscriptListResponse,
@@ -74,6 +75,8 @@ export const useAdminAccess = (
   hasAdminAccess: boolean;
   /** Holds `manage:agents`: sees the dashboard's Admin tab and acts as owner on every agent. */
   canAdminAgents: boolean;
+  /** Holds `test:features`: sees test models and features gated for testers. */
+  isTester: boolean;
   isLoading: boolean;
   isDenied: boolean;
   error: unknown;
@@ -93,6 +96,10 @@ export const useAdminAccess = (
         enabled &&
         data != null &&
         hasImpliedCapability(data.capabilities, SystemCapabilities.MANAGE_AGENTS),
+      isTester:
+        enabled &&
+        data != null &&
+        hasImpliedCapability(data.capabilities, SystemCapabilities.TEST_FEATURES),
       isLoading: enabled && isLoading,
       isDenied: enabled && (status === 403 || status === 401),
       error: error != null && status !== 403 && status !== 401 ? error : null,
@@ -198,6 +205,15 @@ export const useAdminWeeklyDigestQuery = (
     () => dataService.getAdminWeeklyDigest(),
     { ...adminQueryConfig, ...config },
   );
+
+/** Holders of `test:features`. Admins only; the dialog fetches it while open. */
+export const useAdminTestersQuery = (
+  config?: UseQueryOptions<AdminTestersResponse>,
+): QueryObserverResult<AdminTestersResponse> =>
+  useQuery<AdminTestersResponse>([QueryKeys.adminTesters], () => dataService.getAdminTesters(), {
+    ...adminQueryConfig,
+    ...config,
+  });
 
 /** Drafts of one production agent, fetched only while its row is expanded. */
 export const useAdminAgentDraftsQuery = (

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { QueryKeys, MutationKeys, dataService, DynamicQueryKeys } from 'librechat-data-provider';
 import type { UseMutationResult } from '@tanstack/react-query';
 import type {
+  AdminTester,
   AdminAgentPeople,
   AdminTransferAgent,
   AgentEmbedSettings,
@@ -73,6 +74,25 @@ export const useUpdateAdminWeeklyDigestMutation = (): UseMutationResult<
       },
     },
   );
+};
+
+/** Grants `test:features` to the account with this Illinois address. */
+export const useAddAdminTesterMutation = (): UseMutationResult<
+  { tester: AdminTester },
+  unknown,
+  string
+> => {
+  const queryClient = useQueryClient();
+  return useMutation((email: string) => dataService.addAdminTester(email), {
+    onSuccess: () => queryClient.invalidateQueries([QueryKeys.adminTesters]),
+  });
+};
+
+export const useRemoveAdminTesterMutation = (): UseMutationResult<void, unknown, string> => {
+  const queryClient = useQueryClient();
+  return useMutation((userId: string) => dataService.removeAdminTester(userId), {
+    onSuccess: () => queryClient.invalidateQueries([QueryKeys.adminTesters]),
+  });
 };
 
 /** Emails the caller a sample of the weekly email; nothing is saved. */

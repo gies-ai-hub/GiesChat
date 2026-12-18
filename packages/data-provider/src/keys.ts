@@ -100,6 +100,8 @@ export enum QueryKeys {
   /* The caller's own analytics panel layout */
   adminDashboardLayout = 'adminDashboardLayout',
   adminWeeklyDigest = 'adminWeeklyDigest',
+  /* Holders of test:features */
+  adminTesters = 'adminTesters',
   /* Drafts of one production agent */
   adminAgentDrafts = 'adminAgentDrafts',
   /* API keys on the agents the caller authors or co-runs */

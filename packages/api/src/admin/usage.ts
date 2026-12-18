@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { randomBytes } from 'node:crypto';
-import { ResourceType, PermissionBits, sanitizeLayout } from 'librechat-data-provider';
+import { ResourceType, TEST_MODELS, PermissionBits, sanitizeLayout } from 'librechat-data-provider';
 import { logger, isValidObjectIdString } from '@librechat/data-schemas';
 import type {
   AdminAgentRole,
@@ -239,6 +239,8 @@ export interface AdminUsageDeps {
    * on every dashboard agent, and the Admin tab (`?view=admin`) that lists them all.
    */
   isAgentAdmin: (user: IUser) => Promise<boolean>;
+  /** Holds `test:features`: may compare test models. Without it they are refused like an unknown id. */
+  isTester?: (user: IUser) => Promise<boolean>;
 }
 
 export interface AgentPersonEmail {
@@ -792,6 +794,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     cleanWebsitePages,
     replaceWebsiteCopy,
     isAgentAdmin,
+    isTester = async () => false,
   } = deps;
 
   const findScopedAgents = (
@@ -2065,7 +2068,10 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
       if (endpoint == null) {
         return res.status(503).json({ error: 'No models are configured for testing' });
       }
-      const input = parseModelTestBody(req.body, endpoint.models);
+      const offered = (await isTester(caller))
+        ? endpoint.models
+        : endpoint.models.filter((model) => !TEST_MODELS.has(model));
+      const input = parseModelTestBody(req.body, offered);
       if (typeof input === 'string') {
         return res.status(400).json({ error: input });
       }

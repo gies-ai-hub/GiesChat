@@ -6,6 +6,7 @@ const {
   callTestModel,
   topicsModelFromConfig,
   searchAgentDocuments,
+  createTesterHandlers,
   createAdminUsageHandlers,
   createTranscriptHandlers,
   createAdminApiKeyHandlers,
@@ -41,6 +42,9 @@ const requireClassAccess = (req, res, next) =>
  */
 const isAgentAdmin = (user) =>
   hasCapability(user, SystemCapabilities.MANAGE_AGENTS).catch(() => false);
+
+/** Holds `test:features`: sees test models. A failed check counts as no. */
+const isTester = (user) => hasCapability(user, SystemCapabilities.TEST_FEATURES).catch(() => false);
 
 const handlers = createAdminUsageHandlers({
   findAgents: db.getAgents,
@@ -80,6 +84,17 @@ const handlers = createAdminUsageHandlers({
   cleanWebsitePages: async (pages) => cleanPages(pages, await siteStore.resolveEndpoint()),
   replaceWebsiteCopy,
   isAgentAdmin,
+  isTester,
+});
+
+const testerHandlers = createTesterHandlers({
+  isAgentAdmin,
+  listUserIdsWithCapability: db.listUserIdsWithCapability,
+  findUser: db.findUser,
+  findUsers: db.findUsers,
+  grantCapability: db.grantCapability,
+  revokeCapability: db.revokeCapability,
+  recordAuditEntry: db.recordAuditEntry,
 });
 
 const apiKeyHandlers = createAdminApiKeyHandlers({
@@ -162,6 +177,11 @@ router.post('/model-test', handlers.testAgentModels);
 router.post('/suggested-questions', handlers.suggestQuestions);
 router.post('/prompt-builder/questions', handlers.builderQuestions);
 router.post('/prompt-builder/write', handlers.builderWrite);
+
+/** Who sees test models and tester-only features. Admins (`manage:agents`) only. */
+router.get('/testers', testerHandlers.listTesters);
+router.post('/testers', testerHandlers.addTester);
+router.delete('/testers/:userId', testerHandlers.removeTester);
 
 router.get('/layout', handlers.getDashboardLayout);
 router.put('/layout', handlers.updateDashboardLayout);

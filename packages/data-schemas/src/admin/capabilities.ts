@@ -48,7 +48,17 @@ export const SystemCapabilities = {
    * would defeat the forensic guarantee.
    */
   READ_AUDIT_LOG: 'read:audit_log',
+  /** Sees test models and features gated for testers. Granted per person, never to a role. */
+  TEST_FEATURES: 'test:features',
 } as const;
+
+/**
+ * What the ADMIN role is seeded with: everything except `test:features`, which admins hand
+ * out person by person, so being an admin never makes someone a tester.
+ */
+export const ADMIN_ROLE_CAPABILITIES: BaseSystemCapability[] = Object.values(
+  SystemCapabilities,
+).filter((capability) => capability !== SystemCapabilities.TEST_FEATURES);
 
 /**
  * Capabilities that are implied by holding a broader capability.
@@ -234,6 +244,7 @@ export const CAPABILITY_CATEGORIES: CapabilityCategory[] = [
       SystemCapabilities.ACCESS_ADMIN,
       SystemCapabilities.READ_USAGE,
       SystemCapabilities.READ_AUDIT_LOG,
+      SystemCapabilities.TEST_FEATURES,
     ],
   },
 ];
