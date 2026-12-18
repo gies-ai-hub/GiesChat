@@ -42,9 +42,11 @@ const user = require('./user');
 const mcp = require('./mcp');
 const rum = require('./rum');
 const issues = require('./issues');
+const issueSummary = require('./issueSummary');
 
 module.exports = {
   issues,
+  issueSummary,
   rum,
   mcp,
   auth,

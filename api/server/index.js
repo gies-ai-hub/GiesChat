@@ -311,6 +311,7 @@ const startServer = async () => {
   app.use('/api/tags', routes.tags);
   app.use('/api/mcp', routes.mcp);
   app.use('/api/rum', routes.rum);
+  app.use('/api/issues/reports', routes.issueSummary);
   app.use('/api/issues', routes.issues);
 
   app.use('/metrics', metricsRouter);
