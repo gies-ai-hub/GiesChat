@@ -25,6 +25,7 @@ const issueReportSchema: Schema<IIssueReport> = new Schema<IIssueReport>(
     confidence: { type: String, enum: ['low', 'medium', 'high'], required: true },
     githubIssueNumber: Number,
     githubIssueUrl: String,
+    summary: String,
   },
   { timestamps: true },
 );
