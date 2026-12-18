@@ -20,6 +20,7 @@ export type IssueReport = {
   confidence: 'low' | 'medium' | 'high';
   githubIssueNumber?: number;
   githubIssueUrl?: string;
+  summary?: string;
 };
 
 export type IIssueReport = IssueReport &
