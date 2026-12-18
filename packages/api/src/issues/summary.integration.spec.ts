@@ -10,6 +10,7 @@ jest.mock('@librechat/data-schemas', () => ({
 
 const CHROME_WIN =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+const convoLeak = '223e4567-e89b-12d3-a456-426614174000';
 const convoId = '123e4567-e89b-12d3-a456-426614174000';
 
 let mongoServer: MongoMemoryServer;
@@ -84,6 +85,25 @@ beforeAll(async () => {
   await addReport('ISS-GUEST00001', guestId);
   await addReport('ISS-STUDENT001', studentId, { route: `/c/${convoId}` });
   await addReport('ISS-INSTR00001', instrId);
+  await Message.create({
+    messageId: 'leak1',
+    conversationId: convoLeak,
+    user: studentId,
+    isCreatedByUser: true,
+    sender: 'User',
+    text: 'I am Jane Doe, JDoe2@illinois.edu, and this is online only',
+  });
+  await addReport('ISS-LEAK0000001', studentId, {
+    route: `/c/${convoLeak}`,
+    evidence: [{ timestamp: 't', level: 'error', message: 'failed for jdoe2 Jane' }],
+  });
+  const lin = await User.create({
+    name: 'Guest Gina',
+    provider: 'guest',
+    role: 'USER',
+    email: 'g@illinois.edu',
+  });
+  await addReport('ISS-GUESTNAME01', String(lin._id), { description: 'Gina could not log in' });
 });
 
 afterAll(async () => {
@@ -159,4 +179,33 @@ test('no model configured returns null', async () => {
     (await getReportSummary('ISS-GUEST00001', { ...deps, resolveModel: async () => null }))!
       .summary,
   ).toBeNull();
+});
+
+test('identity in evidence, messages and description never reaches the model', async () => {
+  await getReportSummary('ISS-LEAK0000001', deps);
+  const prompt = ask.mock.calls[0][2] as string;
+  expect(prompt).not.toMatch(/jdoe2|Jane|Doe/i);
+  expect(prompt).toContain('the user');
+  expect(prompt).toContain('online only');
+});
+
+test('a guest name is not scrubbed', async () => {
+  await getReportSummary('ISS-GUESTNAME01', deps);
+  expect(ask.mock.calls[0][2]).toContain('Gina could not log in');
+});
+
+test('a short netid only matches whole words, so "online" survives', async () => {
+  const { User } = createModels(mongoose);
+  const lin = await User.create({
+    name: 'X',
+    provider: 'openid',
+    role: 'USER',
+    email: 'lin@illinois.edu',
+  });
+  await addReport('ISS-LIN00000001', String(lin._id), {
+    description: 'lin was online but lin saw an error',
+  });
+  await getReportSummary('ISS-LIN00000001', deps);
+  const prompt = ask.mock.calls[0][2] as string;
+  expect(prompt).toContain('the user was online but the user saw an error');
 });
