@@ -6,6 +6,7 @@ import type { IUser, IMessage } from '@librechat/data-schemas';
 import type { AdminReviewCard, AdminReviewQueue } from 'librechat-data-provider';
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
+import type { ReviewDeps } from './testing';
 import { createReviewHandlers, turnsFor, searchesOf } from './testing';
 
 jest.mock('@librechat/data-schemas', () => ({
@@ -57,6 +58,7 @@ const askTestModel = jest.fn(async () => ({
   ms: 5,
 }));
 let handlers: ReturnType<typeof createReviewHandlers>;
+let baseDeps: ReviewDeps;
 
 beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
@@ -146,8 +148,12 @@ beforeAll(async () => {
       createdAt: at(5),
     },
   ]);
-  handlers = createReviewHandlers({
+  baseDeps = {
     canReview: async (user) => String(user._id) === String(tester._id),
+    listTesterIds: async () => [String(tester._id)],
+    sharedAgentIds: [],
+    grantAgentAccess: jest.fn(async () => undefined),
+    findFirstReplyReview: db.findFirstReplyReview,
     findAgents: db.getAgents,
     findAccessibleResources: async () => [],
     getAgent: db.getAgent,
@@ -168,7 +174,8 @@ beforeAll(async () => {
     }),
     askTestModel,
     pickGiesSide: () => 'B',
-  });
+  };
+  handlers = createReviewHandlers(baseDeps);
 });
 
 afterAll(async () => {
@@ -275,5 +282,101 @@ describe('review handlers', () => {
       body: { pick: 'same', reasons: ['both_right'] },
     });
     expect(save.status).toBe(404);
+  });
+});
+
+describe('the sample-course set', () => {
+  let second: IUser;
+  let shared: ReturnType<typeof createReviewHandlers>;
+  const grantAgentAccess = jest.fn(async () => undefined);
+
+  beforeAll(async () => {
+    second = (await db.createUser(
+      { email: 'second@illinois.edu', name: 'Bo Tester' },
+      undefined,
+      true,
+      true,
+    )) as IUser;
+    const testers = [String(tester._id), String(second._id)];
+    await mongoose.models.Agent.collection.insertOne({
+      id: 'agent_sample',
+      name: 'FIN 199 Course Assistant (sample)',
+      provider: COURSE_AGENT_PROVIDER,
+      model: 'tinker://run/gies-chat-02',
+      instructions: 'Answer about FIN 199.',
+      author: tester._id,
+    });
+    const chat = (conversationId: string, user: IUser, question: string, answer: string) => [
+      {
+        messageId: `u-${conversationId}`,
+        parentMessageId: '00000000-0000-0000-0000-000000000000',
+        conversationId,
+        user: String(user._id),
+        isCreatedByUser: true,
+        text: question,
+        createdAt: new Date(Date.UTC(2026, 11, 19, 4)),
+      },
+      {
+        messageId: `a-${conversationId}`,
+        parentMessageId: `u-${conversationId}`,
+        conversationId,
+        user: String(user._id),
+        isCreatedByUser: false,
+        content: [text(answer)],
+        createdAt: new Date(Date.UTC(2026, 11, 19, 4, 1)),
+      },
+    ];
+    await mongoose.models.Conversation.collection.insertMany([
+      { conversationId: 's1', user: String(tester._id), agent_id: 'agent_sample' },
+      { conversationId: 's2', user: String(student._id), agent_id: 'agent_sample' },
+    ]);
+    await mongoose.models.Message.collection.insertMany([
+      ...chat('s1', tester, 'When is the midterm?', 'Thursday, March 4.'),
+      ...chat('s2', student, 'Is the final curved?', 'No.'),
+    ]);
+    shared = createReviewHandlers({
+      ...baseDeps,
+      canReview: async (user) => testers.includes(String(user._id)),
+      listTesterIds: async () => testers,
+      sharedAgentIds: ['agent_sample'],
+      grantAgentAccess,
+    });
+  });
+
+  it("queues other testers' sample replies, never students', and opens the agent to chat", async () => {
+    const body = (await call(shared.getQueue, { user: second })).body as AdminReviewQueue;
+    expect(body.items.map((item) => [item.messageId, item.shared])).toEqual([['a-s1', true]]);
+    expect(body).toMatchObject({ total: 1, reviewed: 0 });
+    expect(body.agents[0]).toEqual({
+      id: 'agent_sample',
+      name: 'FIN 199 Course Assistant (sample)',
+    });
+    expect(grantAgentAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: String(second._id), role: 'viewer' }),
+    );
+  });
+
+  it('gives every tester the same Sol answer, asking Sol once', async () => {
+    askTestModel.mockClear();
+    const mine = await call(shared.getCard, { user: tester, params: { messageId: 'a-s1' } });
+    const theirs = await call(shared.getCard, { user: second, params: { messageId: 'a-s1' } });
+    expect(askTestModel).toHaveBeenCalledTimes(1);
+    expect((theirs.body as AdminReviewCard).answers).toEqual(
+      (mine.body as AdminReviewCard).answers,
+    );
+    const saved = await call(shared.saveReview, {
+      user: second,
+      params: { messageId: 'a-s1' },
+      body: { pick: 'B', reasons: ['more_accurate'] },
+    });
+    expect(saved.status).toBe(200);
+    expect((await db.getReplyReview(String(tester._id), 'a-s1'))?.verdict).toBeNull();
+  });
+
+  it("won't open another tester's reply outside the sample set, or a student's in it", async () => {
+    for (const messageId of ['a1', 'a-s2']) {
+      const res = await call(shared.getCard, { user: second, params: { messageId } });
+      expect(res.status).toBe(404);
+    }
   });
 });

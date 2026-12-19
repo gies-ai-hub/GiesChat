@@ -107,13 +107,19 @@ const apiKeyHandlers = createAdminApiKeyHandlers({
 });
 
 /**
- * ponytail: the Testing tab is for testers who are also admins while it is being tried;
- * drop the `isAgentAdmin` half (and `canReview` in Dashboard.tsx) to open it to every tester.
+ * Sample-course agents every tester reviews (comma-separated ids). ponytail: defaults to the
+ * production FIN 199 sample; set REVIEW_SHARED_AGENTS to change the set without a code change.
  */
-const canReview = async (user) => (await isTester(user)) && (await isAgentAdmin(user));
+const REVIEW_SHARED_AGENTS = (process.env.REVIEW_SHARED_AGENTS ?? 'agent_V_-OezbDXsHXMoi_pMX-R')
+  .split(',')
+  .map((id) => id.trim())
+  .filter(Boolean);
 
 const reviewHandlers = createReviewHandlers({
-  canReview,
+  canReview: isTester,
+  listTesterIds: () => db.listUserIdsWithCapability(SystemCapabilities.TEST_FEATURES),
+  sharedAgentIds: REVIEW_SHARED_AGENTS,
+  grantAgentAccess,
   findAgents: db.getAgents,
   findAccessibleResources,
   getAgent: db.getAgent,
@@ -123,6 +129,7 @@ const reviewHandlers = createReviewHandlers({
   findAgentReplies: db.findAgentReplies,
   findReplyReviews: db.findReplyReviews,
   getReplyReview: db.getReplyReview,
+  findFirstReplyReview: db.findFirstReplyReview,
   createReplyReview: db.createReplyReview,
   setReplyVerdict: db.setReplyVerdict,
   clearReplyVerdict: db.clearReplyVerdict,

@@ -20,8 +20,8 @@ export const viewTabId = (view: DashboardTab) =>
   ALL_TABS.find((tab) => tab.view === view)?.id ?? ALL_TABS[0].id;
 
 /**
- * My agents / Admin / Testing. Rendered for `manage:agents` holders; Testing shows only to
- * those who also hold `test:features`; arrow keys move between tabs.
+ * My agents / Admin / Testing. Rendered for `manage:agents` or `test:features` holders, each
+ * seeing only their own extra tab; arrow keys move between tabs.
  */
 export default function Views({
   view,

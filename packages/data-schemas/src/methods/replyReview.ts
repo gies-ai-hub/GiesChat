@@ -9,14 +9,16 @@ export type ReplyReviewInput = Omit<
 export type ReplyVerdictInput = Pick<ReplyReview, 'verdict' | 'reasons' | 'why'>;
 
 export interface ReplyReviewMethods {
-  /** Finished, non-error AI replies in the user's own conversations with these agents, newest first. */
+  /** Finished, non-error AI replies in these users' own conversations with these agents, newest first. */
   findAgentReplies(params: {
-    user: string;
+    users: string[];
     agentIds: string[];
     limit: number;
   }): Promise<AgentReplyRow[]>;
   findReplyReviews(user: string): Promise<Pick<IReplyReview, 'messageId' | 'verdict'>[]>;
   getReplyReview(user: string, messageId: string): Promise<IReplyReview | null>;
+  /** The first review anyone made of this reply, so later testers see the same rival answer. */
+  findFirstReplyReview(messageId: string): Promise<IReplyReview | null>;
   /** Creates the review once; a second call (or a race) returns the first one. */
   createReplyReview(input: ReplyReviewInput): Promise<IReplyReview>;
   setReplyVerdict(
@@ -31,17 +33,18 @@ export function createReplyReviewMethods(mongoose: typeof import('mongoose')): R
   const reviews = () => mongoose.models.ReplyReview as Model<IReplyReview>;
 
   async function findAgentReplies({
-    user,
+    users,
     agentIds,
     limit,
   }: {
-    user: string;
+    users: string[];
     agentIds: string[];
     limit: number;
   }): Promise<AgentReplyRow[]> {
-    if (agentIds.length === 0) {
+    if (agentIds.length === 0 || users.length === 0) {
       return [];
     }
+    const user = { $in: users };
     const Conversation = mongoose.models.Conversation as Model<IConversation>;
     const Message = mongoose.models.Message as Model<IMessage>;
     const conversations = await Conversation.find(
@@ -60,12 +63,13 @@ export function createReplyReviewMethods(mongoose: typeof import('mongoose')): R
         unfinished: { $ne: true },
         error: { $ne: true },
       },
-      { messageId: 1, conversationId: 1, createdAt: 1 },
+      { user: 1, messageId: 1, conversationId: 1, createdAt: 1 },
     )
       .sort({ createdAt: -1 })
       .limit(limit)
-      .lean<Pick<IMessage, 'messageId' | 'conversationId' | 'createdAt'>[]>();
+      .lean<Pick<IMessage, 'user' | 'messageId' | 'conversationId' | 'createdAt'>[]>();
     return messages.map((message) => ({
+      user: String(message.user ?? ''),
       messageId: message.messageId,
       conversationId: message.conversationId ?? '',
       agentId: agentOf.get(message.conversationId ?? '') ?? '',
@@ -83,6 +87,11 @@ export function createReplyReviewMethods(mongoose: typeof import('mongoose')): R
 
   async function getReplyReview(user: string, messageId: string): Promise<IReplyReview | null> {
     return reviews().findOne({ user, messageId }).lean<IReplyReview>();
+  }
+
+  async function findFirstReplyReview(messageId: string): Promise<IReplyReview | null> {
+    // ponytail: no index leads with messageId; the collection holds one row per pick, add one past ~10K
+    return reviews().findOne({ messageId }).sort({ createdAt: 1 }).lean<IReplyReview>();
   }
 
   async function createReplyReview(input: ReplyReviewInput): Promise<IReplyReview> {
@@ -130,6 +139,7 @@ export function createReplyReviewMethods(mongoose: typeof import('mongoose')): R
     findAgentReplies,
     findReplyReviews,
     getReplyReview,
+    findFirstReplyReview,
     createReplyReview,
     setReplyVerdict,
     clearReplyVerdict,

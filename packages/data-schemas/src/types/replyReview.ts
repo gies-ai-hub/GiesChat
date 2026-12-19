@@ -34,6 +34,8 @@ export type IReplyReview = ReplyReview &
 
 /** A Gies reply in one of the tester's own conversations. */
 export type AgentReplyRow = {
+  /** Whose conversation the reply is in. */
+  user: string;
   messageId: string;
   conversationId: string;
   agentId: string;

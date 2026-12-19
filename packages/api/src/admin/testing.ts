@@ -62,19 +62,32 @@ type ToolCallPart = {
 export interface ReviewDeps
   extends Pick<
     AdminUsageDeps,
-    'findAgents' | 'findAccessibleResources' | 'getAgent' | 'getFiles' | 'searchDocuments'
+    | 'findAgents'
+    | 'findAccessibleResources'
+    | 'getAgent'
+    | 'getFiles'
+    | 'searchDocuments'
+    | 'grantAgentAccess'
   > {
-  /** Who may review: `test:features` holders (narrowed further by the route while it is new). */
+  /** Who may review: `test:features` holders. */
   canReview: (user: IUser) => Promise<boolean>;
+  /** Every `test:features` holder's user id. */
+  listTesterIds: () => Promise<string[]>;
+  /**
+   * Sample-course agents whose replies, from any tester, every tester reviews. Testers are given
+   * chat access to them so the shared set grows as they ask.
+   */
+  sharedAgentIds: string[];
   getConvo: (user: string, conversationId: string) => Promise<IConversation | null>;
   getMessages: (filter: Record<string, unknown>, select?: string) => Promise<IMessage[]>;
   findAgentReplies: (params: {
-    user: string;
+    users: string[];
     agentIds: string[];
     limit: number;
   }) => Promise<AgentReplyRow[]>;
   findReplyReviews: (user: string) => Promise<Pick<IReplyReview, 'messageId' | 'verdict'>[]>;
   getReplyReview: (user: string, messageId: string) => Promise<IReplyReview | null>;
+  findFirstReplyReview: (messageId: string) => Promise<IReplyReview | null>;
   createReplyReview: (input: ReplyReviewInput) => Promise<IReplyReview>;
   setReplyVerdict: (
     user: string,
@@ -181,9 +194,11 @@ function toCard(review: IReplyReview, agentName: string): AdminReviewCard {
 }
 
 /**
- * The Testing tab: a tester's own Gies replies, each compared blind against GPT-6.2 Sol answering
- * the same question with the same prompt and documents. Every route is for `test:features` holders,
- * and every read is scoped to the caller's own conversations.
+ * The Testing tab: a tester's own Gies replies, plus every tester's replies on the sample-course
+ * agents, each compared blind against GPT-6.2 Sol answering the same question with the same prompt
+ * and documents. Every route is for `test:features` holders; a reply is read only from the
+ * caller's own conversations or, on a sample-course agent, from another tester's. All testers
+ * share one Sol answer per reply, so their picks are comparable.
  */
 export function createReviewHandlers(deps: ReviewDeps): {
   getQueue: ReviewHandler;
@@ -209,6 +224,37 @@ export function createReviewHandlers(deps: ReviewDeps): {
 
   const giesAgents = () =>
     deps.findAgents({ provider: COURSE_AGENT_PROVIDER }, ['_id', 'id', 'name']);
+  const sharedIds = new Set(deps.sharedAgentIds);
+
+  /** Other testers' replies on the sample-course agents; students' chats never qualify. */
+  async function sharedReplies(callerId: string, shared: IAgent[]): Promise<AgentReplyRow[]> {
+    if (shared.length === 0) {
+      return [];
+    }
+    const testers = (await deps.listTesterIds()).filter((id) => id !== callerId);
+    return deps.findAgentReplies({
+      users: testers,
+      agentIds: shared.map((agent) => agent.id),
+      limit: REPLY_LIMIT,
+    });
+  }
+
+  /**
+   * Viewer access to the sample-course agents a tester can't open yet, so the "ask it" link works.
+   * ponytail: granted while listing the queue; a failure only costs the link, never the queue.
+   */
+  async function giveChatAccess(callerId: string, shared: IAgent[], open: Set<string>) {
+    await Promise.all(
+      shared
+        .filter((agent) => !open.has(String(agent._id)))
+        .map((agent) =>
+          deps
+            .grantAgentAccess({ userId: callerId, agentDbId: agent._id, role: 'viewer' })
+            .then(() => open.add(String(agent._id)))
+            .catch((error) => logger.warn('[adminReview] sample agent access failed:', error)),
+        ),
+    );
+  }
 
   async function getQueue(req: ServerRequest, res: Response): Promise<Response> {
     const caller = await tester(req, res);
@@ -218,12 +264,14 @@ export function createReviewHandlers(deps: ReviewDeps): {
     try {
       const callerId = String(caller._id);
       const agents = await giesAgents();
-      const [replies, reviews, viewable] = await Promise.all([
+      const shared = agents.filter((agent) => sharedIds.has(agent.id));
+      const [own, others, reviews, viewable] = await Promise.all([
         deps.findAgentReplies({
-          user: callerId,
+          users: [callerId],
           agentIds: agents.map((agent) => agent.id),
           limit: REPLY_LIMIT,
         }),
+        sharedReplies(callerId, shared),
         deps.findReplyReviews(callerId),
         deps.findAccessibleResources({
           userId: callerId,
@@ -232,9 +280,13 @@ export function createReviewHandlers(deps: ReviewDeps): {
           requiredPermissions: PermissionBits.VIEW,
         }),
       ]);
+      const replies = [...own, ...others].sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+      );
       const done = new Set(reviews.filter((r) => r.verdict != null).map((r) => r.messageId));
       const nameOf = new Map(agents.map((agent) => [agent.id, agent.name ?? '']));
       const open = new Set(viewable.map(String));
+      await giveChatAccess(callerId, shared, open);
       const body: AdminReviewQueue = {
         items: replies
           .filter((reply) => !done.has(reply.messageId))
@@ -245,11 +297,14 @@ export function createReviewHandlers(deps: ReviewDeps): {
             agentId: reply.agentId,
             agentName: nameOf.get(reply.agentId) ?? '',
             askedAt: reply.createdAt.toISOString(),
+            shared: reply.user !== callerId,
           })),
         total: replies.length,
         reviewed: replies.filter((reply) => done.has(reply.messageId)).length,
-        agents: agents
-          .filter((agent) => open.has(String(agent._id)))
+        agents: [
+          ...shared,
+          ...agents.filter((agent) => open.has(String(agent._id)) && !sharedIds.has(agent.id)),
+        ]
           .slice(0, AGENT_LINKS)
           .map((agent) => ({ id: agent.id, name: agent.name ?? '' })),
       };
@@ -320,19 +375,40 @@ export function createReviewHandlers(deps: ReviewDeps): {
         const agent = await deps.getAgent({ id: existing.agentId });
         return res.status(200).json(toCard(existing, agent?.name ?? ''));
       }
+      const owners = sharedIds.size > 0 ? [callerId, ...(await deps.listTesterIds())] : [callerId];
       const [reply] = await deps.getMessages(
-        { user: callerId, messageId, isCreatedByUser: false },
-        'messageId conversationId',
+        { user: { $in: owners }, messageId, isCreatedByUser: false },
+        'user messageId conversationId',
       );
-      const convo = reply?.conversationId
-        ? await deps.getConvo(callerId, reply.conversationId)
-        : null;
+      const owner = String(reply?.user ?? '');
+      const convo = reply?.conversationId ? await deps.getConvo(owner, reply.conversationId) : null;
       const agent = convo?.agent_id ? await deps.getAgent({ id: convo.agent_id }) : null;
-      if (reply == null || agent?.provider !== COURSE_AGENT_PROVIDER) {
+      if (
+        reply == null ||
+        agent?.provider !== COURSE_AGENT_PROVIDER ||
+        (owner !== callerId && !sharedIds.has(agent.id))
+      ) {
         return res.status(404).json({ error: 'That Gies reply was not found' });
       }
+      const first = await deps.findFirstReplyReview(messageId);
+      if (first != null) {
+        const review = await deps.createReplyReview({
+          user: callerId,
+          messageId,
+          conversationId: first.conversationId,
+          agentId: first.agentId,
+          giesModel: first.giesModel,
+          rivalModel: first.rivalModel,
+          rivalReply: first.rivalReply,
+          giesSide: pickGiesSide(),
+          turns: first.turns,
+          instructions: first.instructions,
+          documents: first.documents,
+        });
+        return res.status(200).json(toCard(review, agent.name ?? ''));
+      }
       const messages = await deps.getMessages(
-        { user: callerId, conversationId: reply.conversationId },
+        { user: owner, conversationId: reply.conversationId },
         'messageId parentMessageId isCreatedByUser text content createdAt',
       );
       const turns = turnsFor(messages, messageId);

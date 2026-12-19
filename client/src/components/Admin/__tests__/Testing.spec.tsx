@@ -139,6 +139,20 @@ describe('Testing tab', () => {
     expect(await screen.findByRole('heading', { name: QUESTIONS.m1 })).toBeInTheDocument();
   });
 
+  it("links your own conversation but not another tester's", async () => {
+    const user = userEvent.setup();
+    mockQueue.mockResolvedValue(queue({ items: [item(1), { ...item(2), shared: true }] }));
+    renderTesting();
+    await screen.findByRole('heading', { name: QUESTIONS.m1 });
+    expect(screen.getByRole('link', { name: /Open conversation/ })).toHaveAttribute(
+      'href',
+      '/c/c1',
+    );
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await screen.findByRole('heading', { name: QUESTIONS.m2 });
+    expect(screen.queryByRole('link', { name: /Open conversation/ })).not.toBeInTheDocument();
+  });
+
   it('offers retry and skip when the other answer fails', async () => {
     mockCard.mockRejectedValue(new Error('502'));
     renderTesting();

@@ -128,9 +128,11 @@ function Meta({ item, askedAt }: { item: AdminReviewQueueItem; askedAt: string }
     <div className="flex flex-wrap gap-3 text-xs text-text-secondary">
       <span>{item.agentName}</span>
       <span>{localize('com_ui_review_asked', { 0: formatAsked(askedAt) })}</span>
-      <NewTabLink href={`/c/${encodeURIComponent(item.conversationId)}`}>
-        {localize('com_ui_review_open_conversation')}
-      </NewTabLink>
+      {item.shared !== true && (
+        <NewTabLink href={`/c/${encodeURIComponent(item.conversationId)}`}>
+          {localize('com_ui_review_open_conversation')}
+        </NewTabLink>
+      )}
     </div>
   );
 }

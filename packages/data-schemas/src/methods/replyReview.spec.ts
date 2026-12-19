@@ -64,16 +64,37 @@ const input = (messageId: string, rivalReply = 'Sol says') =>
 describe('findAgentReplies', () => {
   it("lists only finished AI replies in the user's own conversations with those agents", async () => {
     const rows = await methods.findAgentReplies({
-      user: String(tester),
+      users: [String(tester)],
       agentIds: ['agent_gies'],
       limit: 10,
     });
     expect(rows.map((row) => row.messageId)).toEqual(['m2', 'm1']);
-    expect(rows[0]).toMatchObject({ conversationId: 'c-gies', agentId: 'agent_gies' });
+    expect(rows[0]).toMatchObject({
+      user: String(tester),
+      conversationId: 'c-gies',
+      agentId: 'agent_gies',
+    });
+  });
+
+  it("includes other users' replies only when they are listed", async () => {
+    const rows = await methods.findAgentReplies({
+      users: [String(tester), String(other)],
+      agentIds: ['agent_gies'],
+      limit: 10,
+    });
+    expect(rows.map((row) => [row.messageId, row.user])).toEqual([
+      ['m7', String(other)],
+      ['m2', String(tester)],
+      ['m1', String(tester)],
+    ]);
   });
 
   it('returns nothing for no agents', async () => {
-    const rows = await methods.findAgentReplies({ user: String(tester), agentIds: [], limit: 10 });
+    const rows = await methods.findAgentReplies({
+      users: [String(tester)],
+      agentIds: [],
+      limit: 10,
+    });
     expect(rows).toEqual([]);
   });
 });
@@ -100,6 +121,13 @@ describe('reviews', () => {
     const undone = await methods.clearReplyVerdict(String(tester), 'm1');
     expect(undone).toMatchObject({ verdict: null, reasons: [], reviewedAt: null });
     expect(undone?.why).toBeUndefined();
+  });
+
+  it("finds the first tester's review of a reply for the next tester", async () => {
+    expect(await methods.findFirstReplyReview('m2')).toBeNull();
+    await methods.createReplyReview(input('m2', 'first Sol answer'));
+    await methods.createReplyReview({ ...input('m2', 'later Sol answer'), user: String(other) });
+    expect((await methods.findFirstReplyReview('m2'))?.rivalReply).toBe('first Sol answer');
   });
 
   it("never touches another tester's review", async () => {

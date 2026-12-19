@@ -117,11 +117,9 @@ export default function AdminDashboard() {
     searchParams.get(VIEW_PARAM) === 'admin' && (canAdminAgents || isCheckingAccess)
       ? 'admin'
       : undefined;
-  /** ponytail: admin testers only while the tab is tried; the route applies the same rule. */
-  const canReview = isTester && canAdminAgents;
-  const showTesting = searchParams.get(VIEW_PARAM) === 'testing' && (canReview || isCheckingAccess);
+  const showTesting = searchParams.get(VIEW_PARAM) === 'testing' && (isTester || isCheckingAccess);
   const tab: DashboardTab = showTesting ? 'testing' : view;
-  const hasTabs = canAdminAgents;
+  const hasTabs = canAdminAgents || isTester;
   const viewParams = useMemo(() => {
     const params: Record<string, string> = {};
     if (view) {
@@ -522,7 +520,7 @@ export default function AdminDashboard() {
             view={tab}
             onChange={handleViewChange}
             canAdmin={canAdminAgents}
-            canReview={canReview}
+            canReview={isTester}
           />
         )}
 

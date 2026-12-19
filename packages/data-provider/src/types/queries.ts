@@ -761,13 +761,15 @@ export type AdminTestersResponse = { testers: AdminTester[] };
 /** A Gies agent the tester can open, for the Testing tab's links. */
 export type AdminReviewAgent = { id: string; name: string };
 
-/** One of the tester's own Gies replies that has no verdict yet. */
+/** A Gies reply the tester has not picked on yet: their own, or another tester's on a sample course. */
 export type AdminReviewQueueItem = {
   messageId: string;
   conversationId: string;
   agentId: string;
   agentName: string;
   askedAt: string;
+  /** Another tester's reply on a sample-course agent; its conversation isn't the caller's to open. */
+  shared?: boolean;
 };
 
 export type AdminReviewQueue = {
