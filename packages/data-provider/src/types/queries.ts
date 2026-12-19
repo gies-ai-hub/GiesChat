@@ -783,6 +783,13 @@ export type AdminReviewQueue = {
 export type AdminReviewCard = AdminReviewQueueItem & {
   question: string;
   answers: { A: string; B: string };
+  /** The agent's documents now, for checking an answer against them. */
+  documents?: {
+    fileId: string;
+    name: string;
+    /** Uploaded before originals were kept (2026-12-09): it opens as its extracted text. */
+    textOnly?: boolean;
+  }[];
 };
 
 export type AdminReviewInput = { pick: ReviewPick; reasons: ReviewReason[]; why?: string };

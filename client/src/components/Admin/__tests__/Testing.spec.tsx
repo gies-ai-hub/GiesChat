@@ -1,7 +1,7 @@
 import React from 'react';
 import { RecoilRoot } from 'recoil';
 import userEvent from '@testing-library/user-event';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@testing-library/jest-dom/extend-expect';
 import type { AdminReviewCard, AdminReviewQueue } from 'librechat-data-provider';
@@ -30,6 +30,20 @@ jest.mock('librechat-data-provider', () => {
 jest.mock('~/components/Chat/Messages/Content/MarkdownLite', () => ({
   __esModule: true,
   default: ({ content }: { content: string }) => <p>{content}</p>,
+}));
+
+jest.mock('~/components/Chat/Messages/Content/FilePreviewDialog', () => ({
+  __esModule: true,
+  default: ({ open, fileName, notice }: { open: boolean; fileName: string; notice?: string }) =>
+    open
+      ? jest.requireActual('react-dom').createPortal(
+          <div role="dialog" aria-label={fileName}>
+            {notice && <p>{notice}</p>}
+            <button type="button" aria-label="Download" />
+          </div>,
+          globalThis.document.body,
+        )
+      : null,
 }));
 
 const item = (n: number) => ({
@@ -151,6 +165,24 @@ describe('Testing tab', () => {
     await user.click(screen.getByRole('button', { name: 'Skip' }));
     await screen.findByRole('heading', { name: QUESTIONS.m2 });
     expect(screen.queryByRole('link', { name: /Open conversation/ })).not.toBeInTheDocument();
+  });
+
+  it("opens the agent's documents without picking an answer from inside the viewer", async () => {
+    const user = userEvent.setup();
+    mockCard.mockImplementation((id: string) =>
+      Promise.resolve({
+        ...card(id),
+        documents: [{ fileId: 'f1', name: 'Syllabus.pdf', textOnly: true }],
+      }),
+    );
+    renderTesting();
+    const documents = await screen.findByRole('list', { name: 'Documents' });
+    await user.click(within(documents).getByRole('button', { name: 'Syllabus.pdf' }));
+    const viewer = screen.getByRole('dialog', { name: 'Syllabus.pdf' });
+    expect(viewer).toHaveTextContent('added before Dec 9, 2026. Upload it again');
+    within(viewer).getByRole('button', { name: 'Download' }).focus();
+    await user.keyboard('1');
+    expect(screen.getByRole('radio', { name: /Answer A/ })).not.toBeChecked();
   });
 
   it('offers retry and skip when the other answer fails', async () => {

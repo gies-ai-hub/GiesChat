@@ -21,6 +21,8 @@ interface FilePreviewDialogProps {
   pageRelevance?: Record<number, number>;
   fileType?: string;
   fileSize?: number;
+  /** A line shown above the file, e.g. that only its text was kept. */
+  notice?: string;
 }
 
 function getFileExtension(filename: string): string {
@@ -111,6 +113,9 @@ function getDisplayType(fileType?: string, fileName?: string): string {
     if (fileType.includes('image')) {
       return 'Image';
     }
+    if (fileType === 'text/plain') {
+      return 'Text';
+    }
     if (fileType.startsWith('text/')) {
       return fileType.split('/')[1]?.toUpperCase() || 'Text';
     }
@@ -136,6 +141,7 @@ export default function FilePreviewDialog({
   pageRelevance,
   fileType,
   fileSize,
+  notice,
 }: FilePreviewDialogProps) {
   const localize = useLocalize();
   const user = useRecoilValue(store.user);
@@ -183,7 +189,10 @@ export default function FilePreviewDialog({
         return;
       }
 
-      if (previewKind === 'text') {
+      const asText =
+        blob.type.startsWith('text/') ||
+        (previewKind === 'text' && blob.type !== 'application/pdf');
+      if (asText) {
         setFileContent(await blob.text());
       } else {
         const typed = new Blob([blob], { type: 'application/pdf' });
@@ -294,6 +303,11 @@ export default function FilePreviewDialog({
         </div>
 
         <div className="relative min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-4">
+          {notice && (
+            <p className="mb-3 rounded-lg border border-border-medium px-3 py-2 text-sm text-text-primary">
+              {notice}
+            </p>
+          )}
           {loading && (
             <div className="flex h-60 items-center justify-center rounded-lg bg-surface-secondary">
               <span className="shimmer text-sm text-text-secondary">

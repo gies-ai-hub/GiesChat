@@ -315,6 +315,27 @@ export function createReviewHandlers(deps: ReviewDeps): {
     }
   }
 
+  /** The card, with the agent's documents as they are now, so the tester can open one to check an answer. */
+  async function cardFor(review: IReplyReview, agent: IAgent | null): Promise<AdminReviewCard> {
+    const fileIds = agent?.tool_resources?.context?.file_ids ?? [];
+    const files =
+      fileIds.length > 0
+        ? ((await deps.getFiles({ file_id: { $in: fileIds } }, null, {
+            file_id: 1,
+            filename: 1,
+            metadata: 1,
+          })) ?? [])
+        : [];
+    return {
+      ...toCard(review, agent?.name ?? ''),
+      documents: files.map((file) => ({
+        fileId: file.file_id,
+        name: file.filename ?? '',
+        textOnly: !file.metadata?.original && !file.metadata?.sourceUrl,
+      })),
+    };
+  }
+
   /** The agent's prompt and documents as a real run would give them, for the rival. */
   async function rivalPrompt(
     req: ServerRequest,
@@ -373,7 +394,7 @@ export function createReviewHandlers(deps: ReviewDeps): {
       const existing = await deps.getReplyReview(callerId, messageId);
       if (existing != null) {
         const agent = await deps.getAgent({ id: existing.agentId });
-        return res.status(200).json(toCard(existing, agent?.name ?? ''));
+        return res.status(200).json(await cardFor(existing, agent));
       }
       const owners = sharedIds.size > 0 ? [callerId, ...(await deps.listTesterIds())] : [callerId];
       const [reply] = await deps.getMessages(
@@ -405,7 +426,7 @@ export function createReviewHandlers(deps: ReviewDeps): {
           instructions: first.instructions,
           documents: first.documents,
         });
-        return res.status(200).json(toCard(review, agent.name ?? ''));
+        return res.status(200).json(await cardFor(review, agent));
       }
       const messages = await deps.getMessages(
         { user: owner, conversationId: reply.conversationId },
@@ -446,7 +467,7 @@ export function createReviewHandlers(deps: ReviewDeps): {
         instructions: prompt.instructions,
         documents: prompt.documents,
       });
-      return res.status(200).json(toCard(review, agent.name ?? ''));
+      return res.status(200).json(await cardFor(review, agent));
     } catch (error) {
       logger.error('[adminReview] getCard error:', error);
       return res.status(500).json({ error: 'Failed to load the comparison' });

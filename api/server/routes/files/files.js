@@ -1,4 +1,5 @@
 const fs = require('fs').promises;
+const path = require('path');
 const express = require('express');
 const { logger, SystemCapabilities } = require('@librechat/data-schemas');
 const {
@@ -104,6 +105,78 @@ const canEditAgentFiles = async (req, agent) => {
     logger.warn(`[/files/agent] capability check failed, denying: ${err.message}`);
     return false;
   }
+};
+
+/**
+ * Whether the caller may open a whole document GiesChat keeps as extracted text: its uploader,
+ * or someone who runs an agent holding it (owners, co-admins, collaborators, `manage:agents`
+ * admins), or a tester who can chat with that agent. Students only get the passages the
+ * agent quotes.
+ */
+const canOpenDocument = async (req, file) => {
+  const userId = req.user.id;
+  if (file.user?.toString() === userId) {
+    return true;
+  }
+  const agents = await db.getAgents({
+    $or: [...AGENT_TOOL_RESOURCE_KEYS].map((key) => ({
+      [`tool_resources.${key}.file_ids`]: file.file_id,
+    })),
+  });
+  let tester;
+  for (const agent of agents ?? []) {
+    const people = [agent.coOwners, agent.coAdmins, agent.collaborators].flat().map(String);
+    if (people.includes(userId) || (await canEditAgentFiles(req, agent))) {
+      return true;
+    }
+    tester ??= await hasCapability(req.user, SystemCapabilities.TEST_FEATURES).catch(() => false);
+    const canChat =
+      tester &&
+      (await checkPermission({
+        userId,
+        role: req.user.role,
+        resourceType: ResourceType.AGENT,
+        resourceId: agent._id,
+        requiredPermission: PermissionBits.VIEW,
+      }));
+    if (canChat) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * Sends a document kept as extracted text: the file as uploaded when it was kept (a PDF opens
+ * as a PDF), else that text. Before this, these files had nothing to stream and the download
+ * never answered.
+ */
+const sendDocument = async (req, res, file) => {
+  if (!(await canOpenDocument(req, file))) {
+    return res.status(403).json({
+      error: 'Forbidden',
+      message: "Only the agent's owners, co-admins, collaborators and testers can open it",
+    });
+  }
+  res.setHeader('Content-Disposition', getContentDisposition(file.filename));
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader(
+    'X-File-Metadata',
+    encodeURIComponent(JSON.stringify(getDownloadFileMetadata(file))),
+  );
+  const original = file.metadata?.original;
+  const { getDownloadStream } = original ? getStrategyFunctions(original.source) : {};
+  if (!getDownloadStream) {
+    const withText = await db.findFileById(file.file_id);
+    return res.type('text/plain; charset=utf-8').send(withText?.text ?? '');
+  }
+  const stream = await getDownloadStream(req, original.filepath);
+  res.type(path.extname(file.filename) || 'application/octet-stream');
+  stream.on('error', (error) => {
+    logger.error('[/files/download] Error streaming original:', error);
+    res.destroy(error);
+  });
+  stream.pipe(res);
 };
 
 /**
@@ -606,6 +679,9 @@ router.get('/download/:userId/:file_id', fileAccess, async (req, res) => {
 
     // Access already validated by fileAccess middleware
     const file = req.fileAccess.file;
+    if (file.source === FileSources.text) {
+      return await sendDocument(req, res, file);
+    }
 
     if (checkOpenAIStorage(file.source) && !file.model) {
       logger.warn(`File download requested by user ${userId} has no associated model: ${file_id}`);

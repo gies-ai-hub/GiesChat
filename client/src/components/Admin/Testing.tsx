@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { FileText } from 'lucide-react';
 import { Button } from '@librechat/client';
 import { reasonsFor, REVIEW_WHY_MAX } from 'librechat-data-provider';
 import { useQueryClient } from '@tanstack/react-query';
@@ -21,6 +22,7 @@ import {
   useUndoAdminReviewMutation,
 } from '~/data-provider';
 import { getModelLabel, COURSE_MODEL_NAME } from '~/components/SidePanel/Agents/ModelCards';
+import FilePreviewDialog from '~/components/Chat/Messages/Content/FilePreviewDialog';
 import MarkdownLite from '~/components/Chat/Messages/Content/MarkdownLite';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -28,6 +30,7 @@ import { cn } from '~/utils';
 const RIVAL_PROVIDER = 'Azure OpenAI';
 const PROGRESS_ID = 'review-progress';
 const KEYS_ID = 'review-keys';
+const DOCS_ID = 'review-documents';
 const QUESTION_ID = 'review-question';
 
 /** Active only while focus is inside the card, never while typing (WCAG 2.1.4). */
@@ -119,6 +122,52 @@ function AgentLinks({ agents }: { agents: AdminReviewAgent[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+type ReviewDocument = NonNullable<AdminReviewCard['documents']>[number];
+
+/** The agent's documents; each opens in the file viewer, so an answer can be checked against it. */
+function Documents({ documents }: { documents: ReviewDocument[] }) {
+  const localize = useLocalize();
+  const [doc, setDoc] = useState<ReviewDocument | null>(null);
+  const [open, setOpen] = useState(false);
+  if (documents.length === 0) {
+    return null;
+  }
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+      <span id={DOCS_ID} className="text-text-secondary">
+        {localize('com_ui_review_documents')}
+      </span>
+      <ul aria-labelledby={DOCS_ID} className="flex flex-wrap gap-2">
+        {documents.map((file) => (
+          <li key={file.fileId}>
+            <button
+              type="button"
+              onClick={() => {
+                setDoc(file);
+                setOpen(true);
+              }}
+              className="inline-flex max-w-xs items-center gap-1.5 rounded-lg border border-border-medium px-2.5 py-1 text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-heavy"
+            >
+              <FileText className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{file.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {doc && (
+        <FilePreviewDialog
+          open={open}
+          onOpenChange={setOpen}
+          fileName={doc.name}
+          fileId={doc.fileId}
+          fileType={doc.textOnly === true ? 'text/plain' : undefined}
+          notice={doc.textOnly === true ? localize('com_ui_review_text_only') : undefined}
+        />
+      )}
+    </div>
   );
 }
 
@@ -321,7 +370,13 @@ function ReviewForm({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     const target = event.target as HTMLElement;
-    if (target.tagName === 'TEXTAREA' || event.metaKey || event.ctrlKey || event.altKey) {
+    if (
+      !event.currentTarget.contains(target) ||
+      target.tagName === 'TEXTAREA' ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey
+    ) {
       return;
     }
     const key = event.key.toLowerCase();
@@ -366,6 +421,7 @@ function ReviewForm({
       >
         {card.question}
       </h2>
+      <Documents documents={card.documents ?? []} />
       <fieldset className="min-w-0">
         <legend className="mb-2 font-semibold text-text-primary">
           {localize('com_ui_review_which')}
