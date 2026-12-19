@@ -2602,6 +2602,7 @@
   "com_ui_review_reason_other_wrong": "{{1}} got a fact wrong",
   "com_ui_review_reason_same_content": "Same content",
   "com_ui_review_reason_shorter": "{{0}} is shorter",
+  "com_ui_review_right_answer": "[Right answer: {{0}}]",
   "com_ui_review_same": "About the same",
   "com_ui_review_save": "Save and next",
   "com_ui_review_saved": "Saved. {{0}} was Gies ({{1}}), {{2}} was {{3}}.",

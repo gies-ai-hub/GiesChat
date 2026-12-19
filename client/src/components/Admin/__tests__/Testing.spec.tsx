@@ -167,6 +167,26 @@ describe('Testing tab', () => {
     expect(screen.queryByRole('link', { name: /Open conversation/ })).not.toBeInTheDocument();
   });
 
+  it('shows the right answer only for a sample-course question it knows', async () => {
+    const user = userEvent.setup();
+    const sample = { agentId: 'agent_V_-OezbDXsHXMoi_pMX-R' };
+    mockQueue.mockResolvedValue(queue({ items: [{ ...item(1), ...sample }, item(2)] }));
+    mockCard.mockImplementation((id: string) =>
+      Promise.resolve(
+        id === 'm1'
+          ? { ...card(id), ...sample, question: 'where is the FINAL exam' }
+          : { ...card(id), question: 'Where is the final exam?' },
+      ),
+    );
+    renderTesting();
+    expect(
+      await screen.findByText("[Right answer: The room hasn't been announced yet (TBA).]"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await screen.findByRole('heading', { name: 'Where is the final exam?' });
+    expect(screen.queryByText(/Right answer/)).not.toBeInTheDocument();
+  });
+
   it("opens the agent's documents without picking an answer from inside the viewer", async () => {
     const user = userEvent.setup();
     mockCard.mockImplementation((id: string) =>

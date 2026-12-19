@@ -24,6 +24,7 @@ import {
 import { getModelLabel, COURSE_MODEL_NAME } from '~/components/SidePanel/Agents/ModelCards';
 import FilePreviewDialog from '~/components/Chat/Messages/Content/FilePreviewDialog';
 import MarkdownLite from '~/components/Chat/Messages/Content/MarkdownLite';
+import { rightAnswerFor } from './answers';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -396,6 +397,7 @@ function ReviewForm({
     }
   };
 
+  const rightAnswer = rightAnswerFor(card.agentId, card.question);
   const other = pick === 'A' ? 'B' : 'A';
   const reasonLabel = (reason: ReviewReason) =>
     localize(`com_ui_review_reason_${reason}` as TranslationKeys, { 0: pick ?? '', 1: other });
@@ -421,6 +423,11 @@ function ReviewForm({
       >
         {card.question}
       </h2>
+      {rightAnswer && (
+        <p className="mb-3 text-sm text-text-secondary">
+          {localize('com_ui_review_right_answer', { 0: rightAnswer })}
+        </p>
+      )}
       <Documents documents={card.documents ?? []} />
       <fieldset className="min-w-0">
         <legend className="mb-2 font-semibold text-text-primary">
