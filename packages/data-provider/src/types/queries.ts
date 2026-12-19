@@ -3,6 +3,7 @@ import type * as p from '../accessPermissions';
 import type * as a from '../types/agents';
 import type * as s from '../schemas';
 import type * as t from '../types';
+import type { ReviewPick, ReviewReason } from '../review';
 import type { AdminDashboardPanel } from '../dashboard';
 import type { AgentAvatar } from './assistants';
 
@@ -756,6 +757,35 @@ export type AdminWeeklyDigestTestResponse = { email: string };
 export type AdminTester = { id: string; name: string; email: string };
 
 export type AdminTestersResponse = { testers: AdminTester[] };
+
+/** A Gies agent the tester can open, for the Testing tab's links. */
+export type AdminReviewAgent = { id: string; name: string };
+
+/** One of the tester's own Gies replies that has no verdict yet. */
+export type AdminReviewQueueItem = {
+  messageId: string;
+  conversationId: string;
+  agentId: string;
+  agentName: string;
+  askedAt: string;
+};
+
+export type AdminReviewQueue = {
+  items: AdminReviewQueueItem[];
+  total: number;
+  reviewed: number;
+  agents: AdminReviewAgent[];
+};
+
+/** A blind card: which answer is Gies stays on the server until the pick is saved. */
+export type AdminReviewCard = AdminReviewQueueItem & {
+  question: string;
+  answers: { A: string; B: string };
+};
+
+export type AdminReviewInput = { pick: ReviewPick; reasons: ReviewReason[]; why?: string };
+
+export type AdminReviewSaved = { giesSide: 'A' | 'B'; rivalModel: string };
 
 export interface MCPServerStatus {
   requiresOAuth: boolean;

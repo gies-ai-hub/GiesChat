@@ -24,6 +24,7 @@ import type { UnsavedAgentChanges } from '~/components/SidePanel/Agents/AgentPan
 import type { AgentPeopleLists } from './Drafts/CollaboratorsDialog';
 import type { AgentActionHandlers } from './AgentActions';
 import type { TranscriptStudent } from './Transcripts';
+import type { DashboardTab } from './Views';
 import AgentPanelSwitch from '~/components/SidePanel/Agents/AgentPanelSwitch';
 import { CollaboratorsDialog, DraftUpdate } from './Drafts';
 import { ADMIN_TOUR_STEPS, ADMIN_TOUR_OPTIONS } from './tour';
@@ -40,6 +41,7 @@ import {
 } from '~/data-provider';
 import { useHasAccess, useLocalize } from '~/hooks';
 import Views, { VIEW_PANEL_ID, viewTabId } from './Views';
+import Testing from './Testing';
 import StudentProgressTable from './StudentProgressTable';
 import AgentUsageTable from './AgentUsageTable';
 import ShareWithClass from './ShareWithClass';
@@ -97,6 +99,7 @@ export default function AdminDashboard() {
   const {
     hasAdminAccess: canPickClass,
     canAdminAgents,
+    isTester,
     isLoading: isCheckingAccess,
   } = useAdminAccess();
   const user = useRecoilValue(store.user);
@@ -114,6 +117,11 @@ export default function AdminDashboard() {
     searchParams.get(VIEW_PARAM) === 'admin' && (canAdminAgents || isCheckingAccess)
       ? 'admin'
       : undefined;
+  /** ponytail: admin testers only while the tab is tried; the route applies the same rule. */
+  const canReview = isTester && canAdminAgents;
+  const showTesting = searchParams.get(VIEW_PARAM) === 'testing' && (canReview || isCheckingAccess);
+  const tab: DashboardTab = showTesting ? 'testing' : view;
+  const hasTabs = canAdminAgents;
   const viewParams = useMemo(() => {
     const params: Record<string, string> = {};
     if (view) {
@@ -437,7 +445,7 @@ export default function AdminDashboard() {
   }, [setSearchParams, selectedAgent, viewParams]);
 
   const handleViewChange = useCallback(
-    (next: AdminDashboardView | undefined) => {
+    (next: DashboardTab) => {
       setDraftsOpenFor(null);
       setSearchParams(next ? { [VIEW_PARAM]: next } : {});
     },
@@ -509,182 +517,199 @@ export default function AdminDashboard() {
           </div>
         </header>
 
-        {canAdminAgents && <Views view={view} onChange={handleViewChange} />}
+        {hasTabs && (
+          <Views
+            view={tab}
+            onChange={handleViewChange}
+            canAdmin={canAdminAgents}
+            canReview={canReview}
+          />
+        )}
 
         <div
           id={VIEW_PANEL_ID}
-          {...(canAdminAgents ? { role: 'tabpanel', 'aria-labelledby': viewTabId(view) } : {})}
+          {...(hasTabs ? { role: 'tabpanel', 'aria-labelledby': viewTabId(tab) } : {})}
         >
-          <section
-            className="mb-6 flex flex-wrap items-center gap-3"
-            aria-label={localize('com_ui_admin_filters')}
-          >
-            <div data-tour="admin-filters" className="flex flex-wrap items-center gap-3">
-              <Dropdown
-                value={groupId}
-                options={classOptions}
-                onChange={setGroupId}
-                ariaLabel={localize('com_ui_admin_class')}
-                testId="admin-class-select"
-              />
-              <Dropdown
-                value={String(days)}
-                options={dayOptions}
-                onChange={handleDaysChange}
-                ariaLabel={localize('com_ui_admin_time_window')}
-                testId="admin-days-select"
-              />
-              <Dropdown
-                value={sourceValue}
-                options={sourceOptions}
-                onChange={setSource}
-                ariaLabel={localize('com_ui_admin_source')}
-                testId="admin-source-select"
-              />
-            </div>
-            <div className="ml-auto flex items-center gap-2">
-              {view == null && <WeeklyDigest agents={usageData?.agents ?? []} />}
-              {view === 'admin' && <Testers />}
-              {selectedAgent != null && (
-                <Button
-                  variant="outline"
-                  data-tour="admin-open-in-chat"
-                  onClick={() => handleOpenAgent(selectedAgent)}
-                >
-                  <MessageSquare className="mr-2 size-4" aria-hidden="true" />
-                  {localize('com_ui_admin_open_in_chat')}
-                </Button>
-              )}
-              {/* Owner only: its role picker can hand out Owner, which includes delete. */}
-              {selectedAgent?.isAuthor === true && (
-                <ShareWithClass
-                  agentId={selectedAgent.agent_id}
-                  agentName={selectedAgent.name}
-                  key={selectedAgent.agent_id}
-                />
-              )}
-              {canCreateAgents && (
-                <Button
-                  variant="outline"
-                  data-tour="admin-build-agent"
-                  onClick={() => handleBuilderOpenChange(true)}
-                >
-                  <Bot className="mr-2 size-4" aria-hidden="true" />
-                  {localize('com_ui_admin_build_agent')}
-                </Button>
-              )}
-            </div>
-          </section>
-
-          {groupsError != null && (
-            <p role="alert" className="mb-4 text-sm text-text-secondary">
-              {localize('com_ui_admin_classes_error')}
-            </p>
-          )}
-
-          {hasMoreClasses && (
-            <p role="status" className="mb-4 text-sm text-text-secondary">
-              {localize('com_ui_admin_classes_truncated', {
-                count: groupData?.groups.length ?? GROUP_PAGE_SIZE,
-                total: groupData?.total ?? 0,
-              })}
-            </p>
-          )}
-
-          {/* Class-wide, so it belongs with the agent list rather than a single student's drill-down. */}
-          {selectedAgent == null && (
-            <AnalyticsSection
-              groupId={groupFilter}
-              days={days}
-              source={sourceValue === ALL_SOURCES ? '' : sourceValue}
-              view={view}
-              agents={usageData?.agents ?? []}
-              agentId={analyticsAgent}
-              onAgentChange={setAnalyticsAgent}
-            />
-          )}
-
-          {/* The Admin view lists every owner's agents, too many for the card strip. */}
-          {(view == null || selectedAgent == null) && (
-            <section ref={agentsSectionRef} aria-labelledby="admin-agents-heading">
-              <h2
-                id="admin-agents-heading"
-                ref={agentsHeadingRef}
-                tabIndex={-1}
-                className="mb-3 text-lg font-medium text-text-primary"
+          {showTesting ? (
+            <Testing />
+          ) : (
+            <>
+              <section
+                className="mb-6 flex flex-wrap items-center gap-3"
+                aria-label={localize('com_ui_admin_filters')}
               >
-                {localize(view ? 'com_ui_admin_all_agents_heading' : 'com_ui_admin_agents_heading')}
-              </h2>
-              {view == null && (
-                <AgentCards
-                  groupId={groupFilter}
-                  days={days}
-                  selectedAgentId={selectedAgent?.agent_id ?? null}
-                  onSelectAgent={handleSelectAgent}
-                  expandedId={draftsOpenFor}
-                  {...agentActions}
-                />
-              )}
-              {selectedAgent == null && (
-                <AgentUsageTable
-                  groupId={groupFilter}
-                  days={days}
-                  view={view}
-                  onSelectAgent={handleSelectAgent}
-                  expandedId={draftsOpenFor}
-                  {...agentActions}
-                  onEditDraft={handleEditDraft}
-                  onTestLink={handleTestLink}
-                  onOpenDraft={openAgentChat}
-                  onManageCollaborators={handleManageCollaborators}
-                />
-              )}
-            </section>
-          )}
+                <div data-tour="admin-filters" className="flex flex-wrap items-center gap-3">
+                  <Dropdown
+                    value={groupId}
+                    options={classOptions}
+                    onChange={setGroupId}
+                    ariaLabel={localize('com_ui_admin_class')}
+                    testId="admin-class-select"
+                  />
+                  <Dropdown
+                    value={String(days)}
+                    options={dayOptions}
+                    onChange={handleDaysChange}
+                    ariaLabel={localize('com_ui_admin_time_window')}
+                    testId="admin-days-select"
+                  />
+                  <Dropdown
+                    value={sourceValue}
+                    options={sourceOptions}
+                    onChange={setSource}
+                    ariaLabel={localize('com_ui_admin_source')}
+                    testId="admin-source-select"
+                  />
+                </div>
+                <div className="ml-auto flex items-center gap-2">
+                  {view == null && <WeeklyDigest agents={usageData?.agents ?? []} />}
+                  {view === 'admin' && <Testers />}
+                  {selectedAgent != null && (
+                    <Button
+                      variant="outline"
+                      data-tour="admin-open-in-chat"
+                      onClick={() => handleOpenAgent(selectedAgent)}
+                    >
+                      <MessageSquare className="mr-2 size-4" aria-hidden="true" />
+                      {localize('com_ui_admin_open_in_chat')}
+                    </Button>
+                  )}
+                  {/* Owner only: its role picker can hand out Owner, which includes delete. */}
+                  {selectedAgent?.isAuthor === true && (
+                    <ShareWithClass
+                      agentId={selectedAgent.agent_id}
+                      agentName={selectedAgent.name}
+                      key={selectedAgent.agent_id}
+                    />
+                  )}
+                  {canCreateAgents && (
+                    <Button
+                      variant="outline"
+                      data-tour="admin-build-agent"
+                      onClick={() => handleBuilderOpenChange(true)}
+                    >
+                      <Bot className="mr-2 size-4" aria-hidden="true" />
+                      {localize('com_ui_admin_build_agent')}
+                    </Button>
+                  )}
+                </div>
+              </section>
 
-          {selectedAgent != null && (
-            <section
-              aria-labelledby="admin-students-heading"
-              data-tour="admin-students"
-              className="mt-6"
-            >
-              <Button variant="ghost" onClick={handleBack} className="mb-3 px-2">
-                <ArrowLeft className="mr-2 size-4" aria-hidden="true" />
-                {localize('com_ui_admin_back_to_agents')}
-              </Button>
-              <h2
-                id="admin-students-heading"
-                ref={studentsHeadingRef}
-                tabIndex={-1}
-                className="mb-3 text-lg font-medium text-text-primary"
-              >
-                {localize('com_ui_admin_students_heading', { name: selectedAgent.name })}
-              </h2>
-              {selectedAgent.owner != null && (
-                <p className="-mt-2 mb-3 text-sm text-text-secondary">
-                  {localize('com_ui_admin_built_by', {
-                    name: selectedAgent.owner.name || localize('com_ui_admin_owner_unknown'),
-                    email: selectedAgent.owner.email,
+              {groupsError != null && (
+                <p role="alert" className="mb-4 text-sm text-text-secondary">
+                  {localize('com_ui_admin_classes_error')}
+                </p>
+              )}
+
+              {hasMoreClasses && (
+                <p role="status" className="mb-4 text-sm text-text-secondary">
+                  {localize('com_ui_admin_classes_truncated', {
+                    count: groupData?.groups.length ?? GROUP_PAGE_SIZE,
+                    total: groupData?.total ?? 0,
                   })}
                 </p>
               )}
-              <StudentProgressTable
-                agentId={selectedAgent.agent_id}
-                agentName={selectedAgent.name}
-                groupId={groupFilter}
-                days={days}
-                onRead={selectedAgent.transcripts != null ? handleReadStudent : undefined}
-              />
-              <TranscriptsSection
-                agent={selectedAgent}
-                student={
-                  transcriptStudent?.agentId === selectedAgent.agent_id ? transcriptStudent : null
-                }
-                onClearStudent={() => setTranscriptStudent(null)}
-                headingRef={transcriptsHeadingRef}
-                onEdit={() => setEditingAgent(selectedAgent)}
-              />
-            </section>
+
+              {/* Class-wide, so it belongs with the agent list rather than a single student's drill-down. */}
+              {selectedAgent == null && (
+                <AnalyticsSection
+                  groupId={groupFilter}
+                  days={days}
+                  source={sourceValue === ALL_SOURCES ? '' : sourceValue}
+                  view={view}
+                  agents={usageData?.agents ?? []}
+                  agentId={analyticsAgent}
+                  onAgentChange={setAnalyticsAgent}
+                />
+              )}
+
+              {/* The Admin view lists every owner's agents, too many for the card strip. */}
+              {(view == null || selectedAgent == null) && (
+                <section ref={agentsSectionRef} aria-labelledby="admin-agents-heading">
+                  <h2
+                    id="admin-agents-heading"
+                    ref={agentsHeadingRef}
+                    tabIndex={-1}
+                    className="mb-3 text-lg font-medium text-text-primary"
+                  >
+                    {localize(
+                      view ? 'com_ui_admin_all_agents_heading' : 'com_ui_admin_agents_heading',
+                    )}
+                  </h2>
+                  {view == null && (
+                    <AgentCards
+                      groupId={groupFilter}
+                      days={days}
+                      selectedAgentId={selectedAgent?.agent_id ?? null}
+                      onSelectAgent={handleSelectAgent}
+                      expandedId={draftsOpenFor}
+                      {...agentActions}
+                    />
+                  )}
+                  {selectedAgent == null && (
+                    <AgentUsageTable
+                      groupId={groupFilter}
+                      days={days}
+                      view={view}
+                      onSelectAgent={handleSelectAgent}
+                      expandedId={draftsOpenFor}
+                      {...agentActions}
+                      onEditDraft={handleEditDraft}
+                      onTestLink={handleTestLink}
+                      onOpenDraft={openAgentChat}
+                      onManageCollaborators={handleManageCollaborators}
+                    />
+                  )}
+                </section>
+              )}
+
+              {selectedAgent != null && (
+                <section
+                  aria-labelledby="admin-students-heading"
+                  data-tour="admin-students"
+                  className="mt-6"
+                >
+                  <Button variant="ghost" onClick={handleBack} className="mb-3 px-2">
+                    <ArrowLeft className="mr-2 size-4" aria-hidden="true" />
+                    {localize('com_ui_admin_back_to_agents')}
+                  </Button>
+                  <h2
+                    id="admin-students-heading"
+                    ref={studentsHeadingRef}
+                    tabIndex={-1}
+                    className="mb-3 text-lg font-medium text-text-primary"
+                  >
+                    {localize('com_ui_admin_students_heading', { name: selectedAgent.name })}
+                  </h2>
+                  {selectedAgent.owner != null && (
+                    <p className="-mt-2 mb-3 text-sm text-text-secondary">
+                      {localize('com_ui_admin_built_by', {
+                        name: selectedAgent.owner.name || localize('com_ui_admin_owner_unknown'),
+                        email: selectedAgent.owner.email,
+                      })}
+                    </p>
+                  )}
+                  <StudentProgressTable
+                    agentId={selectedAgent.agent_id}
+                    agentName={selectedAgent.name}
+                    groupId={groupFilter}
+                    days={days}
+                    onRead={selectedAgent.transcripts != null ? handleReadStudent : undefined}
+                  />
+                  <TranscriptsSection
+                    agent={selectedAgent}
+                    student={
+                      transcriptStudent?.agentId === selectedAgent.agent_id
+                        ? transcriptStudent
+                        : null
+                    }
+                    onClearStudent={() => setTranscriptStudent(null)}
+                    headingRef={transcriptsHeadingRef}
+                    onEdit={() => setEditingAgent(selectedAgent)}
+                  />
+                </section>
+              )}
+            </>
           )}
         </div>
 

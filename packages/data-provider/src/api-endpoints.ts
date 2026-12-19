@@ -513,6 +513,11 @@ export const adminWeeklyDigest = () => `${BASE_URL}/api/admin/usage/digest`;
 export const adminWeeklyDigestTest = () => `${BASE_URL}/api/admin/usage/digest/test`;
 export const adminTesters = (userId?: string) =>
   `${BASE_URL}/api/admin/usage/testers${userId ? `/${encodeURIComponent(userId)}` : ''}`;
+export const adminReviewQueue = () => `${BASE_URL}/api/admin/usage/testing/queue`;
+export const adminReviewCard = (messageId: string) =>
+  `${BASE_URL}/api/admin/usage/testing/replies/${encodeURIComponent(messageId)}/rival`;
+export const adminReview = (messageId: string) =>
+  `${BASE_URL}/api/admin/usage/testing/replies/${encodeURIComponent(messageId)}/review`;
 
 export const adminAgentEmbed = (agentId: string) =>
   `${BASE_URL}/api/admin/usage/agents/${encodeURIComponent(agentId)}/embed`;

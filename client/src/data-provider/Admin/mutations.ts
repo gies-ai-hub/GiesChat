@@ -3,6 +3,8 @@ import { QueryKeys, MutationKeys, dataService, DynamicQueryKeys } from 'librecha
 import type { UseMutationResult } from '@tanstack/react-query';
 import type {
   AdminTester,
+  AdminReviewInput,
+  AdminReviewSaved,
   AdminAgentPeople,
   AdminTransferAgent,
   AgentEmbedSettings,
@@ -94,6 +96,15 @@ export const useRemoveAdminTesterMutation = (): UseMutationResult<void, unknown,
     onSuccess: () => queryClient.invalidateQueries([QueryKeys.adminTesters]),
   });
 };
+
+export const useSaveAdminReviewMutation = (): UseMutationResult<
+  AdminReviewSaved,
+  unknown,
+  { messageId: string; input: AdminReviewInput }
+> => useMutation(({ messageId, input }) => dataService.saveAdminReview(messageId, input));
+
+export const useUndoAdminReviewMutation = (): UseMutationResult<void, unknown, string> =>
+  useMutation((messageId: string) => dataService.undoAdminReview(messageId));
 
 /** Emails the caller a sample of the weekly email; nothing is saved. */
 export const useSendAdminWeeklyDigestTestMutation = (): UseMutationResult<

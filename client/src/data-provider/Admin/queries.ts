@@ -3,6 +3,7 @@ import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { QueryKeys, dataService } from 'librechat-data-provider';
 import { SystemCapabilities, hasImpliedCapability } from '@librechat/data-schemas/capabilities';
 import type {
+  QueryClient,
   UseQueryOptions,
   QueryObserverResult,
   UseInfiniteQueryResult,
@@ -21,6 +22,8 @@ import type {
   AdminDashboardLayoutResponse,
   AdminWeeklyDigest,
   AdminTestersResponse,
+  AdminReviewQueue,
+  AdminReviewCard,
   AdminAgentStudentUsageResponse,
   AdminEffectiveCapabilitiesResponse,
   AdminTranscriptListResponse,
@@ -214,6 +217,41 @@ export const useAdminTestersQuery = (
     ...adminQueryConfig,
     ...config,
   });
+
+/** Fetched fresh each time the Testing tab opens, so reviewed replies never come back from cache. */
+export const useAdminReviewQueueQuery = (
+  config?: UseQueryOptions<AdminReviewQueue>,
+): QueryObserverResult<AdminReviewQueue> =>
+  useQuery<AdminReviewQueue>(
+    [QueryKeys.adminReviewQueue],
+    () => dataService.getAdminReviewQueue(),
+    {
+      ...adminQueryConfig,
+      cacheTime: 0,
+      ...config,
+    },
+  );
+
+const reviewCardKey = (messageId: string) => [QueryKeys.adminReviewCard, messageId];
+const reviewCardOptions = { ...adminQueryConfig, staleTime: Infinity, retry: false } as const;
+
+/** The server makes the rival answer once, so a card never changes and is cached for the session. */
+export const useAdminReviewCardQuery = (
+  messageId: string | undefined,
+): QueryObserverResult<AdminReviewCard> =>
+  useQuery<AdminReviewCard>(
+    reviewCardKey(messageId ?? ''),
+    () => dataService.getAdminReviewCard(messageId as string),
+    { ...reviewCardOptions, enabled: !!messageId },
+  );
+
+/** Starts the next card's rival answer while the tester reads the current one. */
+export const prefetchAdminReviewCard = (queryClient: QueryClient, messageId: string) =>
+  queryClient.prefetchQuery(
+    reviewCardKey(messageId),
+    () => dataService.getAdminReviewCard(messageId),
+    reviewCardOptions,
+  );
 
 /** Drafts of one production agent, fetched only while its row is expanded. */
 export const useAdminAgentDraftsQuery = (

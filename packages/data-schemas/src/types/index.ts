@@ -18,6 +18,7 @@ export * from './agentCategory';
 export * from './tutorSource';
 export * from './room';
 export * from './issueReport';
+export * from './replyReview';
 export * from './role';
 export * from './action';
 export * from './assistant';

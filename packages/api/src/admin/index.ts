@@ -11,6 +11,8 @@ export { createTranscriptHandlers, transcriptText } from './transcripts';
 export type { TranscriptDeps } from './transcripts';
 export { createTesterHandlers } from './testers';
 export type { TesterDeps } from './testers';
+export { createReviewHandlers, turnsFor, searchesOf } from './testing';
+export type { ReviewDeps } from './testing';
 export type { AdminApiKeyDeps, AdminApiKeyHandlers } from './apiKeys';
 export { notifyOutdatedDrafts, startDraftNotify } from './notify';
 export {

@@ -102,6 +102,9 @@ export enum QueryKeys {
   adminWeeklyDigest = 'adminWeeklyDigest',
   /* Holders of test:features */
   adminTesters = 'adminTesters',
+  /* The tester's Gies replies awaiting a blind A/B pick, and each card */
+  adminReviewQueue = 'adminReviewQueue',
+  adminReviewCard = 'adminReviewCard',
   /* Drafts of one production agent */
   adminAgentDrafts = 'adminAgentDrafts',
   /* API keys on the agents the caller authors or co-runs */

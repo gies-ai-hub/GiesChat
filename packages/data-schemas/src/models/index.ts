@@ -43,6 +43,7 @@ import { createRoleModel } from './role';
 import { createFileModel } from './file';
 import { createKeyModel } from './key';
 import { createIssueReportModel } from './issueReport';
+import { createReplyReviewModel } from './replyReview';
 
 /**
  * Creates all database models for all collections
@@ -91,6 +92,7 @@ export function createModels(mongoose: typeof import('mongoose')): {
   Group: ReturnType<typeof createGroupModel>;
   Config: ReturnType<typeof createConfigModel>;
   IssueReport: ReturnType<typeof createIssueReportModel>;
+  ReplyReview: ReturnType<typeof createReplyReviewModel>;
 } {
   return {
     User: createUserModel(mongoose),
@@ -136,5 +138,6 @@ export function createModels(mongoose: typeof import('mongoose')): {
     Group: createGroupModel(mongoose),
     Config: createConfigModel(mongoose),
     IssueReport: createIssueReportModel(mongoose),
+    ReplyReview: createReplyReviewModel(mongoose),
   };
 }

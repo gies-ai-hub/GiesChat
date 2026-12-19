@@ -7,6 +7,7 @@ const {
   topicsModelFromConfig,
   searchAgentDocuments,
   createTesterHandlers,
+  createReviewHandlers,
   createAdminUsageHandlers,
   createTranscriptHandlers,
   createAdminApiKeyHandlers,
@@ -105,6 +106,31 @@ const apiKeyHandlers = createAdminApiKeyHandlers({
   isAgentAdmin,
 });
 
+/**
+ * ponytail: the Testing tab is for testers who are also admins while it is being tried;
+ * drop the `isAgentAdmin` half (and `canReview` in Dashboard.tsx) to open it to every tester.
+ */
+const canReview = async (user) => (await isTester(user)) && (await isAgentAdmin(user));
+
+const reviewHandlers = createReviewHandlers({
+  canReview,
+  findAgents: db.getAgents,
+  findAccessibleResources,
+  getAgent: db.getAgent,
+  getFiles: db.getFiles,
+  getConvo: db.getConvo,
+  getMessages: db.getMessages,
+  findAgentReplies: db.findAgentReplies,
+  findReplyReviews: db.findReplyReviews,
+  getReplyReview: db.getReplyReview,
+  createReplyReview: db.createReplyReview,
+  setReplyVerdict: db.setReplyVerdict,
+  clearReplyVerdict: db.clearReplyVerdict,
+  resolveModelTestEndpoint: async () => modelTestEndpointFromConfig(await getAppConfig()),
+  searchDocuments: searchAgentDocuments,
+  askTestModel: callTestModel,
+});
+
 const transcriptHandlers = createTranscriptHandlers({
   findAgents: db.getAgents,
   findAccessibleResources,
@@ -182,6 +208,12 @@ router.post('/prompt-builder/write', handlers.builderWrite);
 router.get('/testers', testerHandlers.listTesters);
 router.post('/testers', testerHandlers.addTester);
 router.delete('/testers/:userId', testerHandlers.removeTester);
+
+/** Blind A/B picks on the caller's own Gies replies, for the course model's training data. Testers only. */
+router.get('/testing/queue', reviewHandlers.getQueue);
+router.post('/testing/replies/:messageId/rival', reviewHandlers.getCard);
+router.put('/testing/replies/:messageId/review', reviewHandlers.saveReview);
+router.delete('/testing/replies/:messageId/review', reviewHandlers.undoReview);
 
 router.get('/layout', handlers.getDashboardLayout);
 router.put('/layout', handlers.updateDashboardLayout);

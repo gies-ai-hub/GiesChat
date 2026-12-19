@@ -1342,6 +1342,26 @@ export function removeAdminTester(userId: string): Promise<void> {
   return request.delete(endpoints.adminTesters(userId));
 }
 
+export function getAdminReviewQueue(): Promise<q.AdminReviewQueue> {
+  return request.get(endpoints.adminReviewQueue());
+}
+
+/** Makes GPT-6.2 Sol's answer once and returns the blind card; later calls return the same card. */
+export function getAdminReviewCard(messageId: string): Promise<q.AdminReviewCard> {
+  return request.post(endpoints.adminReviewCard(messageId));
+}
+
+export function saveAdminReview(
+  messageId: string,
+  input: q.AdminReviewInput,
+): Promise<q.AdminReviewSaved> {
+  return request.put(endpoints.adminReview(messageId), input);
+}
+
+export function undoAdminReview(messageId: string): Promise<void> {
+  return request.delete(endpoints.adminReview(messageId));
+}
+
 export function updateAdminAgentEmbed(
   agentId: string,
   settings: q.AgentEmbedSettings,

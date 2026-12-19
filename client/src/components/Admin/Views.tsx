@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Shield } from 'lucide-react';
+import { Shield, FlaskConical } from 'lucide-react';
 import type { AdminDashboardView } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 import { useLocalize } from '~/hooks';
@@ -7,24 +7,38 @@ import { cn } from '~/utils';
 
 export const VIEW_PANEL_ID = 'admin-view-panel';
 
-const TABS: { view: AdminDashboardView | undefined; id: string; labelKey: TranslationKeys }[] = [
+/** `testing` never reaches the server: it swaps the panel, while `view` scopes the usage queries. */
+export type DashboardTab = AdminDashboardView | 'testing' | undefined;
+
+const ALL_TABS: { view: DashboardTab; id: string; labelKey: TranslationKeys }[] = [
   { view: undefined, id: 'admin-view-mine', labelKey: 'com_ui_admin_view_mine' },
   { view: 'admin', id: 'admin-view-admin', labelKey: 'com_ui_admin_view_admin' },
+  { view: 'testing', id: 'admin-view-testing', labelKey: 'com_ui_admin_view_testing' },
 ];
 
-export const viewTabId = (view: AdminDashboardView | undefined) =>
-  TABS.find((tab) => tab.view === view)?.id ?? TABS[0].id;
+export const viewTabId = (view: DashboardTab) =>
+  ALL_TABS.find((tab) => tab.view === view)?.id ?? ALL_TABS[0].id;
 
-/** My agents / Admin. Rendered only for `manage:agents` holders; arrow keys move between tabs. */
+/**
+ * My agents / Admin / Testing. Rendered for `manage:agents` holders; Testing shows only to
+ * those who also hold `test:features`; arrow keys move between tabs.
+ */
 export default function Views({
   view,
   onChange,
+  canAdmin,
+  canReview,
 }: {
-  view: AdminDashboardView | undefined;
-  onChange: (view: AdminDashboardView | undefined) => void;
+  view: DashboardTab;
+  onChange: (view: DashboardTab) => void;
+  canAdmin: boolean;
+  canReview: boolean;
 }) {
   const localize = useLocalize();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const TABS = ALL_TABS.filter(
+    (tab) => (tab.view !== 'admin' || canAdmin) && (tab.view !== 'testing' || canReview),
+  );
 
   const handleKeyDown = (event: React.KeyboardEvent, index: number) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
@@ -67,6 +81,7 @@ export default function Views({
             )}
           >
             {tab.view === 'admin' && <Shield className="size-4" aria-hidden="true" />}
+            {tab.view === 'testing' && <FlaskConical className="size-4" aria-hidden="true" />}
             {localize(tab.labelKey)}
           </button>
         );

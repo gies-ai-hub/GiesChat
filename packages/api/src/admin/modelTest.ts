@@ -133,11 +133,15 @@ export async function searchAgentDocuments(params: {
 }
 
 /** One chat-completions call; errors come back as the answer's `error`, never thrown. */
+/** Earlier turns of a conversation, sent before the question. */
+export type TestModelTurn = { role: 'user' | 'assistant'; content: string };
+
 export async function callTestModel(params: {
   endpoint: ModelTestEndpoint;
   model: string;
   system: string;
   question: string;
+  history?: TestModelTurn[];
 }): Promise<AdminModelTestAnswer> {
   const started = Date.now();
   try {
@@ -153,6 +157,7 @@ export async function callTestModel(params: {
         max_completion_tokens: ANSWER_MAX_TOKENS,
         messages: [
           ...(params.system ? [{ role: 'system', content: params.system }] : []),
+          ...(params.history ?? []),
           { role: 'user', content: params.question },
         ],
       }),

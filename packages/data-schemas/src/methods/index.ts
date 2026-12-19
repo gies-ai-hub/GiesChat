@@ -20,6 +20,7 @@ import { createTutorSourceMethods, type TutorSourceMethods } from './tutorSource
 import { createAgentApiKeyMethods, type AgentApiKeyMethods } from './agentApiKey';
 import { createAppKeyUsageMethods, type AppKeyUsageMethods } from './appKeyUsage';
 export type { AppKeyUsageRow, AppKeyAgentUsageRow } from './appKeyUsage';
+export type { ReplyReviewInput, ReplyVerdictInput } from './replyReview';
 /* MCP Servers */
 import { createMCPServerMethods, type MCPServerMethods } from './mcpServer';
 /* Plugin Auth */
@@ -51,6 +52,7 @@ import { createMessageMethods, type MessageMethods } from './message';
 import { createConversationMethods, type ConversationMethods } from './conversation';
 import { createChatProjectMethods, type ChatProjectMethods } from './chatProject';
 import { createUsageMethods, type UsageMethods } from './usage';
+import { createReplyReviewMethods, type ReplyReviewMethods } from './replyReview';
 export type {
   AgentUsageRow,
   AgentUsageScope,
@@ -161,6 +163,7 @@ export type AllMethods = UserMethods &
   ConversationMethods &
   ChatProjectMethods &
   UsageMethods &
+  ReplyReviewMethods &
   TxMethods &
   TransactionMethods &
   SpendTokensMethods &
@@ -295,6 +298,7 @@ export function createMethods(
     ...conversationMethods,
     ...createChatProjectMethods(mongoose),
     ...createUsageMethods(mongoose),
+    ...createReplyReviewMethods(mongoose),
     /* Tier 3 */
     ...txMethods,
     ...transactionMethods,

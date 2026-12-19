@@ -29,7 +29,7 @@ const PROVIDER_GUIDE: Record<string, { label: string; description: TranslationKe
  * checkpoint, so a better checkpoint is not a new model.
  * ponytail: every Tinker model is this one; key it by path if a second ever ships.
  */
-const COURSE_MODEL_NAME = 'gies-chat-01';
+export const COURSE_MODEL_NAME = 'gies-chat-01';
 const checkpointName = (model: string) =>
   model.startsWith('tinker://') ? COURSE_MODEL_NAME : undefined;
 
