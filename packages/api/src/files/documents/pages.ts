@@ -64,6 +64,14 @@ export function wordShare(text: string): number {
   return tokens.length ? tokens.filter((token) => WORD.test(token)).length / tokens.length : 0;
 }
 
+/**
+ * Stored text that has characters but almost no words: a PDF whose fonts carry no Unicode
+ * map (Canvas pages printed to PDF) score 0, readable documents and Canvas HTML 0.19 and up.
+ * ponytail: a numbers-only CSV would be flagged too; none is an agent document today.
+ */
+export const isUnreadableText = (text?: string | null): boolean =>
+  typeof text === 'string' && text.trim().length > 0 && wordShare(text.slice(0, 20_000)) < 0.1;
+
 const byRule = (text: string): PdfPageRoute => (wordShare(text) < MIN_WORD_SHARE ? 'ocr' : 'text');
 
 /** Same page headers as whole-document Mistral OCR writes, so stored text keeps one shape. */

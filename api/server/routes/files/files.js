@@ -4,6 +4,7 @@ const express = require('express');
 const { logger, SystemCapabilities } = require('@librechat/data-schemas');
 const {
   logAxiosError,
+  isUnreadableText,
   refreshS3FileUrls,
   refreshAzureFileUrls,
   handleFilesUsageRequest,
@@ -215,11 +216,15 @@ router.get('/agent/:agent_id', async (req, res) => {
       return res.status(200).json([]);
     }
 
-    const files = await db.getFiles({ file_id: { $in: [...agentFileIds] } }, null, {
-      text: 0,
-    });
+    const files = await db.getFiles({ file_id: { $in: [...agentFileIds] } }, null, {});
 
-    res.status(200).json(files);
+    res
+      .status(200)
+      .json(
+        files.map(({ text, ...file }) =>
+          isUnreadableText(text) ? { ...file, unreadable: true } : file,
+        ),
+      );
   } catch (error) {
     logger.error('[/files/agent/:agent_id] Error fetching agent files:', error);
     res.status(500).json({ error: 'Failed to fetch agent files' });

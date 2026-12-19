@@ -131,6 +131,8 @@ export type TFile = {
   expiresAt?: string | Date;
   preview?: string;
   text?: string;
+  /** Set by the agent file list when the stored text has almost no real words. */
+  unreadable?: boolean;
   /**
    * Format of the `text` field. `'html'` means the backend produced
    * a sanitized full-document HTML preview the client may inject as

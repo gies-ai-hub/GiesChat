@@ -1,6 +1,6 @@
 import type { PdfPageRoute } from 'librechat-data-provider';
 import type { PageReaders, PageSource } from './pages';
-import { joinPages, routePages, wordShare } from './pages';
+import { isUnreadableText, joinPages, routePages, wordShare } from './pages';
 
 jest.mock('@librechat/data-schemas', () => ({ logger: { warn: jest.fn() } }));
 
@@ -115,5 +115,18 @@ describe('wordShare', () => {
     expect(wordShare(GARBLED)).toBe(0);
     expect(wordShare('')).toBe(0);
     expect(wordShare(CLEAN)).toBeGreaterThan(0.6);
+  });
+});
+
+describe('isUnreadableText', () => {
+  it('flags glyph noise only, never empty text, prose or Canvas HTML', () => {
+    expect(isUnreadableText(GARBLED)).toBe(true);
+    expect(isUnreadableText(undefined)).toBe(false);
+    expect(isUnreadableText('  \n')).toBe(false);
+    expect(isUnreadableText(CLEAN)).toBe(false);
+    const html =
+      '<!DOCTYPE html><html><head><meta charset="utf-8"><title>About Your Instructors</title></head>' +
+      '<body><h1>About Your Instructors</h1><p>Office hours are on Tuesday.</p></body></html>';
+    expect(isUnreadableText(html)).toBe(false);
   });
 });

@@ -13,13 +13,14 @@ import {
   EToolResources,
   mergeFileConfig,
 } from 'librechat-data-provider';
+import type { TFile } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { CanvasCloseReason } from './CanvasImport';
 import type { CanvasImportResult } from './canvas';
 import type { ExtendedFile } from '~/common';
 import { useSharePointFileHandlingNoChatContext } from '~/hooks/Files/useSharePointFileHandling';
 import { useFileHandlingNoChatContext } from '~/hooks/Files/useFileHandling';
-import { useGetFileConfig, useGetStartupConfig } from '~/data-provider';
+import { useGetFileConfig, useGetStartupConfig, useGetAgentFiles } from '~/data-provider';
 import { useAgentFileConfig, useLocalize, useLazyEffect } from '~/hooks';
 import { SharePointPickerDialog } from '~/components/SharePoint';
 import FileRow from '~/components/Chat/Input/Files/FileRow';
@@ -36,6 +37,9 @@ const addButtonClassName = cn(
 );
 
 const nameOf = (file: ExtendedFile) => file.filename ?? file.file?.name;
+
+const selectUnreadableIds = (files: TFile[]) =>
+  new Set(files.filter((file) => file.unreadable).map((file) => file.file_id));
 
 const listNames = (names: (string | undefined)[]) =>
   [...new Set(names.filter((name): name is string => !!name))].join(', ');
@@ -89,6 +93,17 @@ function FileContext({
   const { endpointFileConfig, providerValue, endpointType } = useAgentFileConfig();
   const endpointOverride = providerValue || EModelEndpoint.agents;
   const agentExists = !isEphemeralAgent(agent_id);
+  /** ponytail: read when the builder opens; a document uploaded since is checked on the next page load. */
+  const { data: unreadableIds } = useGetAgentFiles(agent_id, { select: selectUnreadableIds });
+  const hasUnreadable = useMemo(
+    () => !!unreadableIds?.size && [...files.keys()].some((fileId) => unreadableIds.has(fileId)),
+    [files, unreadableIds],
+  );
+  const getWarning = useCallback(
+    (file: ExtendedFile) =>
+      unreadableIds?.has(file.file_id) ? localize('com_ui_document_unreadable') : undefined,
+    [unreadableIds, localize],
+  );
   /**
    * Held in panel context, not here: `AgentConfig` unmounts while the newly created
    * agent is fetched and the form is reset from it, either of which would discard
@@ -480,6 +495,12 @@ function FileContext({
       <p className="text-[11px] leading-snug text-text-secondary">
         {localize('com_agents_file_context_images')}
       </p>
+      {hasUnreadable && (
+        <p className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1.5 text-xs text-orange-700 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300">
+          {localize('com_agents_documents_unreadable')}
+          {canvasImport && ` ${localize('com_agents_documents_unreadable_canvas')}`}
+        </p>
+      )}
       {files.size > 0 && (
         <FileRow
           files={files}
@@ -487,6 +508,7 @@ function FileContext({
           agent_id={agent_id}
           tool_resource={EToolResources.context}
           onDownload={downloadOriginal}
+          getWarning={getWarning}
           Wrapper={FileRowWrapper}
         />
       )}

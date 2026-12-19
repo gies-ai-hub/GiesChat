@@ -85,3 +85,14 @@ describe('FileContainer download button', () => {
     expect(button).toHaveAttribute('aria-disabled', 'false');
   });
 });
+
+describe('FileContainer warning', () => {
+  it('replaces the subtitle and joins the chip name, so it is not shown by colour alone', () => {
+    render(<FileContainer file={baseFile()} warning="No readable text" />);
+    expect(
+      screen.getByRole('button', { name: 'report.pdf, No readable text' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('No readable text')).toBeInTheDocument();
+    expect(screen.queryByText('Plain')).not.toBeInTheDocument();
+  });
+});

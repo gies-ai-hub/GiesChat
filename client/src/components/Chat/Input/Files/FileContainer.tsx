@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, Loader2 } from 'lucide-react';
+import { AlertTriangle, Download, Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { TFile } from 'librechat-data-provider';
 import type { ExtendedFile } from '~/common';
@@ -18,6 +18,7 @@ const FileContainer = ({
   onDelete,
   onClick,
   onDownload,
+  warning,
 }: {
   file: Partial<ExtendedFile | TFile>;
   overrideType?: string;
@@ -42,6 +43,8 @@ const FileContainer = ({
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
   /** Adds a download button beside the chip; it stays focusable while the file is fetched. */
   onDownload?: () => Promise<void>;
+  /** Replaces the subtitle with an alert line and joins the chip's accessible name. */
+  warning?: string;
 }) => {
   const localize = useLocalize();
   const [downloading, setDownloading] = useState(false);
@@ -60,6 +63,15 @@ const FileContainer = ({
     }
   };
 
+  const subtitleLine = warning ? (
+    <div className="flex items-center gap-1 font-medium" title={warning}>
+      <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+      <span className="truncate">{warning}</span>
+    </div>
+  ) : (
+    subtitle
+  );
+
   return (
     <div
       className={cn('group relative inline-block text-sm text-text-primary', containerClassName)}
@@ -67,7 +79,7 @@ const FileContainer = ({
       <button
         type="button"
         onClick={onClick}
-        aria-label={visibleName}
+        aria-label={warning ? `${visibleName}, ${warning}` : visibleName}
         className={cn(
           'relative overflow-hidden rounded-2xl border border-border-light bg-surface-hover-alt',
           buttonClassName,
@@ -80,8 +92,8 @@ const FileContainer = ({
               <div className="truncate font-medium" title={visibleName}>
                 {visibleName}
               </div>
-              {subtitle != null ? (
-                subtitle
+              {subtitleLine != null ? (
+                subtitleLine
               ) : (
                 <div className="truncate text-text-secondary" title={fileType.title}>
                   {fileType.title}

@@ -1,9 +1,9 @@
 import React from 'react';
 import { useForm, FormProvider } from 'react-hook-form';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { EModelEndpoint, mergeFileConfig } from 'librechat-data-provider';
+import { EModelEndpoint, FileSources, mergeFileConfig } from 'librechat-data-provider';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { TEndpointsConfig } from 'librechat-data-provider';
+import type { TEndpointsConfig, TFile } from 'librechat-data-provider';
 import type { AgentForm, ExtendedFile } from '~/common';
 import { CANVAS_CHANNEL } from '../canvas';
 import FileContext from '../FileContext';
@@ -19,6 +19,8 @@ let mockPendingFiles: { id: string; file: File }[] = [];
 const mockSetPendingFiles = jest.fn();
 const mockGetAgentFiles = jest.fn();
 const mockDeleteFiles = jest.fn();
+const mockFileRow = jest.fn();
+let mockAgentFiles: Partial<TFile>[] = [];
 
 jest.mock('librechat-data-provider', () => {
   const actual = jest.requireActual('librechat-data-provider');
@@ -43,6 +45,9 @@ jest.mock('~/data-provider', () => ({
   useGetEndpointsQuery: () => ({ data: mockEndpointsConfig }),
   useGetFileConfig: () => ({ data: mockFileConfig }),
   useGetStartupConfig: () => ({ data: { sharePointFilePickerEnabled: false } }),
+  useGetAgentFiles: (_agentId: string, config?: { select?: (files: TFile[]) => unknown }) => ({
+    data: config?.select ? config.select(mockAgentFiles as TFile[]) : mockAgentFiles,
+  }),
 }));
 
 jest.mock('~/hooks', () => ({
@@ -74,7 +79,10 @@ jest.mock('~/components/SharePoint', () => ({
   SharePointPickerDialog: () => null,
 }));
 
-jest.mock('~/components/Chat/Input/Files/FileRow', () => () => null);
+jest.mock('~/components/Chat/Input/Files/FileRow', () => (props: unknown) => {
+  mockFileRow(props);
+  return null;
+});
 
 jest.mock('@ariakit/react', () => {
   const { forwardRef } = jest.requireActual('react');
@@ -482,6 +490,58 @@ describe('FileContext', () => {
         'aria-label',
         'com_ui_add_documents',
       );
+    });
+  });
+
+  describe('documents with no readable text', () => {
+    const doc = (file_id: string): [string, ExtendedFile] => [
+      file_id,
+      {
+        file_id,
+        filename: `${file_id}.pdf`,
+        filepath: 'document_parser',
+        source: FileSources.text,
+        progress: 1,
+        size: 1,
+      },
+    ];
+    afterEach(() => {
+      mockAgentFiles = [];
+    });
+
+    it('marks them and says how to fix them, offering Canvas only where it exists', () => {
+      mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+      mockAgentFiles = [{ file_id: 'bad', unreadable: true }, { file_id: 'good' }];
+      const files = [doc('bad'), doc('good')];
+      const { rerender } = render(
+        <Wrapper>
+          <FileContext agent_id="agent-1" files={files} />
+        </Wrapper>,
+      );
+      expect(screen.getByText('com_agents_documents_unreadable')).toBeInTheDocument();
+      const { getWarning } = mockFileRow.mock.calls.at(-1)[0];
+      expect(getWarning({ file_id: 'bad' })).toBe('com_ui_document_unreadable');
+      expect(getWarning({ file_id: 'good' })).toBeUndefined();
+
+      rerender(
+        <Wrapper>
+          <FileContext agent_id="agent-1" files={files} canvasImport />
+        </Wrapper>,
+      );
+      expect(
+        screen.getByText('com_agents_documents_unreadable com_agents_documents_unreadable_canvas'),
+      ).toBeInTheDocument();
+    });
+
+    it('stays quiet when every listed document reads', () => {
+      mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+      mockAgentFiles = [{ file_id: 'removed', unreadable: true }, { file_id: 'good' }];
+      render(
+        <Wrapper>
+          <FileContext agent_id="agent-1" files={[doc('good')]} />
+        </Wrapper>,
+      );
+      expect(screen.queryByText(/com_agents_documents_unreadable/)).not.toBeInTheDocument();
     });
   });
 });

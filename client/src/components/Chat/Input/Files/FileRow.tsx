@@ -21,6 +21,7 @@ export default function FileRow({
   isRTL = false,
   Wrapper,
   onDownload,
+  getWarning,
 }: {
   files: Map<string, ExtendedFile> | undefined;
   abortUpload?: () => void;
@@ -34,6 +35,8 @@ export default function FileRow({
   Wrapper?: React.FC<{ children: React.ReactNode }>;
   /** Offered only on uploaded files whose original was kept. */
   onDownload?: (file: ExtendedFile) => Promise<void>;
+  /** A short alert shown on that file's chip, such as a document with no readable text. */
+  getWarning?: (file: ExtendedFile) => string | undefined;
 }) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
@@ -162,6 +165,7 @@ export default function FileRow({
                 ) : (
                   <FileContainer
                     file={file}
+                    warning={getWarning?.(file)}
                     onDelete={handleDelete}
                     onDownload={
                       onDownload && file.progress >= 1 && file.metadata?.original
