@@ -141,12 +141,17 @@ export async function performOCR({
   model = DEFAULT_MISTRAL_MODEL,
   baseURL = DEFAULT_MISTRAL_BASE_URL,
   documentType = 'document_url',
+  pages,
+  signal,
 }: {
   url: string;
   apiKey: string;
   model?: string;
   baseURL?: string;
   documentType?: 'document_url' | 'image_url';
+  /** 0-based pages to read; the rest of the document is neither read nor billed. */
+  pages?: number[];
+  signal?: AbortSignal;
 }): Promise<OCRResult> {
   const documentKey = documentType === 'image_url' ? 'image_url' : 'document_url';
 
@@ -155,6 +160,7 @@ export async function performOCR({
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
     },
+    signal,
   };
 
   const ocrURL = baseURL.endsWith('/ocr') ? baseURL : `${baseURL}/ocr`;
@@ -167,6 +173,7 @@ export async function performOCR({
         model,
         image_limit: 0,
         include_image_base64: false,
+        ...(pages ? { pages } : {}),
         document: {
           type: documentType,
           [documentKey]: url,
@@ -291,6 +298,13 @@ async function loadAuthConfig(context: OCRContext): Promise<AuthConfig> {
   );
 
   return { apiKey, baseURL };
+}
+
+/** The configured Mistral OCR key, address and model, for callers that send their own requests. */
+export async function loadOCRSettings(
+  context: OCRContext,
+): Promise<AuthConfig & { model: string }> {
+  return { ...(await loadAuthConfig(context)), model: getModelConfig(context.req.config?.ocr) };
 }
 
 /**

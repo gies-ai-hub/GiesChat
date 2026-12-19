@@ -30,11 +30,14 @@ export async function extractImageMarkdown({
   image,
   mimetype,
   filename,
+  signal,
 }: {
   endpoint: ModelTestEndpoint | null;
   image: Buffer;
   mimetype: string;
   filename: string;
+  /** Stops the call early, on top of its own time limit. */
+  signal?: AbortSignal;
 }): Promise<string> {
   const fail = (reason: string) =>
     new Error(`Unable to extract text from "${filename}": ${reason}`);
@@ -47,7 +50,9 @@ export async function extractImageMarkdown({
     response = await fetch(`${endpoint.baseURL}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${endpoint.apiKey}` },
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(CALL_TIMEOUT_MS)])
+        : AbortSignal.timeout(CALL_TIMEOUT_MS),
       body: JSON.stringify({
         model: SCRAPE_MODEL,
         max_completion_tokens: OUTPUT_TOKENS,

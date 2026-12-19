@@ -1,10 +1,5 @@
-import { logger } from '@librechat/data-schemas';
+import { askDecision } from '~/utils/decision';
 
-/** Microsoft-Decision-1.1 on GiesChat's Azure resource: a classifier that picks, never writes. */
-const DECISION_URL =
-  process.env.DECISION_URL ??
-  'https://ashleyn4-7611-resource.cognitiveservices.azure.com/providers/microsoft/v1/systemone';
-const DECISION_DEPLOYMENT = 'decision-1-1';
 const TIMEOUT_MS = 1000;
 const MAX_CHARS = 4000;
 
@@ -12,18 +7,14 @@ const MAX_CHARS = 4000;
 export const AUTO_PROVIDER = 'Azure OpenAI';
 export const AUTO_MODELS = { fast: 'gpt-6-luna', deep: 'gpt-6.2-sol' } as const;
 
-const QUESTIONS = {
-  model: {
-    type: 'choice',
-    instructions: "Which model should answer the student's latest message?",
-    criteria: {
-      fast: 'Simple lookup, greeting, short factual question, formatting, rewording, or a question answered directly by course documents',
-      deep: 'Multi-step reasoning, math, finance calculations, coding, case analysis, essay feedback, or long synthesis across sources',
-    },
+const QUESTION = {
+  type: 'choice' as const,
+  instructions: "Which model should answer the student's latest message?",
+  criteria: {
+    fast: 'Simple lookup, greeting, short factual question, formatting, rewording, or a question answered directly by course documents',
+    deep: 'Multi-step reasoning, math, finance calculations, coding, case analysis, essay feedback, or long synthesis across sources',
   },
 };
-
-type DecisionReply = { answers?: { model?: { choice?: string } } };
 
 const clip = (text: string) => text.slice(0, MAX_CHARS);
 
@@ -41,31 +32,17 @@ const isChoice = (choice: unknown): choice is keyof typeof AUTO_MODELS =>
  * ponytail: follows the router's pick as-is; add a confidence threshold if close calls land wrong.
  */
 export async function pickAutoModel(latest: string, previous?: string): Promise<string | null> {
-  const key = process.env.AZURE_OPENAI_API_KEY;
-  if (!key || !latest.trim()) {
+  if (!latest.trim()) {
     return null;
   }
-  try {
-    const res = await fetch(DECISION_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'api-key': key },
-      body: JSON.stringify({
-        model: DECISION_DEPLOYMENT,
-        state: stateFor(latest, previous),
-        questions: QUESTIONS,
-      }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      logger.warn(`[autoModel] Decision model answered ${res.status}; keeping the agent's model`);
-      return null;
-    }
-    const choice = ((await res.json()) as DecisionReply).answers?.model?.choice;
-    return isChoice(choice) ? AUTO_MODELS[choice] : null;
-  } catch (error) {
-    logger.warn("[autoModel] Decision model unavailable; keeping the agent's model", error);
-    return null;
-  }
+  const choice = await askDecision({
+    label: 'autoModel',
+    name: 'model',
+    question: QUESTION,
+    state: stateFor(latest, previous),
+    timeoutMs: TIMEOUT_MS,
+  });
+  return isChoice(choice) ? AUTO_MODELS[choice] : null;
 }
 
 type ThreadMessage = {

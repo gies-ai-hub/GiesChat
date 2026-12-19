@@ -3,6 +3,7 @@ export * from './audio';
 export * from './code';
 export * from './context';
 export * from './documents/crud';
+export { readPdfPages } from './documents/pages';
 export * from './encode';
 export * from './filter';
 export * from './image';

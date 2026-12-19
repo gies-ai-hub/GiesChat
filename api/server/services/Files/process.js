@@ -21,7 +21,9 @@ const {
 const { logger, runAsSystem } = require('@librechat/data-schemas');
 const {
   sanitizeFilename,
+  readPdfPages,
   parseText,
+  loadOCRSettings,
   isReadableImage,
   processAudioFile,
   getStorageMetadata,
@@ -805,6 +807,8 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
     /** What OCR read, indexed in place of the PDF: the RAG API's own PDF loader turns
      * Canvas-printed pages into glyph ids, so search would miss what the agent reads inline. */
     let ocrText;
+    /** How each page of a PDF was read (`text`, `ocr` or `vision`), kept on the file. */
+    let pageRoutes;
 
     /* Agent documents are also indexed for `file_search`, so the run can switch to
      * search once the agent holds several of them (see `splitAgentDocuments`).
@@ -867,7 +871,8 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
           source: FileSources.text,
           embedded,
           filename: file.originalname,
-          metadata: original ? { original } : undefined,
+          metadata:
+            original || pageRoutes ? removeNullishValues({ original, pageRoutes }) : undefined,
           model: messageAttachment ? undefined : req.body.model,
           context: messageAttachment ? FileContext.message_attachment : FileContext.agents,
           tenantId: req.user.tenantId,
@@ -918,10 +923,35 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
 
     const shouldUseOCR = shouldUseConfiguredOCR || shouldUseDocumentParser;
 
+    /** Mistral OCR reads one page image at a time, so a PDF is read page by page instead. */
+    const readsPdfByPage = (ocrStrategy) =>
+      file.mimetype === 'application/pdf' &&
+      (ocrStrategy === FileSources.azure_mistral_ocr || ocrStrategy === FileSources.mistral_ocr);
+
     const resolveDocumentText = async () => {
       if (shouldUseConfiguredOCR) {
         try {
           const ocrStrategy = appConfig?.ocr?.strategy ?? FileSources.document_parser;
+          if (readsPdfByPage(ocrStrategy)) {
+            const { text, routes } = await readPdfPages({
+              filePath: file.path,
+              filename: file.originalname,
+              ocr: await loadOCRSettings({ req, file, loadAuthValues }),
+              endpoint: modelTestEndpointFromConfig(appConfig),
+            });
+            if (!text.trim()) {
+              throw new Error('No text found in document');
+            }
+            ocrText = text;
+            pageRoutes = routes;
+            return {
+              text,
+              bytes: Buffer.byteLength(text, 'utf8'),
+              filepath: routes.every((route) => route === 'text')
+                ? FileSources.document_parser
+                : ocrStrategy,
+            };
+          }
           const { handleFileUpload } = getStrategyFunctions(ocrStrategy);
           const result = await handleFileUpload({ req, file, loadAuthValues });
           ocrText = result.text;

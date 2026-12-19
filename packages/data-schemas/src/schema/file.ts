@@ -143,6 +143,8 @@ const file: Schema<IMongoFile> = new Schema(
         ),
         default: undefined,
       },
+      /** PDF agent document: how each page's text was read (text, ocr or vision), in page order. */
+      pageRoutes: { type: [String], default: undefined },
       /** Saved website copy: the address it was read from; drives the Websites list. */
       sourceUrl: { type: String },
       pages: { type: Number },

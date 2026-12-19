@@ -1,5 +1,5 @@
 import { Document, Types } from 'mongoose';
-import type { CodeEnvRef } from 'librechat-data-provider';
+import type { CodeEnvRef, PdfPageRoute } from 'librechat-data-provider';
 
 export interface IMongoFile extends Omit<Document, 'model'> {
   user: Types.ObjectId;
@@ -72,6 +72,8 @@ export interface IMongoFile extends Omit<Document, 'model'> {
     codeEnvRef?: CodeEnvRef;
     /** Agent document as uploaded, before text extraction; its editors can download it. */
     original?: { source: string; filepath: string };
+    /** PDF agent document: how each page's text was read, in page order. */
+    pageRoutes?: PdfPageRoute[];
     /** Saved website copy (dashboard Websites section). */
     sourceUrl?: string;
     pages?: number;

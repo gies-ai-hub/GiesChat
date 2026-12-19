@@ -39,6 +39,8 @@ jest.mock('@librechat/api', () => {
   const getRetentionExpiry = jest.fn(() => ({}));
   return {
     sanitizeFilename: jest.fn((n) => n),
+    readPdfPages: jest.fn().mockRejectedValue(new Error('readPdfPages not stubbed')),
+    loadOCRSettings: jest.fn().mockResolvedValue({ apiKey: 'k', baseURL: 'b', model: 'm' }),
     parseText: jest.fn().mockResolvedValue({ text: '', bytes: 0 }),
     isReadableImage: jest.fn((mime) => mime === 'image/jpeg'),
     extractImageMarkdown: jest.fn().mockResolvedValue('| Section | Mean |'),
@@ -223,12 +225,13 @@ describe('processAgentFileUpload', () => {
     mergeFileConfig.mockReturnValue(makeFileConfig());
   });
 
-  describe('PDFs read by OCR', () => {
+  describe('PDFs read page by page', () => {
     const fs = require('fs');
     const os = require('os');
     const path = require('path');
     const { createFile } = require('~/models');
-    const ocrText = '| Assignment | Due |\n| --- | --- |\n| Case 2 | Oct 15 |';
+    const { readPdfPages } = require('@librechat/api');
+    const pageText = '# PAGE 1\nWeek 1 readings\n\n# PAGE 2\n| Assignment | Due |\n| --- | --- |';
     const ocrReq = () => {
       const req = makeReq({
         mimetype: PDF_MIME,
@@ -237,28 +240,24 @@ describe('processAgentFileUpload', () => {
       req.file.path = path.join(os.tmpdir(), `syllabus-${process.pid}.pdf`);
       return req;
     };
-    const strategies = (ocr) =>
-      getStrategyFunctions.mockImplementation((source) => ({
-        handleFileUpload:
-          source === FileSources.azure_mistral_ocr
-            ? ocr
-            : jest
-                .fn()
-                .mockResolvedValue({ text: 'parsed text', bytes: 11, filepath: 'document_parser' }),
-      }));
+    const parser = () =>
+      getStrategyFunctions.mockReturnValue({
+        handleFileUpload: jest
+          .fn()
+          .mockResolvedValue({ text: 'parsed text', bytes: 11, filepath: 'document_parser' }),
+      });
 
     beforeEach(() => {
       process.env.RAG_API_URL = 'http://rag.test';
       mergeFileConfig.mockReturnValue(makeFileConfig({ ocrSupportedMimeTypes: [PDF_MIME] }));
+      parser();
     });
     afterEach(() => {
       delete process.env.RAG_API_URL;
     });
 
-    test('indexes the OCR Markdown for search, not the PDF, and cleans it up', async () => {
-      strategies(
-        jest.fn().mockResolvedValue({ text: ocrText, bytes: 60, filepath: 'azure_mistral_ocr' }),
-      );
+    test('saves and indexes the pages as Markdown, with each page route', async () => {
+      readPdfPages.mockResolvedValueOnce({ text: pageText, routes: ['text', 'ocr'] });
       let indexed;
       uploadVectors.mockImplementationOnce(async ({ file }) => {
         indexed = { path: file.path, text: fs.readFileSync(file.path, 'utf8') };
@@ -268,40 +267,68 @@ describe('processAgentFileUpload', () => {
 
       await processAgentFileUpload({ req, res: mockRes, metadata: makeMetadata() });
 
-      expect(indexed).toEqual({ path: `${req.file.path}.md`, text: ocrText });
+      expect(readPdfPages).toHaveBeenCalledWith(
+        expect.objectContaining({
+          filePath: req.file.path,
+          ocr: { apiKey: 'k', baseURL: 'b', model: 'm' },
+        }),
+      );
+      expect(indexed).toEqual({ path: `${req.file.path}.md`, text: pageText });
       expect(fs.existsSync(`${req.file.path}.md`)).toBe(false);
       expect(createFile).toHaveBeenCalledWith(
-        expect.objectContaining({ text: ocrText, embedded: true }),
+        expect.objectContaining({
+          text: pageText,
+          embedded: true,
+          filepath: FileSources.azure_mistral_ocr,
+          metadata: expect.objectContaining({ pageRoutes: ['text', 'ocr'] }),
+        }),
         true,
       );
     });
 
-    test('indexes the PDF itself when OCR fails and the parser takes over', async () => {
-      strategies(jest.fn().mockRejectedValue(new Error('OCR API returned 500')));
-      const req = ocrReq();
+    test('names the document parser as the source when every page used its text layer', async () => {
+      readPdfPages.mockResolvedValueOnce({ text: pageText, routes: ['text', 'text'] });
 
-      await processAgentFileUpload({ req, res: mockRes, metadata: makeMetadata() });
+      await processAgentFileUpload({ req: ocrReq(), res: mockRes, metadata: makeMetadata() });
 
-      expect(uploadVectors).toHaveBeenCalledWith(
-        expect.objectContaining({ file: expect.objectContaining({ path: req.file.path }) }),
-      );
       expect(createFile).toHaveBeenCalledWith(
-        expect.objectContaining({ text: 'parsed text' }),
+        expect.objectContaining({ filepath: FileSources.document_parser }),
         true,
       );
     });
+
+    test.each([
+      ['fails', () => readPdfPages.mockRejectedValueOnce(new Error('Invalid PDF structure'))],
+      ['finds no text', () => readPdfPages.mockResolvedValueOnce({ text: ' ', routes: ['text'] })],
+    ])(
+      'indexes the PDF itself when the page reader %s and the parser takes over',
+      async (_, arrange) => {
+        arrange();
+        const req = ocrReq();
+
+        await processAgentFileUpload({ req, res: mockRes, metadata: makeMetadata() });
+
+        expect(uploadVectors).toHaveBeenCalledWith(
+          expect.objectContaining({ file: expect.objectContaining({ path: req.file.path }) }),
+        );
+        expect(createFile).toHaveBeenCalledWith(
+          expect.objectContaining({
+            text: 'parsed text',
+            metadata: { original: expect.any(Object) },
+          }),
+          true,
+        );
+      },
+    );
 
     test('never sends a PDF attached in a chat to OCR', async () => {
-      const ocr = jest.fn();
-      strategies(ocr);
-
       await processAgentFileUpload({
         req: ocrReq(),
         res: mockRes,
         metadata: { ...makeMetadata(), message_file: true },
       });
 
-      expect(ocr).not.toHaveBeenCalled();
+      expect(readPdfPages).not.toHaveBeenCalled();
       expect(getStrategyFunctions).toHaveBeenCalledWith(FileSources.document_parser);
       expect(checkCapability).not.toHaveBeenCalledWith(expect.anything(), AgentCapabilities.ocr);
     });
@@ -449,14 +476,29 @@ describe('processAgentFileUpload', () => {
       mergeFileConfig.mockReturnValue(makeFileConfig({ ocrSupportedMimeTypes: [PDF_MIME] }));
       const req = makeReq({
         mimetype: PDF_MIME,
-        ocrConfig: { strategy: FileSources.mistral_ocr },
+        ocrConfig: { strategy: FileSources.vertexai_mistral_ocr },
       });
 
       await processAgentFileUpload({ req, res: mockRes, metadata: makeMetadata() });
 
       expect(checkCapability).toHaveBeenCalledWith(expect.anything(), AgentCapabilities.ocr);
-      expect(getStrategyFunctions).toHaveBeenCalledWith(FileSources.mistral_ocr);
+      expect(getStrategyFunctions).toHaveBeenCalledWith(FileSources.vertexai_mistral_ocr);
     });
+
+    test.each([FileSources.mistral_ocr, FileSources.azure_mistral_ocr])(
+      'reads a PDF page by page instead of whole when the strategy is %s',
+      async (strategy) => {
+        mergeFileConfig.mockReturnValue(makeFileConfig({ ocrSupportedMimeTypes: [PDF_MIME] }));
+        const { readPdfPages } = require('@librechat/api');
+        readPdfPages.mockResolvedValueOnce({ text: 'page text', routes: ['ocr'] });
+        const req = makeReq({ mimetype: PDF_MIME, ocrConfig: { strategy } });
+
+        await processAgentFileUpload({ req, res: mockRes, metadata: makeMetadata() });
+
+        expect(readPdfPages).toHaveBeenCalled();
+        expect(getStrategyFunctions).not.toHaveBeenCalledWith(strategy);
+      },
+    );
 
     test('uses document_parser as default when OCR is configured but no strategy is specified', async () => {
       mergeFileConfig.mockReturnValue(makeFileConfig({ ocrSupportedMimeTypes: [PDF_MIME] }));
@@ -560,14 +602,14 @@ describe('processAgentFileUpload', () => {
         .mockReturnValueOnce({ handleFileUpload: fallbackUpload });
       const req = makeReq({
         mimetype: PDF_MIME,
-        ocrConfig: { strategy: FileSources.mistral_ocr },
+        ocrConfig: { strategy: FileSources.vertexai_mistral_ocr },
       });
 
       await expect(
         processAgentFileUpload({ req, res: mockRes, metadata: makeMetadata() }),
       ).resolves.not.toThrow();
 
-      expect(getStrategyFunctions).toHaveBeenCalledWith(FileSources.mistral_ocr);
+      expect(getStrategyFunctions).toHaveBeenCalledWith(FileSources.vertexai_mistral_ocr);
       expect(getStrategyFunctions).toHaveBeenCalledWith(FileSources.document_parser);
     });
 

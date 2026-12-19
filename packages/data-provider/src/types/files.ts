@@ -102,6 +102,9 @@ export type FileConfigInput = {
   checkType?: (fileType: string, supportedTypes: RegExp[]) => boolean;
 };
 
+/** How one PDF page became text: its own text layer, Mistral OCR, or a vision model. */
+export type PdfPageRoute = 'text' | 'ocr' | 'vision';
+
 export type TFile = {
   _id?: string;
   __v?: number;
@@ -161,6 +164,8 @@ export type TFile = {
     codeEnvRef?: CodeEnvRef;
     /** Agent document as uploaded, before text extraction; its editors can download it. */
     original?: { source: string; filepath: string };
+    /** PDF agent document: how each page's text was read, in page order. */
+    pageRoutes?: PdfPageRoute[];
     /** Saved website copy (dashboard Websites section): the address it was read from. */
     sourceUrl?: string;
     pages?: number;
