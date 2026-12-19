@@ -72,11 +72,19 @@ const getSafeModelParameters = (modelParameters) => {
 };
 const hasEditBit = (permission) => (permission & PermissionBits.EDIT) === PermissionBits.EDIT;
 
-/** Moving an agent onto an admin-only model (Gies) needs `manage:agents`; keeping it there does not. */
-const refusesAdminOnlyModel = async (user, next, current) =>
-  needsAgentAdmin(next, current) &&
-  !(await hasCapability(user, SystemCapabilities.MANAGE_AGENTS).catch(() => false));
-const ADMIN_ONLY_MODEL_ERROR = 'Only admins can put an agent on this model';
+/** Moving an agent onto the Gies model needs `manage:agents` or `test:features`; keeping it there does not. */
+const refusesAdminOnlyModel = async (user, next, current) => {
+  if (!needsAgentAdmin(next, current)) {
+    return false;
+  }
+  const held = await Promise.all(
+    [SystemCapabilities.MANAGE_AGENTS, SystemCapabilities.TEST_FEATURES].map((capability) =>
+      hasCapability(user, capability).catch(() => false),
+    ),
+  );
+  return !held.some(Boolean);
+};
+const ADMIN_ONLY_MODEL_ERROR = 'Only admins and testers can put an agent on this model';
 /** Moving an agent onto a test model needs `test:features`; keeping it there does not. */
 const refusesTestModel = async (user, next, current) =>
   needsTester(next, current) &&

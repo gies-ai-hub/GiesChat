@@ -2,8 +2,8 @@
 export const COURSE_AGENT_PROVIDER = 'GiesChat Course Agent';
 
 /**
- * Endpoints only `manage:agents` holders may put an agent on. Anyone who can open
- * such an agent can still chat with it; the gate is on choosing the model.
+ * Endpoints only `manage:agents` and `test:features` holders may put an agent on. Anyone who
+ * can open such an agent can still chat with it; the gate is on choosing the model.
  */
 export const ADMIN_ONLY_PROVIDERS: ReadonlySet<string> = new Set([COURSE_AGENT_PROVIDER]);
 

@@ -66,14 +66,14 @@ export default function ModelPanel({
   }, [providerOption]);
 
   const { canAdminAgents, isTester } = useAdminAccess();
-  /** Admin-only providers stay listed for an agent already on one, so its editors can keep it. */
+  /** Admins and testers get admin-only providers; an agent already on one keeps it listed. */
   const offeredProviders = useMemo(
     () =>
       providers.filter((option) => {
         const value = String(typeof option === 'string' ? option : option.value);
-        return canAdminAgents || value === provider || !ADMIN_ONLY_PROVIDERS.has(value);
+        return canAdminAgents || isTester || value === provider || !ADMIN_ONLY_PROVIDERS.has(value);
       }),
-    [providers, canAdminAgents, provider],
+    [providers, canAdminAgents, isTester, provider],
   );
   const models = useMemo(
     () => (provider ? (modelsData[provider] ?? []) : []),

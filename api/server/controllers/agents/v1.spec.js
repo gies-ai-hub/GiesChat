@@ -206,6 +206,15 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
       expect(hasCapability).toHaveBeenCalledWith(mockReq.user, 'manage:agents');
     });
 
+    test('lets a test:features holder create one', async () => {
+      hasCapability.mockImplementation(async (_user, capability) => capability === 'test:features');
+      mockReq.body = giesAgent;
+      await createAgentHandler(mockReq, mockRes);
+      hasCapability.mockResolvedValue(false);
+      expect(mockRes.status).toHaveBeenCalledWith(201);
+      expect(hasCapability).toHaveBeenCalledWith(mockReq.user, 'test:features');
+    });
+
     test('refuses a non-admin moving an agent onto it, but not keeping one there', async () => {
       const onLuna = await Agent.create({
         id: `agent_${nanoid(12)}`,
