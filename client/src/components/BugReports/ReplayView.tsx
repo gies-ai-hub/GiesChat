@@ -45,8 +45,8 @@ export default function ReplayView({ run, steps, onStop, stopping }: Props) {
           <h2 id="replay-heading" className="sr-only">
             {localize('com_ui_replay_log')}
           </h2>
-          {/* Only the run's state is announced; the action line changes every few seconds. */}
-          <p role="status" className="text-sm font-semibold text-text-primary">
+          {/* The page's status region announces the state; the action line changes too often. */}
+          <p className="text-sm font-semibold text-text-primary">
             {localize(STATUS_KEY[run.status])}
           </p>
           {running && <p className="truncate text-sm text-text-secondary">{lastAction}</p>}
@@ -74,7 +74,11 @@ export default function ReplayView({ run, steps, onStop, stopping }: Props) {
 
       {(run.verdict || !running) && (
         <div className={cn('rounded-xl border border-border-light p-4', STATUS_TONE[run.status])}>
-          <h3 ref={verdictRef} tabIndex={-1} className="text-base font-semibold focus:outline-none">
+          <h3
+            ref={verdictRef}
+            tabIndex={-1}
+            className="rounded text-base font-semibold focus:ring-2 focus:ring-ring"
+          >
             {localize(STATUS_KEY[run.status])}
           </h3>
           {run.verdict && <p className="mt-1 text-sm">{run.verdict.summary}</p>}

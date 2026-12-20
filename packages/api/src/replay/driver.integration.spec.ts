@@ -38,8 +38,26 @@ suite('ReplayBrowser', () => {
       otherHits++;
       res.end('away');
     });
+    otherServer.on('upgrade', (_req, socket) => {
+      otherHits++;
+      socket.destroy();
+    });
     otherUrl = `http://127.0.0.1:${await listen(otherServer)}`;
     appServer = http.createServer((req, res) => {
+      if (req.url === '/hop-out') {
+        res.writeHead(302, { location: `${otherUrl}/leak?data=secret` });
+        return res.end();
+      }
+      if (req.url === '/hop-in') {
+        res.writeHead(302, { location: '/agents' });
+        return res.end();
+      }
+      if (req.url === '/socket') {
+        res.setHeader('content-type', 'text/html');
+        return res.end(`<!doctype html><title>Socket</title><script>
+          new WebSocket('${otherUrl.replace('http', 'ws')}/wsleak');
+        </script>`);
+      }
       if (req.url?.startsWith('/api/save')) {
         res.statusCode = 500;
         return res.end('{"message":"boom"}');
@@ -94,6 +112,25 @@ suite('ReplayBrowser', () => {
     await call('left_click', { target: { type: 'ref', ref } });
     await call('wait', { duration: 1 });
     expect(otherHits).toBe(0);
+  });
+
+  it('a redirect from GiesChat to another host is refused before the other host is reached', async () => {
+    const refused = await call('navigate', { url: `${appUrl}/hop-out` });
+    expect(refused.is_error).toBe(true);
+    expect(otherHits).toBe(0);
+  });
+
+  it('a redirect that stays on GiesChat still loads', async () => {
+    const result = await call('navigate', { url: `${appUrl}/hop-in` });
+    expect(result.is_error).toBeFalsy();
+    expect(text(result)).toContain('Agents');
+  });
+
+  it('a page cannot open a WebSocket to another host', async () => {
+    await call('navigate', { url: `${appUrl}/socket` });
+    await call('wait', { duration: 1 });
+    expect(otherHits).toBe(0);
+    await call('navigate', { url: `${appUrl}/agents` });
   });
 
   it('a stale ref gets the re-read message', async () => {

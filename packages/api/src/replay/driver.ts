@@ -13,7 +13,6 @@ import type {
   BetaBrowserFindInput,
   BetaBrowserKeyInput,
   BetaBrowserLeftClickInput,
-  BetaBrowserMemberInput,
   BetaBrowserNavigateInput,
   BetaBrowserReadPageInput,
   BetaBrowserScrollInput,
@@ -49,7 +48,6 @@ const SCROLL_STEP: Record<string, [number, number]> = {
   left: [-1, 0],
   right: [1, 0],
 };
-const ACTIONS = new Set(['navigate', 'left_click', 'type', 'key', 'scroll']);
 const KEY_NAMES: Record<string, string> = {
   ctrl: 'Control',
   control: 'Control',
@@ -138,7 +136,7 @@ const shortError = (error: unknown) =>
 /**
  * Playwright behind the browser toolset: one tab on GiesChat's origin, every other request refused,
  * service workers and popups blocked, dialogs dismissed. Members it does not define are sent to
- * Claude as disabled.
+ * Claude as disabled; that only holds while no subclass overrides execute().
  */
 export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
   private stateChanges: StateChange[] = [];
@@ -192,18 +190,6 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     await this.browser.close().catch(() => undefined);
   }
 
-  protected async execute(
-    ctx: BetaToolsetCallContext,
-    name: Parameters<BetaAbstractBrowserToolset20260801['execute']>[1],
-    input: BetaBrowserMemberInput,
-  ): ReturnType<BetaAbstractBrowserToolset20260801['execute']> {
-    const result = await super.execute(ctx, name, input);
-    if (ACTIONS.has(name)) {
-      await this.frame();
-    }
-    return result;
-  }
-
   protected async navigate(
     _ctx: BetaToolsetCallContext,
     input: BetaBrowserNavigateInput,
@@ -214,7 +200,7 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     }
     try {
       const response = await this.page.goto(target.href, { waitUntil: 'load', timeout: 20_000 });
-      this.opts.onAction(`Opened ${new URL(this.page.url()).pathname}`);
+      await this.acted(`Opened ${new URL(this.page.url()).pathname}`);
       const result: BetaBrowserNavigateResult = {
         url: this.page.url(),
         status: response?.status(),
@@ -239,7 +225,7 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     const { target } = input;
     if (target.type === 'coordinate') {
       await this.page.mouse.click(target.x, target.y);
-      this.opts.onAction(`Clicked at ${target.x}, ${target.y}`);
+      await this.acted(`Clicked at ${target.x}, ${target.y}`);
       return;
     }
     const element = this.page.locator(`[data-replay-ref="${target.ref}"]`);
@@ -253,12 +239,12 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     } catch (error) {
       throw new ToolError(`Couldn't click ${target.ref}: ${shortError(error)}`);
     }
-    this.opts.onAction(`Clicked ${this.labels.get(target.ref) ?? target.ref}`);
+    await this.acted(`Clicked ${this.labels.get(target.ref) ?? target.ref}`);
   }
 
   protected async type_(_ctx: BetaToolsetCallContext, input: BetaBrowserTypeInput): Promise<void> {
     await this.page.keyboard.type(input.text);
-    this.opts.onAction(`Typed ${input.text.length} characters`);
+    await this.acted(`Typed ${input.text.length} characters`);
   }
 
   protected async key(_ctx: BetaToolsetCallContext, input: BetaBrowserKeyInput): Promise<void> {
@@ -268,7 +254,7 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
         await this.page.keyboard.press(k);
       }
     }
-    this.opts.onAction(`Pressed ${keys.join(' ')}`);
+    await this.acted(`Pressed ${keys.join(' ')}`);
   }
 
   protected async scroll(
@@ -280,7 +266,7 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     await this.page.mouse.move(target?.x ?? 640, target?.y ?? 400);
     const [dx, dy] = SCROLL_STEP[input.scroll_direction] ?? [0, 1];
     await this.page.mouse.wheel(dx * amount, dy * amount);
-    this.opts.onAction(`Scrolled ${input.scroll_direction}`);
+    await this.acted(`Scrolled ${input.scroll_direction}`);
   }
 
   protected async wait(_ctx: BetaToolsetCallContext, input: BetaBrowserWaitInput): Promise<void> {
@@ -328,6 +314,12 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     };
   }
 
+  /** Logs an action and sends a fresh frame. Each action member calls it, so the SDK sees which members exist. */
+  private async acted(text: string) {
+    this.opts.onAction(text);
+    await this.frame();
+  }
+
   private async frame() {
     if (Date.now() - this.lastFrameAt < FRAME_EVERY_MS) {
       return;
@@ -356,15 +348,52 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
 
   private async watch(context: BrowserContext) {
     const { appUrl } = this.opts;
-    await context.route('**/*', (route) => {
+    await context.route('**/*', async (route) => {
       const request = route.request();
-      if (isAllowedUrl(request.url(), appUrl)) {
+      const refuse = () => {
+        if (request.isNavigationRequest() && request.frame() === this.page.mainFrame()) {
+          this.stateChanges.push({ type: 'navigation_refused' });
+        }
+        return route.abort('blockedbyclient');
+      };
+      if (!isAllowedUrl(request.url(), appUrl)) {
+        return refuse();
+      }
+      if (!request.isNavigationRequest()) {
         return route.continue();
       }
-      if (request.isNavigationRequest() && request.frame() === this.page.mainFrame()) {
-        this.stateChanges.push({ type: 'navigation_refused' });
+      // Playwright routes only the first URL of a redirect chain, so a page load follows its redirects
+      // here, checking each hop before it is requested.
+      // ponytail: the page keeps the first URL after a same-origin redirect, and hops after the first
+      // are sent as GET; fine for GiesChat's SPA, revisit if a redirecting form post needs replaying.
+      try {
+        let url = request.url();
+        for (let hop = 0; hop < 5; hop++) {
+          const response = await route.fetch(
+            hop ? { url, method: 'GET', maxRedirects: 0 } : { maxRedirects: 0 },
+          );
+          const status = response.status();
+          const location =
+            status >= 300 && status < 400 ? response.headers()['location'] : undefined;
+          if (!location) {
+            return route.fulfill({ response });
+          }
+          url = new URL(location, url).href;
+          if (!isAllowedUrl(url, appUrl)) {
+            break;
+          }
+        }
+        return refuse();
+      } catch {
+        return route.abort('failed').catch(() => undefined);
       }
-      return route.abort('blockedbyclient');
+    });
+    await context.routeWebSocket(/.*/, (ws) => {
+      if (isAllowedUrl(ws.url(), appUrl)) {
+        ws.connectToServer();
+      } else {
+        ws.close({ code: 1008, reason: 'blocked: only GiesChat can be reached' });
+      }
     });
     context.on('page', (popup) => {
       if (popup !== this.page) {

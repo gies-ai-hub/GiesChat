@@ -14,6 +14,7 @@ const {
   modelTestEndpointFromConfig,
   modelTestEndpointsFromConfig,
   createWeeklyDigestTestHandler,
+  denyReplayBot,
 } = require('@librechat/api');
 const { SystemCapabilities } = require('@librechat/data-schemas');
 const { requireCapability, hasCapability } = require('~/server/middleware/roles/capabilities');
@@ -194,8 +195,8 @@ router.post('/agents/:agent_id/websites', handlers.saveAgentWebsite);
  * Draft collaboration. All of these resolve the agent through the usage scope; the
  * handlers themselves narrow "author only" or "draft owner only" where the design says so.
  */
-router.put('/agents/:agent_id/collaborators', handlers.updateAgentCollaborators);
-router.post('/agents/:agent_id/transfer', handlers.transferAgent);
+router.put('/agents/:agent_id/collaborators', denyReplayBot, handlers.updateAgentCollaborators);
+router.post('/agents/:agent_id/transfer', denyReplayBot, handlers.transferAgent);
 router.get('/agents/:agent_id/drafts', handlers.listAgentDrafts);
 router.post('/agents/:agent_id/drafts', handlers.openAgentDraft);
 router.post('/agents/:agent_id/drafts/:draft_id/post', handlers.postAgentDraft);

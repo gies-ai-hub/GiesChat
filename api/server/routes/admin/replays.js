@@ -1,5 +1,9 @@
 const express = require('express');
-const { createReplayService, ReplayError } = require('@librechat/api');
+const {
+  createReplayService,
+  ReplayError,
+  deleteAllSharedLinksWithCleanup,
+} = require('@librechat/api');
 const { SystemCapabilities, logger } = require('@librechat/data-schemas');
 const { requireCapability } = require('~/server/middleware/roles/capabilities');
 const { requireJwtAuth } = require('~/server/middleware');
@@ -17,6 +21,10 @@ const replays = createReplayService({
   deleteConvos: db.deleteConvos,
   deleteUserAgents: db.deleteUserAgents,
   deleteAllUserSessions: db.deleteAllUserSessions,
+  deleteAllUserMemories: db.deleteAllUserMemories,
+  deleteUserPrompts: db.deleteUserPrompts,
+  deletePresets: db.deletePresets,
+  deleteSharedLinks: deleteAllSharedLinksWithCleanup,
 });
 
 router.use(requireJwtAuth, requireCapability(SystemCapabilities.ACCESS_ADMIN));

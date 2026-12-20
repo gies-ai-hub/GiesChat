@@ -7,6 +7,7 @@ const {
   parseSteps,
   limiterCache,
   removePorts,
+  denyReplayBot,
 } = require('@librechat/api');
 const requireJwtAuth = require('~/server/middleware/requireJwtAuth');
 
@@ -26,7 +27,7 @@ const guestReportLimiter = rateLimit({
 const router = express.Router();
 router.use(requireJwtAuth);
 
-router.post('/', guestReportLimiter, async (req, res) => {
+router.post('/', denyReplayBot, guestReportLimiter, async (req, res) => {
   const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
   if (description.length < 10 || description.length > 2000) {
     return res.status(400).json({ error: 'invalid_description' });

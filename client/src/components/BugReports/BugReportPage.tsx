@@ -36,10 +36,15 @@ function Page({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** One bug report for admins: what was filed, the recorded steps, and Claude's reruns. */
+/** One bug report for admins. Keyed by report, so a run started on one report never shows on another. */
 export default function BugReportPage() {
-  const localize = useLocalize();
   const { reportId = '' } = useParams();
+  return <ReportPage key={reportId} reportId={reportId} />;
+}
+
+/** What was filed, the recorded steps, and Claude's reruns. */
+function ReportPage({ reportId }: { reportId: string }) {
+  const localize = useLocalize();
   const { user } = useAuthContext();
   const isAdmin = user?.role === SystemRoles.ADMIN;
   const { data: report, isLoading } = useIssueReportQuery(reportId, isAdmin);
@@ -74,6 +79,8 @@ export default function BugReportPage() {
   const running = run?.status === 'running';
   const reason = blockedReason(report);
   const earlierRuns = report.runs.filter((item) => item.runId !== run?.runId);
+  // aria-disabled, not disabled: the button keeps keyboard focus when a press starts a run.
+  const unavailable = !!reason || running || start.isLoading;
 
   return (
     <Page>
@@ -112,12 +119,16 @@ export default function BugReportPage() {
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <Button
-                onClick={() =>
+                onClick={() => {
+                  if (unavailable) {
+                    return;
+                  }
                   start.mutate(report.reportId, {
                     onSuccess: ({ runId: newRunId }) => setStartedRunId(newRunId),
-                  })
-                }
-                disabled={!!reason || running || start.isLoading}
+                  });
+                }}
+                aria-disabled={unavailable}
+                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                 aria-describedby={reason ? 'replay-reason' : 'replay-note'}
               >
                 {localize(run && !running ? 'com_ui_replay_rerun_again' : 'com_ui_replay_rerun')}
@@ -132,6 +143,10 @@ export default function BugReportPage() {
                 {localize('com_ui_replay_note')}
               </p>
             )}
+            {/* Always on the page, so the change to "Running" and to the result is announced. */}
+            <p role="status" className="sr-only">
+              {run ? localize(STATUS_KEY[run.status]) : ''}
+            </p>
             {start.isError && (
               <p role="alert" className="text-sm text-red-700 dark:text-red-300">
                 {serverMessage(start.error) ?? localize('com_ui_replay_start_failed')}

@@ -1,5 +1,12 @@
 import { Types } from 'mongoose';
-import { botCookies, cleanupBotData, ensureReplayBot, replayAvailability } from './bot';
+import {
+  botCookies,
+  cleanupBotData,
+  denyReplayBot,
+  ensureReplayBot,
+  REPLAY_BOT_EMAIL,
+  replayAvailability,
+} from './bot';
 import type { ReplayDeps } from './bot';
 
 jest.mock('@librechat/data-schemas', () => ({
@@ -16,6 +23,10 @@ const makeDeps = (existing: { _id: Types.ObjectId } | null = null): ReplayDeps =
   deleteConvos: jest.fn().mockResolvedValue({}),
   deleteUserAgents: jest.fn().mockResolvedValue(undefined),
   deleteAllUserSessions: jest.fn().mockResolvedValue({}),
+  deleteAllUserMemories: jest.fn().mockResolvedValue(0),
+  deleteUserPrompts: jest.fn().mockResolvedValue(undefined),
+  deletePresets: jest.fn().mockResolvedValue({}),
+  deleteSharedLinks: jest.fn().mockResolvedValue({}),
 });
 
 describe('Replay Bot', () => {
@@ -70,6 +81,34 @@ describe('Replay Bot', () => {
     await expect(cleanupBotData(deps, botId.toString())).resolves.toBeUndefined();
     expect(deps.deleteUserAgents).toHaveBeenCalledWith(botId.toString());
     expect(deps.deleteAllUserSessions).toHaveBeenCalledWith(botId.toString());
+  });
+
+  it('cleanup also removes memories, prompts, presets and shared links', async () => {
+    const deps = makeDeps();
+    await cleanupBotData(deps, botId.toString());
+    for (const remove of [
+      deps.deleteAllUserMemories,
+      deps.deleteUserPrompts,
+      deps.deletePresets,
+      deps.deleteSharedLinks,
+    ]) {
+      expect(remove).toHaveBeenCalledWith(botId.toString());
+    }
+  });
+
+  it('denyReplayBot refuses the bot and lets everyone else through', () => {
+    const json = jest.fn();
+    const res = { status: jest.fn().mockReturnValue({ json }) };
+    const next = jest.fn();
+    denyReplayBot({ user: { email: REPLAY_BOT_EMAIL } } as never, res as never, next);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(json).toHaveBeenCalledWith({ message: expect.stringMatching(/Replay Bot/) });
+    expect(next).not.toHaveBeenCalled();
+
+    denyReplayBot({ user: { email: 'student@illinois.edu' } } as never, res as never, next);
+    denyReplayBot({} as never, res as never, next);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(res.status).toHaveBeenCalledTimes(1);
   });
 
   it('availability needs a key and guest login off', () => {

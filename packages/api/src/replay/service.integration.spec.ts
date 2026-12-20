@@ -81,6 +81,10 @@ const makeDeps = (): ReplayDeps => ({
   deleteConvos: jest.fn().mockResolvedValue({}),
   deleteUserAgents: jest.fn().mockResolvedValue(undefined),
   deleteAllUserSessions: jest.fn().mockResolvedValue({}),
+  deleteAllUserMemories: jest.fn().mockResolvedValue(0),
+  deleteUserPrompts: jest.fn().mockResolvedValue(undefined),
+  deletePresets: jest.fn().mockResolvedValue({}),
+  deleteSharedLinks: jest.fn().mockResolvedValue({}),
 });
 
 const setup = (create: jest.Mock) => {

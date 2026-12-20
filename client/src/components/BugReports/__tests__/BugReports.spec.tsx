@@ -10,10 +10,11 @@ const mockStop = jest.fn();
 const mockUser = jest.fn();
 const mockReport = jest.fn();
 const mockRun = jest.fn();
+const mockParams = jest.fn();
 
 jest.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
-  useParams: () => ({ reportId: 'ISS-EK_5CFTRBP' }),
+  useParams: () => mockParams(),
 }));
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string, opts?: object) =>
@@ -38,7 +39,7 @@ jest.mock('~/data-provider', () => ({
     },
   }),
   useIssueReportQuery: () => ({ isLoading: false, data: mockReport() }),
-  useReplayRunQuery: () => ({ data: mockRun() }),
+  useReplayRunQuery: (runId?: string) => ({ data: runId ? mockRun(runId) : undefined }),
   useStartReplayMutation: () => ({ mutate: mockStart, isLoading: false, isError: false }),
   useStopReplayMutation: () => ({ mutate: mockStop, isLoading: false }),
 }));
@@ -85,6 +86,7 @@ beforeEach(() => {
   mockUser.mockReturnValue({ id: 'a1', role: SystemRoles.ADMIN });
   mockReport.mockReturnValue(report());
   mockRun.mockReturnValue(undefined);
+  mockParams.mockReturnValue({ reportId: 'ISS-EK_5CFTRBP' });
 });
 
 describe('Bug reports', () => {
@@ -105,8 +107,48 @@ describe('Bug reports', () => {
     mockReport.mockReturnValue(report({ replay: { available: false, reason: 'no_api_key' } }));
     render(<BugReportPage />);
     const button = screen.getByRole('button', { name: 'com_ui_replay_rerun' });
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAccessibleDescription('com_ui_replay_no_key');
+    fireEvent.click(button);
+    expect(mockStart).not.toHaveBeenCalled();
+  });
+
+  it('rerun stays focusable while it is unavailable, so keyboard focus is not lost', () => {
+    mockReport.mockReturnValue(
+      report({
+        runs: [
+          { runId: 'r1', status: 'running', costUsd: 0, startedAt: '2026-12-20T14:30:00.000Z' },
+        ],
+      }),
+    );
+    mockRun.mockReturnValue(run());
+    render(<BugReportPage />);
+    const button = screen.getByRole('button', { name: 'com_ui_replay_rerun' });
+    expect(button).not.toBeDisabled();
+    button.focus();
+    expect(button).toHaveFocus();
+  });
+
+  it('the status region is on the page before a run starts, so the start is announced', () => {
+    render(<BugReportPage />);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it("opening another report does not show the previous report's run", () => {
+    mockStart.mockImplementation((_id, { onSuccess }) => onSuccess({ runId: 'r9' }));
+    mockRun.mockImplementation((id: string) => (id === 'r9' ? run({ runId: 'r9' }) : undefined));
+    const { rerender } = render(<BugReportPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_replay_rerun' }));
+    expect(screen.getByRole('button', { name: 'com_ui_replay_stop' })).toBeInTheDocument();
+
+    mockParams.mockReturnValue({ reportId: 'ISS-OTHER_0001' });
+    mockReport.mockReturnValue(report({ reportId: 'ISS-OTHER_0001' }));
+    rerender(<BugReportPage />);
+    expect(screen.queryByRole('button', { name: 'com_ui_replay_stop' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'com_ui_replay_rerun' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('a running run shows its state, the last action and a Stop button', () => {
@@ -121,7 +163,10 @@ describe('Bug reports', () => {
     render(<BugReportPage />);
     expect(screen.getByRole('status')).toHaveTextContent('com_ui_replay_status_running');
     expect(screen.getAllByText('Clicked button “Save”').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'com_ui_replay_rerun' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'com_ui_replay_rerun' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_replay_stop' }));
     expect(mockStop).toHaveBeenCalledWith('r1');
   });
@@ -144,7 +189,11 @@ describe('Bug reports', () => {
       }),
     );
     rerender(<BugReportPage />);
-    expect(screen.getByRole('heading', { name: 'com_ui_replay_status_reproduced' })).toHaveFocus();
+    const heading = screen.getByRole('heading', { name: 'com_ui_replay_status_reproduced' });
+    expect(heading).toHaveFocus();
+    // The focused heading must show a focus ring, not hide it.
+    expect(heading).toHaveClass('focus:ring-2');
+    expect(heading).not.toHaveClass('focus:outline-none');
     expect(screen.getByText('PATCH → 500')).toBeInTheDocument();
   });
 

@@ -1,4 +1,5 @@
 import { logger } from '@librechat/data-schemas';
+import type { NextFunction, Request, Response } from 'express';
 import type { TReplayAvailability } from 'librechat-data-provider';
 import type { ReplayCookie } from './driver';
 import { isEnabled } from '~/utils/common';
@@ -14,6 +15,10 @@ export type ReplayDeps = {
   deleteConvos: (user: string, filter: Record<string, unknown>) => Promise<unknown>;
   deleteUserAgents: (userId: string) => Promise<void>;
   deleteAllUserSessions: (userId: string) => Promise<unknown>;
+  deleteAllUserMemories: (userId: string) => Promise<unknown>;
+  deleteUserPrompts: (userId: string) => Promise<unknown>;
+  deletePresets: (userId: string) => Promise<unknown>;
+  deleteSharedLinks: (userId: string) => Promise<unknown>;
 };
 
 export const REPLAY_BOT_EMAIL = 'replay-bot@gieschat.invalid';
@@ -69,6 +74,10 @@ export async function cleanupBotData(deps: ReplayDeps, userId: string): Promise<
     ['conversations', () => deps.deleteConvos(userId, {})],
     ['agents', () => deps.deleteUserAgents(userId)],
     ['sessions', () => deps.deleteAllUserSessions(userId)],
+    ['memories', () => deps.deleteAllUserMemories(userId)],
+    ['prompts', () => deps.deleteUserPrompts(userId)],
+    ['presets', () => deps.deletePresets(userId)],
+    ['shared links', () => deps.deleteSharedLinks(userId)],
   ];
   for (const [what, run] of steps) {
     try {
@@ -78,6 +87,19 @@ export async function cleanupBotData(deps: ReplayDeps, userId: string): Promise<
       logger.warn(`[replay] could not clean up the bot's ${what}`, error);
     }
   }
+}
+
+/**
+ * Route guard for actions that reach other people or the outside world (filing a report, inviting
+ * or handing an agent to someone). A report's steps end with the student filing it, so a rerun
+ * would otherwise file a new one; this holds even if Claude ignores the prompt.
+ */
+export function denyReplayBot(req: Request, res: Response, next: NextFunction): void {
+  if ((req.user as { email?: string } | undefined)?.email === REPLAY_BOT_EMAIL) {
+    res.status(403).json({ message: 'The Replay Bot cannot do this.' });
+    return;
+  }
+  next();
 }
 
 /** Rerun needs a Claude key, and can't work while refresh signs everyone in as the guest. */
