@@ -1,0 +1,75 @@
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { TReportStep, TSubmitIssueRequest } from 'librechat-data-provider';
+import ReportIssueDialog from '../ReportIssueDialog';
+
+const at = '2026-12-20T09:00:00.000Z';
+const threeSteps: TReportStep[] = [
+  { at, kind: 'page', path: '/admin' },
+  { at, kind: 'click', role: 'button', name: 'Edit agent' },
+  { at, kind: 'api', method: 'PATCH', path: '/api/agents/a1', status: 500, ms: 2140 },
+];
+
+const mockReadSteps = jest.fn<TReportStep[], []>();
+const mockMutate = jest.fn();
+const mockReset = jest.fn();
+
+jest.mock('recoil', () => ({
+  ...jest.requireActual('recoil'),
+  useRecoilValue: () => null,
+}));
+jest.mock('~/store', () => ({ __esModule: true, default: { embed: 'embed' } }));
+jest.mock('~/hooks', () => ({
+  useLocalize: () => (key: string, opts?: object) =>
+    opts ? `${key} ${JSON.stringify(opts)}` : key,
+}));
+jest.mock('~/utils/steps', () => ({ readSteps: () => mockReadSteps() }));
+jest.mock('~/data-provider', () => ({
+  useSubmitIssueMutation: () => ({
+    mutate: mockMutate,
+    reset: mockReset,
+    isLoading: false,
+    isError: false,
+  }),
+}));
+
+const fileReport = () => {
+  render(<ReportIssueDialog />);
+  fireEvent.click(screen.getByRole('button', { name: 'com_ui_report_issue' }));
+  fireEvent.change(screen.getByLabelText('com_ui_report_what_happened'), {
+    target: { value: 'The agent editor refused my changes twice.' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'com_ui_report_submit' }));
+};
+
+beforeEach(() => {
+  mockMutate.mockImplementation(
+    (_payload: TSubmitIssueRequest, options: { onSuccess: (data: unknown) => void }) =>
+      options.onSuccess({ reportId: 'ISS-1', diagnosis: 'd', confidence: 'low', evidenceCount: 0 }),
+  );
+});
+
+describe('ReportIssueDialog step log', () => {
+  it('sends the step log with the report', () => {
+    mockReadSteps.mockReturnValue(threeSteps);
+    fileReport();
+
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+    expect(mockMutate.mock.calls[0][0].steps).toEqual(threeSteps);
+  });
+
+  it('shows how many steps were sent', () => {
+    mockReadSteps.mockReturnValue(threeSteps);
+    fileReport();
+
+    expect(screen.getByText('com_ui_report_steps_sent {"count":3}')).toBeInTheDocument();
+  });
+
+  it('hides the count when no steps were sent', () => {
+    mockReadSteps.mockReturnValue([]);
+    fileReport();
+
+    expect(screen.getByText('com_ui_report_received')).toBeInTheDocument();
+    expect(screen.queryByText(/com_ui_report_steps_sent/)).not.toBeInTheDocument();
+  });
+});

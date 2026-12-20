@@ -4,6 +4,7 @@ import { Bug, LoaderCircle } from 'lucide-react';
 import { OGDialog, OGDialogContent, OGDialogHeader, OGDialogTitle } from '@librechat/client';
 import { useSubmitIssueMutation } from '~/data-provider';
 import { useLocalize } from '~/hooks';
+import { readSteps } from '~/utils/steps';
 import { cn } from '~/utils';
 import store from '~/store';
 
@@ -18,6 +19,7 @@ export default function ReportIssueDialog({ className }: { className?: string })
     diagnosis: string;
     confidence: string;
   } | null>(null);
+  const [stepsSent, setStepsSent] = useState(0);
   const submit = useSubmitIssueMutation();
   const resetSubmit = submit.reset;
 
@@ -25,6 +27,7 @@ export default function ReportIssueDialog({ className }: { className?: string })
     if (!open) {
       setDescription('');
       setResult(null);
+      setStepsSent(0);
       resetSubmit();
     }
   }, [open, resetSubmit]);
@@ -41,6 +44,7 @@ export default function ReportIssueDialog({ className }: { className?: string })
     if (cannotSubmit) {
       return;
     }
+    const steps = readSteps();
     submit.mutate(
       {
         description: description.trim(),
@@ -48,8 +52,14 @@ export default function ReportIssueDialog({ className }: { className?: string })
         userAgent: navigator.userAgent,
         occurredAt: new Date().toISOString(),
         embed: embed != null ? true : undefined,
+        steps,
       },
-      { onSuccess: (data) => setResult(data) },
+      {
+        onSuccess: (data) => {
+          setResult(data);
+          setStepsSent(steps.length);
+        },
+      },
     );
   };
 
@@ -82,6 +92,11 @@ export default function ReportIssueDialog({ className }: { className?: string })
                 <p className="mt-1 text-text-secondary">
                   {localize('com_ui_report_reference', { reportId: result.reportId })}
                 </p>
+                {stepsSent > 0 && (
+                  <p className="mt-1 text-text-secondary">
+                    {localize('com_ui_report_steps_sent', { count: stepsSent })}
+                  </p>
+                )}
               </div>
               <div>
                 <p className="font-semibold">
