@@ -296,6 +296,22 @@ describe('replay service', () => {
     });
   });
 
+  it('through a proxy such as Microsoft Foundry, leaves out server-side fallbacks', async () => {
+    const create = jest.fn().mockResolvedValue(message([]));
+    const service = createReplayService({
+      ...makeDeps(),
+      env: { ...env, ANTHROPIC_REVERSE_PROXY: 'https://example.services.ai.azure.com/anthropic' },
+      client: { beta: { messages: { create } } } as never,
+      openBrowser: (async () => makeBrowser()) as never,
+    });
+    const { runId } = await service.start('ISS-STEPS_0001', admin);
+    await finished(runId);
+    const [params] = create.mock.calls[0];
+    expect(params.fallbacks).toBeUndefined();
+    expect(params.betas).toBeUndefined();
+    expect(params.output_config).toEqual({ effort: 'high' });
+  });
+
   it('sends the model, effort, fallbacks and cache settings, and the report as data', async () => {
     const create = jest.fn().mockResolvedValue(message([]));
     const { service } = setup(create);

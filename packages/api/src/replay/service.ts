@@ -148,6 +148,8 @@ export type ReplayService = {
 export function createReplayService(deps: ReplayServiceDeps): ReplayService {
   const env = deps.env ?? process.env;
   const appUrl = env.REPLAY_APP_URL || `http://localhost:${env.PORT || 3080}`;
+  /** GiesChat reaches Claude through Microsoft Foundry when ANTHROPIC_REVERSE_PROXY is set, like its chat. */
+  const viaProxy = !!env.ANTHROPIC_REVERSE_PROXY;
   const openBrowser = deps.openBrowser ?? ((opts) => ReplayBrowser.open(opts));
   let client = deps.client;
   // ponytail: one run per process; across several app instances the DB "running" check is the guard
@@ -200,7 +202,12 @@ export function createReplayService(deps: ReplayServiceDeps): ReplayService {
         startedAt: now,
       });
       claim.runId = run._id.toString();
-      client = client ?? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+      client =
+        client ??
+        new Anthropic({
+          apiKey: env.ANTHROPIC_API_KEY,
+          baseURL: env.ANTHROPIC_REVERSE_PROXY || undefined,
+        });
       void execute(claim, report, client).catch((error) =>
         logger.error('[replay] run crashed', error),
       );
@@ -279,8 +286,10 @@ export function createReplayService(deps: ReplayServiceDeps): ReplayService {
             model: 'claude-opus-5-5',
             max_tokens: 16000,
             output_config: { effort: 'high' },
-            betas: ['server-side-fallback-2026-07-01'],
-            fallbacks: 'default',
+            // Server-side fallbacks exist on the Claude API only; Foundry and other proxies reject them.
+            ...(viaProxy
+              ? {}
+              : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
             cache_control: { type: 'ephemeral' },
             system,
             tools,

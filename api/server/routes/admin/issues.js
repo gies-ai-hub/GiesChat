@@ -3,6 +3,7 @@ const { listIssueReports, getIssueReport } = require('@librechat/api');
 const { SystemCapabilities, logger } = require('@librechat/data-schemas');
 const { requireCapability } = require('~/server/middleware/roles/capabilities');
 const { requireJwtAuth } = require('~/server/middleware');
+const { replays } = require('./replays');
 
 const router = express.Router();
 const REPORT_ID = /^ISS-[A-Z0-9_]{4,20}$/i;
@@ -24,8 +25,7 @@ router.get('/:reportId', async (req, res) => {
     return res.status(400).json({ message: 'Invalid report id' });
   }
   try {
-    // ponytail: replaced by the replay service's availability in the replay routes task
-    const report = await getIssueReport(reportId, { available: false });
+    const report = await getIssueReport(reportId, replays.availability());
     if (!report) {
       return res.status(404).json({ message: 'Report not found' });
     }
