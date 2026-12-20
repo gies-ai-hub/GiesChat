@@ -24,3 +24,52 @@ export type TSubmitIssueResponse = {
   confidence: 'low' | 'medium' | 'high';
   evidenceCount: number;
 };
+
+export type TReplayStatus = 'running' | 'reproduced' | 'not_reproduced' | 'stopped' | 'failed';
+
+export type TReplayStepResult = 'done' | 'failed_again' | 'passed_now' | 'not_reached';
+
+/** One rerun of a bug report by Claude, as the admin live view polls it. */
+export type TReplayRun = {
+  runId: string;
+  reportId: string;
+  status: TReplayStatus;
+  actions: { at: string; text: string }[];
+  steps: { index: number; result: TReplayStepResult; note: string }[];
+  /** Latest frame of the replay browser, JPEG base64. */
+  screenshot?: string;
+  verdict?: { reproduced: boolean; summary: string; evidence: string };
+  error?: string;
+  costUsd: number;
+  startedAt: string;
+  finishedAt?: string;
+};
+
+export type TReplayRunSummary = Pick<
+  TReplayRun,
+  'runId' | 'status' | 'costUsd' | 'startedAt' | 'finishedAt'
+>;
+
+export type TReplayAvailability = { available: boolean; reason?: 'no_api_key' | 'guest_login' };
+
+export type TIssueReportSummary = {
+  reportId: string;
+  description: string;
+  route?: string;
+  createdAt: string;
+  stepCount: number;
+  failedCalls: number;
+  lastRunStatus?: TReplayStatus;
+};
+
+export type TIssueReportsResponse = { reports: TIssueReportSummary[] };
+
+export type TIssueReportDetail = TIssueReportSummary & {
+  userAgent?: string;
+  diagnosis: string;
+  confidence: 'low' | 'medium' | 'high';
+  githubIssueUrl?: string;
+  steps: TReportStep[];
+  runs: TReplayRunSummary[];
+  replay: TReplayAvailability;
+};

@@ -38,4 +38,5 @@ export { default as systemGrantSchema } from './systemGrant';
 export { default as auditLogSchema } from './auditLog';
 export { default as configSchema } from './config';
 export { default as issueReportSchema } from './issueReport';
+export { default as replayRunSchema } from './replayRun';
 export { default as replyReviewSchema } from './replyReview';

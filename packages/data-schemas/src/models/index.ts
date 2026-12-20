@@ -43,6 +43,7 @@ import { createRoleModel } from './role';
 import { createFileModel } from './file';
 import { createKeyModel } from './key';
 import { createIssueReportModel } from './issueReport';
+import { createReplayRunModel } from './replayRun';
 import { createReplyReviewModel } from './replyReview';
 
 /**
@@ -92,6 +93,7 @@ export function createModels(mongoose: typeof import('mongoose')): {
   Group: ReturnType<typeof createGroupModel>;
   Config: ReturnType<typeof createConfigModel>;
   IssueReport: ReturnType<typeof createIssueReportModel>;
+  ReplayRun: ReturnType<typeof createReplayRunModel>;
   ReplyReview: ReturnType<typeof createReplyReviewModel>;
 } {
   return {
@@ -138,6 +140,7 @@ export function createModels(mongoose: typeof import('mongoose')): {
     Group: createGroupModel(mongoose),
     Config: createConfigModel(mongoose),
     IssueReport: createIssueReportModel(mongoose),
+    ReplayRun: createReplayRunModel(mongoose),
     ReplyReview: createReplyReviewModel(mongoose),
   };
 }
