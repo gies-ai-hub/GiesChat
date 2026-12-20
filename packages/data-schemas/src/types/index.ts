@@ -20,6 +20,7 @@ export * from './room';
 export * from './issueReport';
 export * from './replayRun';
 export * from './replyReview';
+export * from './update';
 export * from './role';
 export * from './action';
 export * from './assistant';

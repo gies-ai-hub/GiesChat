@@ -8,6 +8,7 @@ const {
   renderUpdate,
   greetingName,
   assertSendable,
+  deliver,
 } = require('../send-update');
 
 const update = {
@@ -38,7 +39,7 @@ beforeAll(async () => {
   await mongoose.connect(mongod.getUri());
   models = createModels(mongoose);
   const { User, SystemGrant, Agent } = models;
-  const [prof, , ortiz, visitor, tester, lee, park, kim] = await User.create([
+  const [prof, , ortiz, visitor, tester, lee, park, kim, nguyen] = await User.create([
     { email: 'mchen@illinois.edu', name: 'Maria Chen', provider: 'openid', role: 'USER' },
     { email: 'admin@illinois.edu', name: 'Admin', provider: 'openid', role: 'ADMIN' },
     { email: 'sortiz2@illinois.edu', name: 'Sam Ortiz', provider: 'openid', role: 'USER' },
@@ -47,6 +48,7 @@ beforeAll(async () => {
     { email: 'jlee@illinois.edu', name: 'June Lee', provider: 'openid', role: 'USER' },
     { email: 'apark@illinois.edu', name: 'Ana Park', provider: 'openid', role: 'USER' },
     { email: 'rkim@illinois.edu', name: 'Ray Kim', provider: 'openid', role: 'USER' },
+    { email: 'mnguyen@illinois.edu', name: 'Mai Nguyen', provider: 'openid', role: 'USER' },
   ]);
   const agent = { provider: 'Azure OpenAI', model: 'gpt-6-luna' };
   await Agent.create([
@@ -56,6 +58,7 @@ beforeAll(async () => {
       name: 'Case Coach',
       author: lee._id,
       createdVia: 'dashboard',
+      coOwners: [nguyen._id],
       coAdmins: [park._id],
       collaborators: [ortiz._id, visitor._id],
     },
@@ -81,6 +84,7 @@ describe('findRecipients', () => {
       'apark@illinois.edu',
       'jlee@illinois.edu',
       'mchen@illinois.edu',
+      'mnguyen@illinois.edu',
       'sortiz2@illinois.edu',
     ]);
   });
@@ -92,6 +96,7 @@ describe('findRecipients', () => {
       'apark@illinois.edu',
       'jlee@illinois.edu',
       'mchen@illinois.edu',
+      'mnguyen@illinois.edu',
       'rkim@illinois.edu',
       'sortiz2@illinois.edu',
     ]);
@@ -232,5 +237,163 @@ describe('assertSendable', () => {
       /does not match the 31/,
     );
     expect(() => assertSendable(update, { audience: 'all', confirm: 31, count: 31 })).not.toThrow();
+  });
+
+  it('lets a faculty send widen to everyone, once', () => {
+    const faculty = {
+      ...update,
+      sent: { at: '2026-10-25T15:00:00.000Z', count: 11, audience: 'faculty' },
+    };
+    expect(() =>
+      assertSendable(faculty, { audience: 'all', confirm: 31, count: 31 }),
+    ).not.toThrow();
+    const everyone = { ...faculty, sent: { ...faculty.sent, audience: 'all', count: 31 } };
+    expect(() => assertSendable(everyone, { audience: 'all', confirm: 31, count: 31 })).toThrow(
+      /already went to 31/,
+    );
+  });
+});
+
+describe('five changes per email', () => {
+  const base = 'https://gieschat.azurewebsites.net';
+  const changes = (count) =>
+    Array.from({ length: count }, (_, i) => ({ title: `Change ${i + 1}`, body: `Body ${i + 1}` }));
+  const nine = { ...update, post: 'blog/2026-10.html', changes: changes(9) };
+
+  it('shows the first five and links the post that lists all of them', () => {
+    const payload = buildPayload(nine, 'faculty', base);
+    expect(payload.changes.map((change) => change.title)).toEqual(
+      changes(5).map((change) => change.title),
+    );
+    expect(payload.changes.map((change) => change.wide)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(payload.more).toEqual({
+      text: 'Plus 4 more changes.',
+      link: 'See all 9 in Announcements',
+      url: `${base}/docs/blog/2026-10.html`,
+    });
+    const html = renderUpdate(payload);
+    expect(html).toContain('Plus 4 more changes.');
+    expect(html).toContain('See all 9 in Announcements');
+    expect(html).not.toContain('Change 6');
+  });
+
+  it('says "change" for one more, falls back to Announcements, and adds nothing at five', () => {
+    const six = buildPayload({ ...update, changes: changes(6) }, 'all', base);
+    expect(six.more).toEqual({
+      text: 'Plus 1 more change.',
+      link: 'See all 6 in Announcements',
+      url: `${base}/docs/blog/product.html`,
+    });
+    const five = buildPayload({ ...update, changes: changes(5) }, 'all', base);
+    expect(five.more).toBeNull();
+    expect(renderUpdate(five)).not.toContain('in Announcements');
+  });
+
+  it('attaches pictures only for the changes it shows', () => {
+    const image = { src: 'updates/2026-11/websites.png', alt: 'Saved websites', width: 600 };
+    const hiddenPicture = changes(7).map((change, i) => (i === 6 ? { ...change, image } : change));
+    expect(inlineImages({ ...update, clip: undefined, changes: hiddenPicture })).toEqual([]);
+    const payload = buildPayload({ ...update, changes: hiddenPicture }, 'all', base);
+    expect(payload.changes.map((change) => change.wide)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it('refuses more than five changes without a post, and any TODO left in', () => {
+    const counts = { audience: 'faculty', confirm: 6, count: 6 };
+    expect(() => assertSendable({ ...update, changes: changes(6) }, counts)).toThrow(
+      /has 6 changes and the email shows 5/,
+    );
+    expect(() => assertSendable(nine, counts)).not.toThrow();
+    expect(() => assertSendable({ ...update, headline: 'TODO' }, counts)).toThrow(/TODO/);
+  });
+
+  it('lets --retry-failed past a finished send', () => {
+    const sent = {
+      ...update,
+      sent: { at: '2026-12-20T15:00:00.000Z', count: 5, audience: 'faculty' },
+    };
+    const counts = { audience: 'faculty', confirm: 6, count: 6 };
+    expect(() => assertSendable(sent, counts)).toThrow(/--retry-failed/);
+    expect(() => assertSendable(sent, { ...counts, retry: true })).not.toThrow();
+  });
+});
+
+describe('deliver', () => {
+  const quiet = { gap: 0, log: () => {} };
+
+  it('logs each person, resumes past the sent, retries only the failures, and clears the announced items', async () => {
+    const { PendingUpdate, UpdateSend } = models;
+    const [grok, icons] = await PendingUpdate.create([
+      { title: 'Grok 4.7', body: 'A new model.', commit: '4c95418b2' },
+      { title: 'Pick an icon', body: 'Four drawn icons.', commit: '4518073ae' },
+      { title: 'Shipped after the draft', body: 'Waits for the next email.' },
+    ]);
+    const queued = {
+      ...update,
+      id: 'deliver-1',
+      pendingIds: [String(grok._id), String(icons._id)],
+    };
+
+    const throttled = jest.fn(async (person) => {
+      if (person.email === 'apark@illinois.edu') {
+        throw new Error('429 throttled');
+      }
+    });
+    const first = await deliver(models, queued, { audience: 'faculty', send: throttled, ...quiet });
+    expect(throttled).toHaveBeenCalledTimes(6);
+    expect(first).toMatchObject({ count: 5, total: 6, failed: ['apark@illinois.edu'], removed: 2 });
+    expect(await PendingUpdate.find().lean()).toEqual([
+      expect.objectContaining({ title: 'Shipped after the draft' }),
+    ]);
+    const failedRow = await UpdateSend.findOne({ updateId: 'deliver-1', status: 'failed' }).lean();
+    expect(failedRow).toMatchObject({ email: 'apark@illinois.edu', error: '429 throttled' });
+
+    const resumed = jest.fn(async () => {});
+    await deliver(models, queued, { audience: 'faculty', send: resumed, retry: true, ...quiet });
+    expect(resumed.mock.calls.map(([person]) => person.email)).toEqual(['apark@illinois.edu']);
+    const fixed = await UpdateSend.findOne({
+      updateId: 'deliver-1',
+      email: 'apark@illinois.edu',
+    }).lean();
+    expect(fixed.status).toBe('sent');
+    expect(fixed.error).toBeUndefined();
+
+    const again = jest.fn(async () => {});
+    const rerun = await deliver(models, queued, { audience: 'faculty', send: again, ...quiet });
+    expect(again).not.toHaveBeenCalled();
+    expect(rerun).toMatchObject({ count: 6, failed: [] });
+    expect(await UpdateSend.countDocuments({ updateId: 'deliver-1' })).toBe(6);
+  });
+
+  it('counts --already-sent people as sent without mailing them', async () => {
+    const send = jest.fn(async () => {});
+    const result = await deliver(
+      models,
+      { ...update, id: 'deliver-2' },
+      {
+        audience: 'faculty',
+        already: ['MCHEN@illinois.edu', 'jlee@illinois.edu'],
+        send,
+        ...quiet,
+      },
+    );
+    expect(send.mock.calls.map(([person]) => person.email).sort()).toEqual([
+      'admin@illinois.edu',
+      'apark@illinois.edu',
+      'mnguyen@illinois.edu',
+      'sortiz2@illinois.edu',
+    ]);
+    expect(result).toMatchObject({ count: 6, removed: 0 });
   });
 });
