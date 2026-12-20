@@ -1,5 +1,11 @@
 const express = require('express');
-const { generateCheckAccess } = require('@librechat/api');
+const rateLimit = require('express-rate-limit');
+const {
+  limiterCache,
+  AgentIconError,
+  generateAgentIcons,
+  generateCheckAccess,
+} = require('@librechat/api');
 const { PermissionTypes, Permissions, PermissionBits } = require('librechat-data-provider');
 const { requireJwtAuth, configMiddleware, canAccessAgentResource } = require('~/server/middleware');
 const v1 = require('~/server/controllers/agents/v1');
@@ -20,6 +26,18 @@ const checkAgentCreate = generateCheckAccess({
   permissions: [Permissions.USE, Permissions.CREATE],
   getRoleByName,
 });
+
+/** Each icon is a paid FLUX call, so one person gets 10 every 10 minutes. */
+const iconLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  keyGenerator: (req) => req.user.id,
+  store: limiterCache('agent_icon_limiter'),
+  handler: (req, res) => res.status(429).json({ reason: 'limit' }),
+});
+
+const ICON_STATUS = { busy: 503, blocked: 422, failed: 502 };
+const ICON_CHOICES = 4;
 
 router.use(requireJwtAuth);
 
@@ -47,6 +65,32 @@ router.get('/categories', v1.getAgentCategories);
  * @returns {Agent} 201 - Success response - application/json
  */
 router.post('/', checkAgentCreate, v1.createAgent);
+
+/**
+ * Draws an icon from the builder's name and description. Writes nothing: the builder
+ * previews it and Save uploads it like any other avatar.
+ * @route POST /agents/icon
+ * @returns {{ image: string }} 200 - a base64 PNG; failures answer `{ reason }`
+ */
+router.post('/icon', checkAgentCreate, iconLimiter, async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.slice(0, 256) : '';
+  const description =
+    typeof req.body?.description === 'string' ? req.body.description.slice(0, 512) : '';
+  if (!name.trim()) {
+    return res.status(400).json({ reason: 'name' });
+  }
+  const gone = new AbortController();
+  res.on('close', () => !res.writableEnded && gone.abort());
+  try {
+    const images = await generateAgentIcons({ name, description }, ICON_CHOICES, {
+      signal: gone.signal,
+    });
+    res.json({ images: images.map((image) => image.toString('base64')) });
+  } catch (error) {
+    const reason = error instanceof AgentIconError ? error.reason : 'failed';
+    res.status(ICON_STATUS[reason]).json({ reason });
+  }
+});
 
 /**
  * Retrieves basic agent information (VIEW permission required).

@@ -42,8 +42,6 @@ const {
   grantPermission,
 } = require('~/server/services/PermissionService');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
-const { resizeAvatar } = require('~/server/services/Files/images/avatar');
-const { getFileStrategy } = require('~/server/utils/getFileStrategy');
 const { filterFile } = require('~/server/services/Files/process');
 const { getCachedTools } = require('~/server/services/Config');
 const {
@@ -52,6 +50,7 @@ const {
   userCanUseMCPServers,
 } = require('~/server/services/MCP');
 const { attachOwnerContacts } = require('~/server/services/Agents/ownerContact');
+const { storeAgentAvatar, scheduleMissingIcon } = require('~/server/services/Agents/icon');
 const { hasCapability } = require('~/server/middleware/roles/capabilities');
 const { getMCPServersRegistry } = require('~/config');
 const { getLogStores } = require('~/cache');
@@ -502,6 +501,7 @@ const createAgentHandler = async (req, res) => {
       );
     }
 
+    scheduleMissingIcon(req.user, agent);
     res.status(201).json(agent);
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -1211,25 +1211,12 @@ const uploadAgentAvatarHandler = async (req, res) => {
     }
 
     const buffer = await fs.readFile(req.file.path);
-    const fileStrategy = getFileStrategy(appConfig, { isAvatar: true });
-    const resizedBuffer = await resizeAvatar({
-      userId: req.user.id,
-      input: buffer,
-    });
-
-    const { processAvatar } = getStrategyFunctions(fileStrategy);
-    const avatarUrl = await processAvatar({
-      buffer: resizedBuffer,
-      userId: req.user.id,
-      manual: 'false',
+    const image = await storeAgentAvatar({
+      user: req.user,
+      appConfig,
       agentId: agent_id,
-      tenantId: req.user.tenantId,
+      buffer,
     });
-
-    const image = {
-      filepath: avatarUrl,
-      source: fileStrategy,
-    };
 
     let _avatar = existingAgent.avatar;
 

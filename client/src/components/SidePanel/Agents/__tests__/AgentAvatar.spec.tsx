@@ -2,21 +2,29 @@
  * @jest-environment jsdom
  */
 /* eslint-disable i18next/no-literal-string */
-import { render, fireEvent } from '@testing-library/react';
+import { render, fireEvent, waitFor } from '@testing-library/react';
 import { FormProvider, useForm, type UseFormReturn } from 'react-hook-form';
 import type { AgentForm } from '~/common';
 import AgentAvatar from '../AgentAvatar';
 
 jest.mock('@librechat/client', () => ({
+  Spinner: () => null,
   useToastContext: () => ({
     showToast: jest.fn(),
   }),
 }));
 
+type IconCallbacks = {
+  onSuccess: (data: { images: string[] }) => void;
+  onError: (e: unknown) => void;
+};
+const mockMutate = jest.fn();
+
 jest.mock('~/data-provider', () => ({
   useGetFileConfig: () => ({
     data: { avatarSizeLimit: 1024 * 1024 },
   }),
+  useGenerateAgentIconMutation: () => ({ isLoading: false, mutate: mockMutate }),
 }));
 
 jest.mock('~/hooks', () => ({
@@ -26,10 +34,51 @@ jest.mock('~/hooks', () => ({
 jest.mock('../Images', () => ({
   AgentAvatarRender: () => <div data-testid="avatar-render" />,
   NoImage: () => <div data-testid="no-avatar" />,
-  AvatarMenu: ({ onReset }: { onReset: () => void }) => (
-    <button type="button" data-testid="reset-avatar" onClick={onReset}>
-      Reset
-    </button>
+  AvatarMenu: ({
+    onReset,
+    onGenerate,
+    generateLabel,
+  }: {
+    onReset: () => void;
+    onGenerate: () => void;
+    generateLabel: string;
+  }) => (
+    <>
+      <button type="button" data-testid="reset-avatar" onClick={onReset}>
+        Reset
+      </button>
+      <button type="button" data-testid="generate-avatar" onClick={onGenerate}>
+        {generateLabel}
+      </button>
+    </>
+  ),
+}));
+
+type ChoicesProps = {
+  images: string[];
+  status: { text: string };
+  onUse: (image: string) => void;
+  onMore: () => void;
+  onClose: () => void;
+};
+
+jest.mock('../IconChoices', () => ({
+  __esModule: true,
+  default: ({ images, status, onUse, onMore, onClose }: ChoicesProps) => (
+    <div data-testid="icon-choices">
+      {images.map((image, index) => (
+        <button key={image} type="button" onClick={() => onUse(image)}>
+          use {index + 1}
+        </button>
+      ))}
+      <button type="button" onClick={onMore}>
+        more
+      </button>
+      <button type="button" onClick={onClose}>
+        cancel
+      </button>
+      <p data-testid="choices-status">{status.text}</p>
+    </div>
   ),
 }));
 
@@ -102,5 +151,90 @@ describe('AgentAvatar reset menu', () => {
     expect(methodsRef.getValues('avatar_preview')).toBe('');
     expect(methodsRef.getValues('avatar_file')).toBeNull();
     expect(methodsRef.getValues('avatar_action')).toBe('reset');
+  });
+});
+
+describe('AgentAvatar generate icon', () => {
+  const FIRST = 'iVBORw0KGgo=';
+  const SECOND = 'iVBORw0KGgoAAAA=';
+  let methods: UseFormReturn<AgentForm> | undefined;
+
+  const renderAvatar = (name: string) => {
+    const Wrapper = () => {
+      methods = useForm<AgentForm>({
+        defaultValues: { ...defaultFormValues, name, description: 'Bond pricing' },
+      });
+      return (
+        <FormProvider {...methods}>
+          <input {...methods.register('name')} aria-label="name" />
+          <AgentAvatar avatar={null} />
+        </FormProvider>
+      );
+    };
+    return render(<Wrapper />);
+  };
+
+  beforeEach(() => mockMutate.mockReset());
+
+  it('asks for a name and sends nothing when the name is empty', async () => {
+    const { getByTestId, getByLabelText } = renderAvatar('');
+    fireEvent.click(getByTestId('generate-avatar'));
+    await waitFor(() =>
+      expect(methods?.getFieldState('name').error?.message).toBe('com_ui_generate_icon_name_first'),
+    );
+    expect(getByLabelText('name')).toHaveFocus();
+    expect(mockMutate).not.toHaveBeenCalled();
+  });
+
+  it('opens the choices and previews the one picked', async () => {
+    mockMutate.mockImplementation((_vars, { onSuccess }: IconCallbacks) =>
+      onSuccess({ images: [FIRST, SECOND] }),
+    );
+    const { getByTestId, getByRole, getByText, queryByTestId } = renderAvatar('FIN 221 Coach');
+    fireEvent.click(getByTestId('generate-avatar'));
+    expect(mockMutate.mock.calls[0][0]).toEqual({
+      name: 'FIN 221 Coach',
+      description: 'Bond pricing',
+    });
+    expect(getByTestId('icon-choices')).toBeInTheDocument();
+    expect(methods?.getValues('avatar_preview')).toBe('');
+
+    fireEvent.click(getByText('use 2'));
+    await waitFor(() =>
+      expect(methods?.getValues('avatar_preview')).toBe(`data:image/png;base64,${SECOND}`),
+    );
+    expect(methods?.getValues('avatar_action')).toBe('upload');
+    expect(queryByTestId('icon-choices')).not.toBeInTheDocument();
+    expect(getByRole('status')).toHaveTextContent('com_ui_generate_icon_ready');
+    expect(getByTestId('generate-avatar')).toHaveTextContent('com_ui_generate_icon_again');
+  });
+
+  it('reopens the same choices without drawing again, and draws more on request', () => {
+    mockMutate.mockImplementation((_vars, { onSuccess }: IconCallbacks) =>
+      onSuccess({ images: [FIRST, SECOND] }),
+    );
+    const { getByTestId, getByText, queryByTestId } = renderAvatar('FIN 221 Coach');
+    fireEvent.click(getByTestId('generate-avatar'));
+    fireEvent.click(getByText('cancel'));
+    expect(queryByTestId('icon-choices')).not.toBeInTheDocument();
+    expect(methods?.getValues('avatar_preview')).toBe('');
+
+    fireEvent.click(getByTestId('generate-avatar'));
+    expect(getByTestId('icon-choices')).toBeInTheDocument();
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(getByText('more'));
+    expect(mockMutate).toHaveBeenCalledTimes(2);
+    expect(getByTestId('choices-status')).toHaveTextContent('com_ui_generate_icon_new');
+  });
+
+  it('names the problem in the status line when the server refuses', () => {
+    mockMutate.mockImplementation((_vars, { onError }: IconCallbacks) =>
+      onError({ response: { data: { reason: 'blocked' } } }),
+    );
+    const { getByTestId, getByRole } = renderAvatar('FIN 221 Coach');
+    fireEvent.click(getByTestId('generate-avatar'));
+    expect(getByRole('status')).toHaveTextContent('com_ui_generate_icon_blocked');
+    expect(methods?.getValues('avatar_preview')).toBe('');
   });
 });

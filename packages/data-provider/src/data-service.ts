@@ -847,6 +847,9 @@ export const uploadAgentAvatar = (data: m.AgentAvatarVariables): Promise<a.Agent
   );
 };
 
+export const generateAgentIcon = (data: m.AgentIconVariables): Promise<m.AgentIconResponse> =>
+  request.post(endpoints.agents({ path: 'icon' }), data);
+
 export const getFileDownload = async (userId: string, file_id: string): Promise<AxiosResponse> => {
   return request.getResponse(`${endpoints.files()}/download/${userId}/${file_id}`, {
     responseType: 'blob',

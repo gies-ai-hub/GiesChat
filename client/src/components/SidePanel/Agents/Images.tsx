@@ -41,7 +41,7 @@ export const AgentAvatarRender = ({ url }: { url?: string }) => {
       <img
         src={url}
         className="bg-token-surface-secondary dark:bg-token-surface-tertiary h-full w-full rounded-full object-cover"
-        alt="Agent avatar"
+        alt=""
         loading="lazy"
         key={url}
         onLoad={() => setIsLoaded(true)}
@@ -60,12 +60,19 @@ export function AvatarMenu({
   trigger,
   handleFileChange,
   onChooseIcon,
+  onGenerate,
+  generateLabel,
+  busy,
   onReset,
   canReset,
 }: {
   trigger: ReactElement;
   handleFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onChooseIcon: () => void;
+  onGenerate: () => void;
+  generateLabel: string;
+  /** While an icon is being made the button stays focusable but won't open. */
+  busy: boolean;
   onReset: () => void;
   canReset: boolean;
 }) {
@@ -93,6 +100,11 @@ export function AvatarMenu({
       label: localize('com_ui_choose_icon'),
       onClick: () => onChooseIcon(),
     },
+    {
+      id: 'generate-avatar',
+      label: generateLabel,
+      onClick: () => onGenerate(),
+    },
   ];
 
   if (canReset) {
@@ -114,14 +126,13 @@ export function AvatarMenu({
   return (
     <>
       <DropdownPopup
-        trigger={<Ariakit.MenuButton render={trigger} />}
+        trigger={<Ariakit.MenuButton render={trigger} disabled={busy} accessibleWhenDisabled />}
         items={items}
         isOpen={isOpen}
         setIsOpen={setIsOpen}
         menuId="agent-avatar-menu"
         gutter={8}
-        portal
-        mountByState
+        portal={false}
       />
       <input
         accept="image/png,.png,image/jpeg,.jpg,.jpeg,image/gif,.gif,image/webp,.webp"

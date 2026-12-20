@@ -133,6 +133,14 @@ export type UpdateAgentActionVariables = {
 
 export type UploadAgentAvatarOptions = MutationOptions<Agent, AgentAvatarVariables>;
 
+export type AgentIconVariables = { name: string; description?: string };
+
+/** Up to four base64 PNGs to pick from; the client uploads the chosen one as the avatar. */
+export type AgentIconResponse = { images: string[] };
+
+/** Why no icon: too many tries, Azure busy, content filter, or anything else. */
+export type AgentIconFailure = 'name' | 'limit' | 'busy' | 'blocked' | 'failed';
+
 export type CreateAgentMutationOptions = MutationOptions<Agent, AgentCreateParams>;
 
 export type UpdateAgentVariables = {

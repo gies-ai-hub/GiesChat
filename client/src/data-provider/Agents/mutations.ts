@@ -181,6 +181,17 @@ export const useDuplicateAgentMutation = (
 /**
  * Hook for uploading an agent avatar
  */
+/** Draws an icon from the builder's name and description; saves nothing. */
+export const useGenerateAgentIconMutation = (): UseMutationResult<
+  t.AgentIconResponse,
+  unknown,
+  t.AgentIconVariables
+> =>
+  useMutation({
+    mutationKey: [MutationKeys.agentIcon],
+    mutationFn: (variables: t.AgentIconVariables) => dataService.generateAgentIcon(variables),
+  });
+
 export const useUploadAgentAvatarMutation = (
   options?: t.UploadAgentAvatarOptions,
 ): UseMutationResult<

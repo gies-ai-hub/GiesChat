@@ -140,6 +140,7 @@ export enum MutationKeys {
   textToSpeech = 'textToSpeech',
   assistantAvatarUpload = 'assistantAvatarUpload',
   agentAvatarUpload = 'agentAvatarUpload',
+  agentIcon = 'agentIcon',
   updateAction = 'updateAction',
   updateAgentAction = 'updateAgentAction',
   deleteAction = 'deleteAction',

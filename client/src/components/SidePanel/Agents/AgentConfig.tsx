@@ -124,7 +124,11 @@ export default function AgentConfig({
                   {localize('com_agents_required_note')}
                 </p>
                 {errors.name && (
-                  <div id="agent-name-error" className="mt-1 text-xs text-red-500" role="alert">
+                  <div
+                    id="agent-name-error"
+                    className="mt-1 text-xs text-red-600 dark:text-red-400"
+                    role="alert"
+                  >
                     {errors.name.message}
                   </div>
                 )}
