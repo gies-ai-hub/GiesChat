@@ -14,6 +14,7 @@ const FALLBACK_GUIDE: Record<string, { label: string; description: TranslationKe
   'claude-sonnet-5-5': { label: 'Claude Sonnet 5.5', description: 'com_ui_model_guide_sonnet' },
   'claude-opus-5-5': { label: 'Claude Opus 5.5', description: 'com_ui_model_guide_opus' },
   'claude-haiku-5-5': { label: 'Claude Haiku 5.5', description: 'com_ui_model_guide_haiku' },
+  'grok-4.7': { label: 'Grok 4.7', description: 'com_ui_model_guide_grok' },
   'gpt-6.1-sol': { label: 'GPT-6.1 Sol', description: 'com_ui_model_guide_retired' },
   'gpt-6-sol': { label: 'GPT-6 Sol', description: 'com_ui_model_guide_retired' },
   'gpt-5.6-terra': { label: 'GPT-5.6 Terra', description: 'com_ui_model_guide_retired' },

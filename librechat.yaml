@@ -199,6 +199,7 @@ endpoints:
     allowedProviders:
       - 'Azure OpenAI'
       - 'anthropic'
+      - 'Azure xAI'
       - 'GiesChat Course Agent'
   custom:
     - name: 'Azure OpenAI'
@@ -231,6 +232,21 @@ endpoints:
         # gpt-5.6 rejects function tools + reasoning_effort on chat completions; the
         # responses API accepts both. Upstream only defaults this for api.openai.com.
         useResponsesApi: true
+    # Grok on the same Azure resource and key, over chat completions (checked 2026-12-20: tool
+    # calls and streaming work). Its own endpoint because Azure OpenAI's addParams (responses
+    # API, reasoning_effort, web_search) are OpenAI-only. Not named 'xAI': that name routes to
+    # LibreChat's built-in xAI provider (isKnownCustomProvider).
+    - name: 'Azure xAI'
+      apiKey: '${AZURE_OPENAI_API_KEY}'
+      baseURL: 'https://ashleyn4-7611-resource.openai.azure.com/openai/v1'
+      models:
+        default:
+          - grok-4.7
+        fetch: false
+      titleConvo: true
+      titleEndpoint: 'Azure OpenAI'
+      titleModel: 'gpt-6-luna'
+      modelDisplayLabel: 'xAI'
     # GiesChat's own RL-trained course model (Inkling 2 Mini + LoRA) on paid Tinker, shown as
     # "Gies". Only manage:agents holders can put an agent on it (ADMIN_ONLY_PROVIDERS in
     # librechat-data-provider); anyone who can open such an agent can chat with it. The model id

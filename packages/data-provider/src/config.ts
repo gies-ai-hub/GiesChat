@@ -2017,6 +2017,7 @@ export const alternateName = {
   [KnownEndpoints.vercel]: 'Vercel',
   [KnownEndpoints.helicone]: 'Helicone',
   'Azure OpenAI': 'OpenAI',
+  'Azure xAI': 'xAI',
   [COURSE_AGENT_PROVIDER]: 'Gies',
 };
 

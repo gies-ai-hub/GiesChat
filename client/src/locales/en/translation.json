@@ -3171,6 +3171,7 @@
   "com_ui_model_testing_badge": "Testing",
   "com_ui_model_default_badge": "Default",
   "com_ui_model_guide_gies": "GiesChat's own model, trained to answer course questions from this agent's documents and to say when something isn't in them. A preview for admins.",
+  "com_ui_model_guide_grok": "xAI's reasoning model: thinks before it answers. Compare it with GPT and Claude in Test models.",
   "com_ui_model_guide_haiku": "Fastest Claude: quick answers, short summaries and light coursework.",
   "com_ui_model_guide_opus": "Most thorough Claude: long documents, complex analysis and the hardest problems.",
   "com_ui_model_guide_retired": "Retired — switch this agent to another model.",

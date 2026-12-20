@@ -87,6 +87,7 @@ export function modelTestEndpointsFromConfig(appConfig: AppConfig): ModelTestEnd
   return [
     modelTestEndpointFromConfig(appConfig),
     modelTestEndpointFromConfig(appConfig, COURSE_AGENT_PROVIDER),
+    modelTestEndpointFromConfig(appConfig, 'Azure xAI'),
     anthropicTestEndpoint(),
   ].filter((endpoint): endpoint is ModelTestEndpoint => endpoint != null);
 }
