@@ -20,14 +20,14 @@ import type { AgentForm, AgentModelPanelProps, StringOption } from '~/common';
 import type { AgentModelDefault } from '~/utils';
 import { componentMapping } from '~/components/SidePanel/Parameters/components';
 import { useAdminAccess, useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
-import ModelCards from './ModelCards';
+import ModelCards, { getModelLabel } from './ModelCards';
 import ModelTest from './ModelTest';
 import { useLiveAnnouncer } from '~/Providers';
 import { useLocalize } from '~/hooks';
 import { Panel } from '~/common';
 import { cn, RETIRED_MODELS } from '~/utils';
 
-/** The only provider the server's model test can call; must match `MODEL_TEST_ENDPOINT`. */
+/** The only provider Auto can pick models on; must match `MODEL_TEST_ENDPOINT`. */
 const MODEL_TEST_PROVIDER = 'Azure OpenAI';
 
 type ModelPanelProps = Pick<AgentModelPanelProps, 'models' | 'providers' | 'setActivePanel'> & {
@@ -84,10 +84,24 @@ export default function ModelPanel({
     () => (isTester ? models : models.filter((option) => !needsTester(option, model))),
     [isTester, models, model],
   );
-  /** The server refuses test models in a comparison for anyone but a tester. */
-  const testableModels = useMemo(
-    () => (isTester ? models : models.filter((option) => !TEST_MODELS.has(option))),
-    [isTester, models],
+  /**
+   * Test models compares across providers under the server's rules: admin-only providers
+   * for admins and testers, test models for testers.
+   */
+  const testOptions = useMemo(
+    () =>
+      offeredProviders.flatMap((option) => {
+        const value = String(typeof option === 'string' ? option : option.value);
+        if (ADMIN_ONLY_PROVIDERS.has(value) && !canAdminAgents && !isTester) {
+          return [];
+        }
+        return (modelsData[value] ?? []).flatMap((id) =>
+          RETIRED_MODELS.has(id) || (!isTester && TEST_MODELS.has(id))
+            ? []
+            : [{ provider: value, model: id }],
+        );
+      }),
+    [offeredProviders, modelsData, canAdminAgents, isTester],
   );
 
   useEffect(() => {
@@ -232,18 +246,29 @@ export default function ModelPanel({
           >
             {localize('com_ui_model')} <span className="text-red-500">*</span>
           </label>
-          {modelCards && provider === MODEL_TEST_PROVIDER && (
+          {modelCards && (
             <div className="mb-2 flex justify-end">
               <ModelTest
-                provider={provider}
-                models={testableModels}
+                options={testOptions}
                 specs={startupConfig?.modelSpecs?.list}
-                current={model ?? ''}
+                current={{ provider, model: model ?? '' }}
                 agentId={agentId ?? ''}
                 instructions={instructions ?? ''}
                 onUse={(picked) => {
-                  setValue('model', picked, { shouldDirty: true });
+                  setValue('provider', picked.provider, { shouldDirty: true });
+                  setValue('model', picked.model, { shouldDirty: true });
                   setValue('autoModel', false, { shouldDirty: true });
+                  announcePolite({
+                    message: localize('com_ui_model_test_used', {
+                      model: getModelLabel(
+                        startupConfig?.modelSpecs?.list,
+                        picked.provider,
+                        picked.model,
+                      ),
+                      provider: alternateName[picked.provider] ?? picked.provider,
+                    }),
+                    isStatus: true,
+                  });
                 }}
               />
             </div>

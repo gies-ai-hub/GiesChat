@@ -628,6 +628,8 @@ export type AdminModelTestRequest = {
   /** The form's current instructions, so unsaved edits are tested too. */
   instructions: string;
   models: [string, string];
+  /** Each side's provider (`Azure OpenAI`, `anthropic`, `GiesChat Course Agent`); defaults to Azure OpenAI. */
+  providers?: [string, string];
   questions: string[];
   /** Two prompts to compare, one per side; replaces `instructions`, and the models may match. */
   prompts?: [string, string];
@@ -635,6 +637,7 @@ export type AdminModelTestRequest = {
 
 export type AdminModelTestAnswer = {
   model: string;
+  provider?: string;
   text: string;
   /** Wall time of the model call, in milliseconds. */
   ms: number;
@@ -692,6 +695,8 @@ export type AdminSuggestQuestionsRequest = {
   instructions: string;
   name?: string;
   description?: string;
+  /** `test` drafts five hard questions for Test models instead of short starter questions. */
+  purpose?: 'test';
 };
 
 export type AdminSuggestQuestionsResponse = {

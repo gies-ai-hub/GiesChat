@@ -1,6 +1,12 @@
 import { Types } from 'mongoose';
 import { randomBytes } from 'node:crypto';
-import { ResourceType, TEST_MODELS, PermissionBits, sanitizeLayout } from 'librechat-data-provider';
+import {
+  ResourceType,
+  TEST_MODELS,
+  PermissionBits,
+  sanitizeLayout,
+  ADMIN_ONLY_PROVIDERS,
+} from 'librechat-data-provider';
 import { logger, isValidObjectIdString } from '@librechat/data-schemas';
 import type {
   AdminAgentRole,
@@ -44,8 +50,18 @@ import {
   BUILDER_QUESTIONS_SYSTEM_PROMPT,
 } from './prompt';
 import { askJsonModel, summarizeTopics, TOPIC_SAMPLE_LIMIT } from './topics';
-import { QUESTIONS_SYSTEM_PROMPT, buildQuestionsPrompt, parseQuestions } from './questions';
-import { parseModelTestBody, runModelTest } from './modelTest';
+import {
+  parseQuestions,
+  buildQuestionsPrompt,
+  QUESTIONS_SYSTEM_PROMPT,
+  TEST_QUESTIONS_SYSTEM_PROMPT,
+} from './questions';
+import {
+  runModelTest,
+  parseModelTestBody,
+  MODEL_TEST_QUESTION_MAX,
+  MODEL_TEST_MAX_QUESTIONS,
+} from './modelTest';
 import { resolveSourceMatch } from './source';
 import { planDraftUpdate } from './merge';
 import { splitAgentDocuments } from '~/agents/resources';
@@ -152,8 +168,8 @@ export interface AdminUsageDeps {
   sampleStudentMessages: (scope: AgentAnalyticsScope, limit: number) => Promise<string[]>;
   /** `null` when no model is configured; the topics panel then reports unavailable. */
   resolveTopicsModel: () => Promise<TopicsModel | null>;
-  /** `null` when the Azure OpenAI endpoint is not configured; the model test reports unavailable. */
-  resolveModelTestEndpoint: () => Promise<ModelTestEndpoint | null>;
+  /** The endpoints Test models can call; empty when none is configured. */
+  resolveModelTestEndpoints: () => Promise<ModelTestEndpoint[]>;
   searchDocuments: (params: {
     userId: string;
     agentId: string;
@@ -773,7 +789,7 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
     aggregateAgentAnalytics,
     sampleStudentMessages,
     resolveTopicsModel,
-    resolveModelTestEndpoint,
+    resolveModelTestEndpoints,
     searchDocuments,
     askTestModel,
     updateUser,
@@ -2064,13 +2080,22 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
       return res.status(401).json({ error: 'Unauthorized' });
     }
     try {
-      const endpoint = await resolveModelTestEndpoint();
-      if (endpoint == null) {
+      const [endpoints, tester, admin] = await Promise.all([
+        resolveModelTestEndpoints(),
+        isTester(caller),
+        isAgentAdmin(caller),
+      ]);
+      if (endpoints.length === 0) {
         return res.status(503).json({ error: 'No models are configured for testing' });
       }
-      const offered = (await isTester(caller))
-        ? endpoint.models
-        : endpoint.models.filter((model) => !TEST_MODELS.has(model));
+      /** The builder's rules: admin-only providers for admins and testers, test models for testers. */
+      const offered = endpoints
+        .filter((endpoint) => admin || tester || !ADMIN_ONLY_PROVIDERS.has(endpoint.provider))
+        .map((endpoint) =>
+          tester
+            ? endpoint
+            : { ...endpoint, models: endpoint.models.filter((model) => !TEST_MODELS.has(model)) },
+        );
       const input = parseModelTestBody(req.body, offered);
       if (typeof input === 'string') {
         return res.status(400).json({ error: input });
@@ -2113,7 +2138,8 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
           searchIds.length > 0
             ? searchDocuments({ userId: String(caller._id), agentId, fileIds: searchIds, query })
             : Promise.resolve(''),
-        ask: (model, system, question) => askTestModel({ endpoint, model, system, question }),
+        ask: (endpoint, model, system, question) =>
+          askTestModel({ endpoint, model, system, question }),
       });
       return res.status(200).json({ results });
     } catch (error) {
@@ -2205,7 +2231,16 @@ export function createAdminUsageHandlers(deps: AdminUsageDeps): {
       if (!instructions.trim() && documents === 0) {
         return res.status(400).json({ error: 'Add instructions or documents first' });
       }
-      const questions = parseQuestions(await askJsonModel(llm, QUESTIONS_SYSTEM_PROMPT, prompt));
+      const test = body.purpose === 'test';
+      const raw = await askJsonModel(
+        llm,
+        test ? TEST_QUESTIONS_SYSTEM_PROMPT : QUESTIONS_SYSTEM_PROMPT,
+        prompt,
+      );
+      const questions = parseQuestions(
+        raw,
+        test ? { count: MODEL_TEST_MAX_QUESTIONS, maxLength: MODEL_TEST_QUESTION_MAX } : undefined,
+      );
       return res.status(200).json({ questions, documents });
     } catch (error) {
       logger.error('[adminUsage] suggestQuestions error:', error);

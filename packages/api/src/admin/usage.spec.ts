@@ -338,7 +338,7 @@ interface TestDeps extends AdminUsageDeps {
   aggregateAgentAnalytics: jest.Mock;
   sampleStudentMessages: jest.Mock;
   resolveTopicsModel: jest.Mock;
-  resolveModelTestEndpoint: jest.Mock;
+  resolveModelTestEndpoints: jest.Mock;
   searchDocuments: jest.Mock;
   askTestModel: jest.Mock;
   updateUser: jest.Mock;
@@ -404,11 +404,27 @@ function createDeps(world: Partial<WorldFixture> = {}, overrides: DepOverrides =
     aggregateAgentAnalytics: jest.fn(async () => EMPTY_ANALYTICS_RAW),
     sampleStudentMessages: jest.fn(async () => []),
     resolveTopicsModel: jest.fn(async () => null),
-    resolveModelTestEndpoint: jest.fn(async () => ({
-      baseURL: 'https://models.test/v1',
-      apiKey: 'k',
-      models: ['gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-terra'],
-    })),
+    resolveModelTestEndpoints: jest.fn(async () => [
+      {
+        provider: 'Azure OpenAI',
+        baseURL: 'https://models.test/v1',
+        apiKey: 'k',
+        models: ['gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-terra'],
+      },
+      {
+        provider: 'anthropic',
+        baseURL: 'https://claude.test',
+        apiKey: 'k',
+        models: ['claude-sonnet-5-5'],
+        format: 'anthropic',
+      },
+      {
+        provider: 'GiesChat Course Agent',
+        baseURL: 'https://tinker.test/v1',
+        apiKey: 'k',
+        models: ['tinker://gies'],
+      },
+    ]),
     searchDocuments: jest.fn(async () => 'File: syllabus.pdf\nContent: Late work loses 10% a day.'),
     askTestModel: jest.fn(async ({ model }: { model: string }) => ({
       model,
@@ -2887,8 +2903,58 @@ describe('createAdminUsageHandlers', () => {
         expect(deps.askTestModel).not.toHaveBeenCalled();
       });
 
+      it('runs each side on its own provider', async () => {
+        const deps = createDeps(baseWorld({ agents: [] }));
+        const handlers = createAdminUsageHandlers(deps);
+        const { req, res, status, json } = createReqRes({
+          params: {},
+          body: {
+            ...body,
+            agent_id: undefined,
+            models: ['gpt-6-luna', 'claude-sonnet-5-5'],
+            providers: ['Azure OpenAI', 'anthropic'],
+            questions: ['What is the late policy?'],
+          },
+          user: prof,
+        });
+        await handlers.testAgentModels(req, res);
+        expect(status).toHaveBeenCalledWith(200);
+        const providers = deps.askTestModel.mock.calls.map(
+          ([call]: [{ endpoint: { provider: string } }]) => call.endpoint.provider,
+        );
+        expect(providers).toEqual(['Azure OpenAI', 'anthropic']);
+        expect(json.mock.calls[0][0].results[0].answers).toHaveLength(2);
+      });
+
+      it('offers the Gies course model to admins only', async () => {
+        const gies = {
+          ...body,
+          agent_id: undefined,
+          models: ['gpt-6-luna', 'tinker://gies'],
+          providers: ['Azure OpenAI', 'GiesChat Course Agent'],
+        };
+        const deps = createDeps(baseWorld({ agents: [] }));
+        const handlers = createAdminUsageHandlers(deps);
+        const refused = createReqRes({ params: {}, body: gies, user: prof });
+        await handlers.testAgentModels(refused.req, refused.res);
+        expect(refused.status).toHaveBeenCalledWith(400);
+        expect(deps.askTestModel).not.toHaveBeenCalled();
+
+        deps.isAgentAdmin.mockResolvedValue(true);
+        const allowed = createReqRes({ params: {}, body: gies, user: prof });
+        await handlers.testAgentModels(allowed.req, allowed.res);
+        expect(allowed.status).toHaveBeenCalledWith(200);
+      });
+
       it.each([
         ['the same model twice', { models: ['gpt-6-sol', 'gpt-6-sol'] }],
+        [
+          'a model on the wrong provider',
+          {
+            models: ['gpt-6-sol', 'claude-sonnet-5-5'],
+            providers: ['Azure OpenAI', 'Azure OpenAI'],
+          },
+        ],
         ['a model that is not configured', { models: ['gpt-6-sol', 'gpt-9'] }],
         ['no questions', { questions: ['   '] }],
         ['more than five questions', { questions: ['1', '2', '3', '4', '5', '6'] }],

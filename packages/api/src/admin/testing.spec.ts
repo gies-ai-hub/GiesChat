@@ -168,6 +168,7 @@ beforeAll(async () => {
     setReplyVerdict: db.setReplyVerdict,
     clearReplyVerdict: db.clearReplyVerdict,
     resolveModelTestEndpoint: async () => ({
+      provider: 'Azure OpenAI',
       baseURL: 'http://azure',
       apiKey: 'k',
       models: [REVIEW_RIVAL_MODEL],

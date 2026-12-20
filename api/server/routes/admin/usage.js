@@ -12,6 +12,7 @@ const {
   createTranscriptHandlers,
   createAdminApiKeyHandlers,
   modelTestEndpointFromConfig,
+  modelTestEndpointsFromConfig,
   createWeeklyDigestTestHandler,
 } = require('@librechat/api');
 const { SystemCapabilities } = require('@librechat/data-schemas');
@@ -63,7 +64,7 @@ const handlers = createAdminUsageHandlers({
   aggregateAgentAnalytics: db.aggregateAgentAnalytics,
   sampleStudentMessages: db.sampleStudentMessages,
   resolveTopicsModel: async () => topicsModelFromConfig(await getAppConfig()),
-  resolveModelTestEndpoint: async () => modelTestEndpointFromConfig(await getAppConfig()),
+  resolveModelTestEndpoints: async () => modelTestEndpointsFromConfig(await getAppConfig()),
   searchDocuments: searchAgentDocuments,
   askTestModel: callTestModel,
   updateUser: db.updateUser,

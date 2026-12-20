@@ -23,6 +23,19 @@ describe('parseQuestions', () => {
     ]);
   });
 
+  it('keeps five long test questions when given test limits', () => {
+    const long = `${'Walk me through the bond price change step by step. '.repeat(3)}Why?`;
+    const raw = { questions: [long, 'Two?', 'Three?', 'Four?', 'Five?', 'Six?'] };
+    expect(parseQuestions(raw)).not.toContain(long);
+    expect(parseQuestions(raw, { count: 5, maxLength: 500 })).toEqual([
+      long,
+      'Two?',
+      'Three?',
+      'Four?',
+      'Five?',
+    ]);
+  });
+
   it('throws when nothing usable comes back', () => {
     expect(() => parseQuestions({ questions: ['', 'x'.repeat(80)] })).toThrow();
     expect(() => parseQuestions({ answer: 'no' })).toThrow();

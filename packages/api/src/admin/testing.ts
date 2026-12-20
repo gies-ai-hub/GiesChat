@@ -32,7 +32,7 @@ import type {
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
 import type { AdminUsageDeps } from './usage';
-import type { TestModelTurn } from './modelTest';
+import type { TestModelTurn, ModelTestEndpoint } from './modelTest';
 import { buildTestSystemPrompt, formatPassages } from './modelTest';
 import { splitAgentDocuments } from '~/agents/resources';
 import { extractFileContext } from '~/files/context';
@@ -95,7 +95,7 @@ export interface ReviewDeps
     verdict: ReplyVerdictInput,
   ) => Promise<IReplyReview | null>;
   clearReplyVerdict: (user: string, messageId: string) => Promise<IReplyReview | null>;
-  resolveModelTestEndpoint: AdminUsageDeps['resolveModelTestEndpoint'];
+  resolveModelTestEndpoint: () => Promise<ModelTestEndpoint | null>;
   askTestModel: (
     params: Parameters<AdminUsageDeps['askTestModel']>[0] & { history?: TestModelTurn[] },
   ) => ReturnType<AdminUsageDeps['askTestModel']>;
