@@ -76,6 +76,26 @@ export function submitIssue(
   return request.post(endpoints.issues(), payload);
 }
 
+export function getIssueReports(): Promise<issues.TIssueReportsResponse> {
+  return request.get(endpoints.adminIssueReports());
+}
+
+export function getIssueReport(reportId: string): Promise<issues.TIssueReportDetail> {
+  return request.get(endpoints.adminIssueReports(reportId));
+}
+
+export function startReplay(reportId: string): Promise<{ runId: string }> {
+  return request.post(endpoints.adminReplays(), { reportId });
+}
+
+export function getReplayRun(runId: string): Promise<issues.TReplayRun> {
+  return request.get(endpoints.adminReplays(runId));
+}
+
+export function stopReplay(runId: string): Promise<{ stopped: boolean }> {
+  return request.post(endpoints.adminReplayStop(runId));
+}
+
 export function getRoomSnapshot(roomId: string): Promise<rooms.TRoomSnapshot> {
   return request.get(endpoints.room(roomId));
 }

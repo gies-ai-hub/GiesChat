@@ -652,3 +652,9 @@ export const graphToken = (scopes: string) =>
   `${BASE_URL}/api/auth/graph-token?scopes=${encodeURIComponent(scopes)}`;
 
 export const issues = () => `${BASE_URL}/api/issues`;
+export const adminIssueReports = (reportId?: string) =>
+  `${BASE_URL}/api/admin/issues${reportId ? `/${encodeURIComponent(reportId)}` : ''}`;
+export const adminReplays = (runId?: string) =>
+  `${BASE_URL}/api/admin/replays${runId ? `/${encodeURIComponent(runId)}` : ''}`;
+export const adminReplayStop = (runId: string) =>
+  `${BASE_URL}/api/admin/replays/${encodeURIComponent(runId)}/stop`;

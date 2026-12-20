@@ -112,6 +112,11 @@ export enum QueryKeys {
   appKeys = 'appKeys',
   /* What bringing one draft up to date with production would change */
   adminDraftUpdate = 'adminDraftUpdate',
+  /* Filed bug reports (admins only) */
+  issueReports = 'issueReports',
+  issueReport = 'issueReport',
+  /* One rerun of a bug report by Claude */
+  replayRun = 'replayRun',
 }
 
 // Dynamic query keys that require parameters
