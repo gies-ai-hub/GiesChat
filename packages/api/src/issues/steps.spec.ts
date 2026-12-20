@@ -1,7 +1,7 @@
 import { parseSteps } from './steps';
 
 const at = '2026-12-20T09:00:00.000Z';
-const page = { at, kind: 'page', path: '/admin?agent=a1' };
+const page = { at, kind: 'page', path: '/admin' };
 const click = { at, kind: 'click', role: 'button', name: 'Edit agent' };
 const api = { at, kind: 'api', method: 'PATCH', path: '/api/agents/a1', status: 500, ms: 2140 };
 const error = { at, kind: 'error', message: 'Request failed with status code 500' };
@@ -57,9 +57,17 @@ describe('parseSteps', () => {
     expect(r.role).toHaveLength(20);
   });
 
-  it('strips the query from api paths', () => {
-    expect(parseSteps([{ ...api, path: '/api/x?token=abc' }])).toEqual([
+  it('strips the query from api and page paths', () => {
+    expect(
+      parseSteps([
+        { ...api, path: '/api/x?token=abc' },
+        { ...page, path: '/reset?token=abc&email=a@b.c' },
+        { ...page, path: '/agents#q=secret' },
+      ]),
+    ).toEqual([
       { ...api, path: '/api/x' },
+      { ...page, path: '/reset' },
+      { ...page, path: '/agents' },
     ]);
   });
 

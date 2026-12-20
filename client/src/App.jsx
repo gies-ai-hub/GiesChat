@@ -13,6 +13,7 @@ import UpdatePrompt from '~/components/ui/UpdatePrompt';
 import LanguageSync from '~/components/System/LanguageSync';
 import { getThemeFromEnv } from './utils/getThemeFromEnv';
 import { initializeFontSize } from '~/store/fontSize';
+import { startStepLog } from '~/utils/steps';
 import { LiveAnnouncer } from '~/a11y';
 import { router } from './routes';
 
@@ -42,6 +43,7 @@ const App = () => {
 
   useEffect(() => {
     initializeFontSize();
+    return startStepLog(router);
   }, []);
 
   // Load theme from environment variables if available

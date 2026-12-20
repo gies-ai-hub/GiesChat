@@ -31,8 +31,9 @@ const time = (value: unknown): string | undefined => {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 };
 
-const apiPath = (value: unknown): string | undefined =>
-  text(typeof value === 'string' ? value.split('?')[0] : undefined, 300);
+/** A path without its query or fragment, which can hold tokens, emails or search words. */
+const bare = (value: unknown): string | undefined =>
+  text(typeof value === 'string' ? value.split(/[?#]/)[0] : undefined, 300);
 
 function parseStep(value: unknown): TReportStep | undefined {
   if (!isRawStep(value)) {
@@ -43,7 +44,7 @@ function parseStep(value: unknown): TReportStep | undefined {
     return undefined;
   }
   if (value.kind === 'page') {
-    const path = text(value.path, 300);
+    const path = bare(value.path);
     return path ? { at, kind: 'page', path } : undefined;
   }
   if (value.kind === 'click') {
@@ -58,7 +59,7 @@ function parseStep(value: unknown): TReportStep | undefined {
   if (value.kind !== 'api' || typeof value.method !== 'string' || !METHOD.test(value.method)) {
     return undefined;
   }
-  const path = apiPath(value.path);
+  const path = bare(value.path);
   const status = count(value.status, 599);
   const ms = count(value.ms, 600000);
   if (!path || status === undefined || ms === undefined) {
