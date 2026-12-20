@@ -1,0 +1,38 @@
+# LibreChat security advisories that GiesChat has triaged.
+# One GHSA id per line, then optional notes. Lines starting with # are ignored.
+# The Security watch workflow fails while a high or critical advisory is missing from this list.
+# Add an id only after it has been triaged. Triage notes are kept locally (gitignored) and shared privately.
+# Listed does not mean fixed. Check the triage notes for each one's status.
+
+# Triaged 2026-12-09
+GHSA-jmxr-fj9f-xvvq
+GHSA-572g-g8hc-w8c9
+GHSA-8p4m-354w-gj8m
+GHSA-889f-5j9v-j8p3
+GHSA-wfhw-9fr5-x7xg
+GHSA-w6g9-r36g-2p6q
+GHSA-jh2w-jgxf-7cr4
+GHSA-6832-j6wf-g3j6
+GHSA-vv7c-mj28-h7m3
+GHSA-p656-pq8q-f9x2
+GHSA-c4f7-cgqx-fgrm
+GHSA-g956-9687-5cpg
+GHSA-q5h8-466c-7vhv
+GHSA-qh43-24gm-5j57
+GHSA-wjpf-x42h-cv4m
+
+# Published before our 2026-07-14 upstream sync. Each one was patched in LibreChat v0.8.5 or
+# earlier, and our sync base (upstream 4321f68f2) contains v0.8.7. Checked 2026-12-09.
+GHSA-p5j8-m4wh-ffmw
+GHSA-7m2q-fjwr-5x8v
+GHSA-84vx-vmcf-xgpp
+GHSA-xcmf-rpmh-hg59
+GHSA-rgjq-4q58-m3q8
+GHSA-cxhj-j78r-p88f
+GHSA-vf7j-7mrx-hp7g
+GHSA-f92m-jpv7-55p2
+GHSA-w5r7-4f94-vp4c
+GHSA-4pcc-j6m6-wcwx
+GHSA-5jcj-rh68-cgj7
+GHSA-gc9r-88c3-7qhq
+GHSA-gvpj-vm2f-2m23

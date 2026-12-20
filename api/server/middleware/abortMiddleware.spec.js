@@ -35,6 +35,7 @@ jest.mock('@librechat/api', () => ({
   sendEvent: jest.fn(),
   GenerationJobManager: {
     abortJob: jest.fn(),
+    getJob: jest.fn(),
   },
   recordCollectedUsage: mockRecordCollectedUsage,
   sanitizeMessageForTransmit: jest.fn((msg) => msg),
@@ -74,8 +75,9 @@ jest.mock('./abortRun', () => ({
 }));
 
 const { logger } = require('@librechat/data-schemas');
+const { GenerationJobManager } = require('@librechat/api');
 const { sendError } = require('~/server/middleware/error');
-const { handleAbortError, spendCollectedUsage } = require('./abortMiddleware');
+const { handleAbort, handleAbortError, spendCollectedUsage } = require('./abortMiddleware');
 
 const buildAbortRequest = () => ({
   body: {
@@ -308,5 +310,86 @@ describe('abortMiddleware - handleAbortError', () => {
     );
     expect(logger.debug).not.toHaveBeenCalled();
     expect(sendError).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** GHSA-8p4m-354w-gj8m: only the owner of a generation may stop it. */
+describe('abortMiddleware - handleAbort owner check', () => {
+  const buildRes = () => {
+    const res = { headersSent: false };
+    res.status = jest.fn(() => res);
+    res.send = jest.fn(() => res);
+    return res;
+  };
+  const stopRequest = (user) => ({
+    body: { abortKey: 'victim-convo:msg-1', endpoint: 'agents' },
+    user: { email: 'x@example.edu', ...user },
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("refuses to stop another user's generation and reveals nothing", async () => {
+    GenerationJobManager.getJob.mockResolvedValue({
+      createdAt: 1,
+      metadata: { userId: 'victim' },
+    });
+    const res = buildRes();
+
+    await handleAbort()(stopRequest({ id: 'attacker' }), res);
+
+    expect(GenerationJobManager.abortJob).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(204);
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[abortMessage] Refused abort of victim-convo by non-owner attacker',
+    );
+  });
+
+  it('answers the same way when the generation does not exist', async () => {
+    GenerationJobManager.getJob.mockResolvedValue(undefined);
+    const res = buildRes();
+
+    await handleAbort()(stopRequest({ id: 'attacker' }), res);
+
+    expect(GenerationJobManager.abortJob).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(204);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('refuses a job with no recorded owner', async () => {
+    GenerationJobManager.getJob.mockResolvedValue({ createdAt: 1, metadata: {} });
+    const res = buildRes();
+
+    await handleAbort()(stopRequest({ id: 'attacker' }), res);
+
+    expect(GenerationJobManager.abortJob).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(204);
+  });
+
+  it('refuses the same user id from a different tenant', async () => {
+    GenerationJobManager.getJob.mockResolvedValue({
+      createdAt: 1,
+      metadata: { userId: 'u1', tenantId: 'tenant-a' },
+    });
+    const res = buildRes();
+
+    await handleAbort()(stopRequest({ id: 'u1', tenantId: 'tenant-b' }), res);
+
+    expect(GenerationJobManager.abortJob).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(204);
+  });
+
+  it('lets the owner stop their own generation', async () => {
+    GenerationJobManager.getJob.mockResolvedValue({
+      createdAt: 1,
+      metadata: { userId: 'owner' },
+    });
+    GenerationJobManager.abortJob.mockResolvedValue({ success: false });
+    const res = buildRes();
+
+    await handleAbort()(stopRequest({ id: 'owner' }), res);
+
+    expect(GenerationJobManager.abortJob).toHaveBeenCalledWith('victim-convo');
   });
 });

@@ -189,3 +189,6 @@ docs/design/
 # Local Claude skills library — never committed (keep tracked skill/README.md)
 skill/*/
 .superpowers/
+
+# Security triage notes name unpatched holes: keep them local and share them privately
+docs/security/advisory-triage-*.md

@@ -1,4 +1,5 @@
-FROM node:20-slim
+# Node 20 reached end of life in April 2026. ms-365-mcp-server needs Node >= 18.
+FROM node:24-slim
 
 ENV NODE_ENV=production
 ENV PORT=8080
