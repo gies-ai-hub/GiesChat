@@ -83,6 +83,7 @@ export { memoryDiagnostics } from './utils/memory';
 export * from './rum/proxy';
 /* Issue reports */
 export * from './issues';
+export * from './replay';
 /* types */
 export type * from './mcp/types';
 export type * from './flow/types';
