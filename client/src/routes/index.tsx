@@ -78,6 +78,11 @@ const loadAdminDashboard = () =>
     Component: m.default,
   }));
 
+const loadBugReport = () =>
+  import('~/components/BugReports/BugReportPage').then((m) => ({
+    Component: m.default,
+  }));
+
 const loadAppKeys = () =>
   import('~/components/AppKeys/AppKeysPage').then((m) => ({
     Component: m.default,
@@ -240,6 +245,10 @@ export const router = createBrowserRouter(
             {
               path: 'api-keys',
               lazy: loadAppKeys,
+            },
+            {
+              path: 'bug-reports/:reportId',
+              lazy: loadBugReport,
             },
             {
               path: 'agents',

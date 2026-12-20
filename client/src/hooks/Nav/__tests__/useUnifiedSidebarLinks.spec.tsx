@@ -40,6 +40,10 @@ jest.mock('~/components/Brainstorm/BrainstormPanel', () => ({
   __esModule: true,
   default: () => null,
 }));
+jest.mock('~/components/BugReports/BugReportsPanel', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('~/components/UnifiedSidebar/ConversationsSection', () => ({
   __esModule: true,
   default: () => null,
@@ -87,5 +91,19 @@ describe('useUnifiedSidebarLinks — Agent dashboard link', () => {
 
     await waitFor(() => expect(result.current.length).toBeGreaterThan(0));
     expect(result.current.some((link) => link.id === 'admin-dashboard')).toBe(false);
+  });
+
+  it('shows Bug reports to admins only', async () => {
+    mockUser.mockReturnValue({ id: 'a1', role: SystemRoles.ADMIN });
+    const { result, rerender } = renderHook(() => useUnifiedSidebarLinks(), { wrapper });
+    await waitFor(() =>
+      expect(result.current.some((link) => link.id === 'bug-reports')).toBe(true),
+    );
+
+    mockUser.mockReturnValue({ id: 'u1', role: SystemRoles.USER });
+    rerender();
+    await waitFor(() =>
+      expect(result.current.some((link) => link.id === 'bug-reports')).toBe(false),
+    );
   });
 });

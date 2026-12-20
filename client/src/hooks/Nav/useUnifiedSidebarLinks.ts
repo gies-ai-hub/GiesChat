@@ -1,11 +1,17 @@
 import { useMemo } from 'react';
 import { useRecoilValue } from 'recoil';
-import { Bot, GraduationCap, KeyRound, Lightbulb, MessagesSquare } from 'lucide-react';
+import { Bot, BugPlay, GraduationCap, KeyRound, Lightbulb, MessagesSquare } from 'lucide-react';
 import { useUserKeyQuery } from 'librechat-data-provider/react-query';
-import { EModelEndpoint, getConfigDefaults, getEndpointField } from 'librechat-data-provider';
+import {
+  EModelEndpoint,
+  SystemRoles,
+  getConfigDefaults,
+  getEndpointField,
+} from 'librechat-data-provider';
 import type { TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import BrainstormPanel from '~/components/Brainstorm/BrainstormPanel';
+import BugReportsPanel from '~/components/BugReports/BugReportsPanel';
 import ConversationsSection from '~/components/UnifiedSidebar/ConversationsSection';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import useSideNavLinks from '~/hooks/Nav/useSideNavLinks';
@@ -59,6 +65,8 @@ export default function useUnifiedSidebarLinks() {
   /** The Agent dashboard is open to every signed-in user (2026-10-28). */
   const { user } = useAuthContext();
   const signedIn = user != null;
+  /** Bug reports and their reruns are for admins only (the routes check it too). */
+  const isAdmin = user?.role === SystemRoles.ADMIN;
 
   const links = useMemo(() => {
     const conversationLink: NavLink = {
@@ -96,6 +104,15 @@ export default function useUnifiedSidebarLinks() {
           href: '/admin',
         }
       : null;
+    const bugReportsLink: NavLink | null = isAdmin
+      ? {
+          title: 'com_ui_bug_reports',
+          label: '',
+          icon: BugPlay,
+          id: 'bug-reports',
+          Component: BugReportsPanel,
+        }
+      : null;
     /** App keys: an app's server creates and chats with its own agents (2026-12-14). */
     const appKeysLink: NavLink | null = signedIn
       ? {
@@ -115,10 +132,11 @@ export default function useUnifiedSidebarLinks() {
       ...(brainstormLink ? [brainstormLink] : []),
       ...(agentsLink ? [agentsLink] : []),
       ...(adminLink ? [adminLink] : []),
+      ...(bugReportsLink ? [bugReportsLink] : []),
       ...(appKeysLink ? [appKeysLink] : []),
       ...panelLinks,
     ];
-  }, [sideNavLinks, brainstormEnabled, showAgentMarketplace, signedIn]);
+  }, [sideNavLinks, brainstormEnabled, showAgentMarketplace, signedIn, isAdmin]);
 
   return links;
 }
