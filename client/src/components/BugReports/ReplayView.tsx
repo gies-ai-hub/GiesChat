@@ -95,21 +95,23 @@ export default function ReplayView({ run, steps, onStop, stopping }: Props) {
         </div>
       )}
 
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-text-primary">
-          {localize('com_ui_replay_log')}
-        </h3>
-        <ol className="flex flex-col gap-1 text-sm">
-          {run.actions.slice(-LOG_LINES).map((action, i) => (
-            <li key={`${action.at}-${i}`} className="flex gap-2">
-              <time dateTime={action.at} className="shrink-0 text-xs text-text-secondary">
-                {formatTime(action.at)}
-              </time>
-              <span className="min-w-0 break-words">{action.text}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
+      {run.actions.length > 0 && (
+        <div>
+          <h3 className="mb-2 text-sm font-semibold text-text-primary">
+            {localize('com_ui_replay_log')}
+          </h3>
+          <ol className="flex flex-col gap-1 text-sm">
+            {run.actions.slice(-LOG_LINES).map((action, i) => (
+              <li key={`${action.at}-${i}`} className="flex gap-2">
+                <time dateTime={action.at} className="shrink-0 text-xs text-text-secondary">
+                  {formatTime(action.at)}
+                </time>
+                <span className="min-w-0 break-words">{action.text}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
 
       <StepsList steps={steps} results={run.steps} running={running} />
     </section>

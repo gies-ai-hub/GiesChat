@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { dataService, QueryKeys } from 'librechat-data-provider';
 import type {
@@ -30,20 +31,29 @@ export const useIssueReportQuery = (
     refetchOnWindowFocus: false,
   });
 
-/** Polls every 2 seconds while the run is going, then stops. */
-export const useReplayRunQuery = (runId?: string): UseQueryResult<TReplayRun> =>
-  useQuery([QueryKeys.replayRun, runId], () => dataService.getReplayRun(runId as string), {
-    enabled: !!runId,
-    refetchOnWindowFocus: false,
-    refetchInterval: (data) => (data?.status === 'running' ? 2000 : false),
-  });
-
 const useInvalidateReports = () => {
   const queryClient = useQueryClient();
   return () => {
     queryClient.invalidateQueries([QueryKeys.issueReport]);
     queryClient.invalidateQueries([QueryKeys.issueReports]);
   };
+};
+
+/** Polls every 2 seconds while the run is going; when it ends, refreshes the report and the list. */
+export const useReplayRunQuery = (runId?: string): UseQueryResult<TReplayRun> => {
+  const invalidate = useInvalidateReports();
+  const lastStatus = useRef<string>();
+  return useQuery([QueryKeys.replayRun, runId], () => dataService.getReplayRun(runId as string), {
+    enabled: !!runId,
+    refetchOnWindowFocus: false,
+    refetchInterval: (data) => (data?.status === 'running' ? 2000 : false),
+    onSuccess: (data) => {
+      if (lastStatus.current === 'running' && data.status !== 'running') {
+        invalidate();
+      }
+      lastStatus.current = data.status;
+    },
+  });
 };
 
 export const useStartReplayMutation = (): UseMutationResult<{ runId: string }, unknown, string> => {
