@@ -196,7 +196,7 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     ctx: BetaToolsetCallContext,
     name: Parameters<BetaAbstractBrowserToolset20260801['execute']>[1],
     input: BetaBrowserMemberInput,
-  ) {
+  ): ReturnType<BetaAbstractBrowserToolset20260801['execute']> {
     const result = await super.execute(ctx, name, input);
     if (ACTIONS.has(name)) {
       await this.frame();
@@ -204,7 +204,10 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     return result;
   }
 
-  protected async navigate(_ctx: BetaToolsetCallContext, input: BetaBrowserNavigateInput) {
+  protected async navigate(
+    _ctx: BetaToolsetCallContext,
+    input: BetaBrowserNavigateInput,
+  ): Promise<BetaBrowserNavigateResult> {
     const target = resolveUrl(input.url, this.opts.appUrl);
     if (!target) {
       throw new ToolError('blocked: only GiesChat can be opened');
@@ -229,7 +232,10 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     return { data, mediaType: 'image/jpeg' } as BetaScreenshotResult;
   }
 
-  protected async left_click(_ctx: BetaToolsetCallContext, input: BetaBrowserLeftClickInput) {
+  protected async left_click(
+    _ctx: BetaToolsetCallContext,
+    input: BetaBrowserLeftClickInput,
+  ): Promise<void> {
     const { target } = input;
     if (target.type === 'coordinate') {
       await this.page.mouse.click(target.x, target.y);
@@ -250,12 +256,12 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     this.opts.onAction(`Clicked ${this.labels.get(target.ref) ?? target.ref}`);
   }
 
-  protected async type_(_ctx: BetaToolsetCallContext, input: BetaBrowserTypeInput) {
+  protected async type_(_ctx: BetaToolsetCallContext, input: BetaBrowserTypeInput): Promise<void> {
     await this.page.keyboard.type(input.text);
     this.opts.onAction(`Typed ${input.text.length} characters`);
   }
 
-  protected async key(_ctx: BetaToolsetCallContext, input: BetaBrowserKeyInput) {
+  protected async key(_ctx: BetaToolsetCallContext, input: BetaBrowserKeyInput): Promise<void> {
     const keys = input.text.split(' ').filter(Boolean).map(toKey);
     for (let i = 0; i < Math.min(input.repeat ?? 1, 20); i++) {
       for (const k of keys) {
@@ -265,7 +271,10 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     this.opts.onAction(`Pressed ${keys.join(' ')}`);
   }
 
-  protected async scroll(_ctx: BetaToolsetCallContext, input: BetaBrowserScrollInput) {
+  protected async scroll(
+    _ctx: BetaToolsetCallContext,
+    input: BetaBrowserScrollInput,
+  ): Promise<void> {
     const amount = (input.scroll_amount ?? 3) * 100;
     const target = input.target as { x?: number; y?: number } | undefined;
     await this.page.mouse.move(target?.x ?? 640, target?.y ?? 400);
@@ -274,17 +283,20 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     this.opts.onAction(`Scrolled ${input.scroll_direction}`);
   }
 
-  protected async wait(_ctx: BetaToolsetCallContext, input: BetaBrowserWaitInput) {
+  protected async wait(_ctx: BetaToolsetCallContext, input: BetaBrowserWaitInput): Promise<void> {
     await this.page.waitForTimeout(Math.min(Math.max(input.duration ?? 1, 0), 30) * 1000);
   }
 
-  protected async read_page(_ctx: BetaToolsetCallContext, _input: BetaBrowserReadPageInput) {
+  protected async read_page(
+    _ctx: BetaToolsetCallContext,
+    _input: BetaBrowserReadPageInput,
+  ): Promise<string> {
     const lines = (await this.items()).map(describeItem);
     const text = lines.join('\n') || '(no controls on this page)';
     return text.length > PAGE_TEXT_LIMIT ? `${text.slice(0, PAGE_TEXT_LIMIT)}\n(truncated)` : text;
   }
 
-  protected async find(_ctx: BetaToolsetCallContext, input: BetaBrowserFindInput) {
+  protected async find(_ctx: BetaToolsetCallContext, input: BetaBrowserFindInput): Promise<string> {
     const words = input.query.toLowerCase().split(/\s+/).filter(Boolean);
     const matches = (await this.items())
       .map(describeItem)
@@ -293,7 +305,7 @@ export class ReplayBrowser extends BetaAbstractBrowserToolset20260801 {
     return matches.join('\n') || `Nothing on this page matches "${input.query}".`;
   }
 
-  protected async read_network() {
+  protected async read_network(): Promise<string> {
     const until = Date.now() + 2000;
     while (this.started.size > 0 && Date.now() < until) {
       await this.page.waitForTimeout(100);

@@ -138,7 +138,14 @@ const clip = (value: unknown, max: number) => String(value ?? '').slice(0, max);
  * report's steps and ends with a verdict. One run at a time per server; the run is saved as it goes
  * so admins can watch it by polling get().
  */
-export function createReplayService(deps: ReplayServiceDeps) {
+export type ReplayService = {
+  availability: () => TReplayAvailability;
+  start: (reportId: string, adminId: string) => Promise<{ runId: string }>;
+  stop: (runId: string) => Promise<boolean>;
+  get: (runId: string) => Promise<TReplayRun | null>;
+};
+
+export function createReplayService(deps: ReplayServiceDeps): ReplayService {
   const env = deps.env ?? process.env;
   const appUrl = env.REPLAY_APP_URL || `http://localhost:${env.PORT || 3080}`;
   const openBrowser = deps.openBrowser ?? ((opts) => ReplayBrowser.open(opts));
@@ -419,5 +426,3 @@ export function createReplayService(deps: ReplayServiceDeps) {
 
   return { availability, start, stop, get };
 }
-
-export type ReplayService = ReturnType<typeof createReplayService>;
