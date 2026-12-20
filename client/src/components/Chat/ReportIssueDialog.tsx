@@ -3,7 +3,7 @@ import { useRecoilValue } from 'recoil';
 import { Bug, LoaderCircle } from 'lucide-react';
 import { OGDialog, OGDialogContent, OGDialogHeader, OGDialogTitle } from '@librechat/client';
 import { useSubmitIssueMutation } from '~/data-provider';
-import { useLocalize } from '~/hooks';
+import { useLocalize, useAuthContext } from '~/hooks';
 import { readSteps } from '~/utils/steps';
 import { cn } from '~/utils';
 import store from '~/store';
@@ -11,6 +11,8 @@ import store from '~/store';
 export default function ReportIssueDialog({ className }: { className?: string }) {
   const localize = useLocalize();
   const embed = useRecoilValue(store.embed);
+  const { user } = useAuthContext();
+  const notifyEmail = user?.provider !== 'guest' ? user?.email : undefined;
   const receivedRef = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);
   const [description, setDescription] = useState('');
@@ -20,6 +22,8 @@ export default function ReportIssueDialog({ className }: { className?: string })
     confidence: string;
   } | null>(null);
   const [stepsSent, setStepsSent] = useState(0);
+  const [notify, setNotify] = useState(false);
+  const [notifiedTo, setNotifiedTo] = useState<string>();
   const submit = useSubmitIssueMutation();
   const resetSubmit = submit.reset;
 
@@ -28,6 +32,8 @@ export default function ReportIssueDialog({ className }: { className?: string })
       setDescription('');
       setResult(null);
       setStepsSent(0);
+      setNotify(false);
+      setNotifiedTo(undefined);
       resetSubmit();
     }
   }, [open, resetSubmit]);
@@ -45,6 +51,7 @@ export default function ReportIssueDialog({ className }: { className?: string })
       return;
     }
     const steps = readSteps();
+    const sendNotify = notify && notifyEmail != null;
     submit.mutate(
       {
         description: description.trim(),
@@ -53,11 +60,13 @@ export default function ReportIssueDialog({ className }: { className?: string })
         occurredAt: new Date().toISOString(),
         embed: embed != null ? true : undefined,
         steps,
+        notify: sendNotify || undefined,
       },
       {
         onSuccess: (data) => {
           setResult(data);
           setStepsSent(steps.length);
+          setNotifiedTo(sendNotify ? notifyEmail : undefined);
         },
       },
     );
@@ -95,6 +104,11 @@ export default function ReportIssueDialog({ className }: { className?: string })
                 {stepsSent > 0 && (
                   <p className="mt-1 text-text-secondary">
                     {localize('com_ui_report_steps_sent', { count: stepsSent })}
+                  </p>
+                )}
+                {notifiedTo && (
+                  <p className="mt-1 break-words text-text-secondary">
+                    {localize('com_ui_report_notify_sent', { email: notifiedTo })}
                   </p>
                 )}
               </div>
@@ -139,6 +153,32 @@ export default function ReportIssueDialog({ className }: { className?: string })
                   <span>{description.length}/2000</span>
                 </div>
               </div>
+              {notifyEmail && (
+                <div className="rounded-xl border border-border-medium px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="issue-notify"
+                      type="checkbox"
+                      checked={notify}
+                      onChange={(event) => setNotify(event.target.checked)}
+                      aria-describedby="issue-notify-hint"
+                      className="size-4 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--illini-orange)] focus-visible:ring-offset-2"
+                    />
+                    <label
+                      htmlFor="issue-notify"
+                      className="cursor-pointer py-1 text-sm font-semibold text-text-primary"
+                    >
+                      {localize('com_ui_report_notify_label')}
+                    </label>
+                  </div>
+                  <p
+                    id="issue-notify-hint"
+                    className="ml-6 break-words text-xs text-text-secondary"
+                  >
+                    {localize('com_ui_report_notify_hint', { email: notifyEmail })}
+                  </p>
+                </div>
+              )}
               {submit.isError && (
                 <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">
                   {localize('com_ui_report_error')}

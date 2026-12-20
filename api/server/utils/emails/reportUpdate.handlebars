@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light only" />
+    <meta name="supported-color-schemes" content="light only" />
+    <title>{{subject}}</title>
+  </head>
+  <body style="margin:0;padding:0;background:#f6f7f9;">
+    <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{preheader}}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f7f9;padding:24px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;border:1px solid #e5e7eb;">
+            <tr>
+              <td style="padding:28px 32px 0 32px;font-family:Helvetica,Arial,sans-serif;font-size:19px;font-weight:bold;color:#13294b;">
+                {{appName}}
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:0 32px 24px 32px;font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#222222;">
+                <h1 style="margin:16px 0 12px;font-size:20px;line-height:1.3;color:#13294b;">
+                  {{#if fixed}}Your report is fixed{{else}}We got your report{{/if}}
+                </h1>
+                <p style="margin:12px 0;">Hi{{#if firstName}} {{firstName}}{{/if}},</p>
+                {{#if fixed}}
+                  <p style="margin:12px 0;">The problem you reported on {{filedDay}} has been fixed.</p>
+                {{else}}
+                  <p style="margin:12px 0;">Thanks for telling us something went wrong. We've opened a ticket for it.</p>
+                {{/if}}
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;">
+                  <tr>
+                    <td style="background:#f3f5f8;border-radius:8px;padding:12px 14px;font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#222222;">
+                      <strong>Ticket {{reportId}}</strong> · {{filedAt}}
+                      <p style="margin:8px 0 4px;">You wrote:</p>
+                      <blockquote style="margin:0;padding:0 0 0 12px;border-left:3px solid #c84113;color:#333333;white-space:pre-wrap;">{{description}}</blockquote>
+                    </td>
+                  </tr>
+                </table>
+                {{#if fixed}}
+                  <p style="margin:12px 0;">If it still happens, use the bug button in {{appName}} to tell us again.</p>
+                {{else}}
+                  <p style="margin:12px 0;">We'll email you once more, when it's fixed. You don't need to do anything now.</p>
+                {{/if}}
+                <p style="margin:12px 0;">Replies to this address aren't read. To tell us more, use the bug button in {{appName}}.</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 12px;">
+                  <tr>
+                    <td bgcolor="#c84113" style="background:#c84113;border-radius:8px;">
+                      <a
+                        href="{{appUrl}}"
+                        style="display:inline-block;color:#ffffff;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-weight:bold;font-size:15px;padding:12px 20px;"
+                        >Open {{appName}}</a
+                      >
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:12px 0;font-size:13px;color:#555555;">
+                  Or paste this link into your browser: {{appUrl}}
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:14px 32px 26px 32px;border-top:1px solid #eeeeee;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#666666;">
+                You asked for updates when you reported this problem in {{appName}}.
+                {{appName}} is run by Gies College of Business, University of Illinois Urbana-Champaign.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

@@ -18,6 +18,7 @@ export type SubmitIssueInput = {
   occurredAt?: Date;
   embed?: boolean;
   steps?: TReportStep[];
+  notify?: boolean;
 };
 
 const submissions = new Map<string, number[]>();
@@ -85,6 +86,7 @@ export async function submitIssue(input: SubmitIssueInput): Promise<{
     occurredAt,
     evidence,
     steps: input.steps,
+    notify: input.notify || undefined,
     diagnosis,
     confidence,
   });

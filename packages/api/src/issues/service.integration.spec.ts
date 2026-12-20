@@ -3,6 +3,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createModels } from '@librechat/data-schemas';
 import type { TReportStep } from 'librechat-data-provider';
 import { resetIssueTargetCache } from './github';
+import { markReportFixed } from './notify';
 import { submitIssue } from './service';
 
 jest.mock('@librechat/data-schemas', () => ({
@@ -128,5 +129,38 @@ describe('submitIssue with GitHub mirroring', () => {
     const stored = await findReport(result.reportId);
     expect(stored?.description).toBe('A report from a tab opened before the step log shipped.');
     expect(stored?.steps ?? []).toEqual([]);
+  });
+});
+
+describe('report emails', () => {
+  const fileOne = async (notify?: boolean, issueNumber = 77) => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(okResponse({ private: true }))
+      .mockResolvedValueOnce(
+        okResponse({ number: issueNumber, html_url: `https://x/${issueNumber}` }),
+      );
+    return submitIssue({
+      userId: new Types.ObjectId().toString(),
+      description: 'Saving my agent failed twice.',
+      notify,
+    });
+  };
+
+  it('stores the opt-in only when the reporter ticked it', async () => {
+    const ticked = await fileOne(true, 81);
+    const unticked = await fileOne(undefined, 82);
+    expect((await findReport(ticked.reportId))?.notify).toBe(true);
+    expect((await findReport(unticked.reportId))?.notify).toBeUndefined();
+  });
+
+  it('marks a report fixed once, so a second close finds nothing to email', async () => {
+    const { reportId } = await fileOne(true, 91);
+    const first = await markReportFixed(91);
+    expect(first?.reportId).toBe(reportId);
+    expect(first?.notify).toBe(true);
+    expect((await findReport(reportId))?.fixedAt).toBeInstanceOf(Date);
+    expect(await markReportFixed(91)).toBeNull();
+    expect(await markReportFixed(12345)).toBeNull();
   });
 });

@@ -8,7 +8,9 @@ const {
   limiterCache,
   removePorts,
   denyReplayBot,
+  canEmailReporter,
 } = require('@librechat/api');
+const { sendReportEmail } = require('~/server/services/IssueEmails');
 const requireJwtAuth = require('~/server/middleware/requireJwtAuth');
 
 /**
@@ -37,6 +39,7 @@ router.post('/', denyReplayBot, guestReportLimiter, async (req, res) => {
   }
   try {
     const occurredAt = req.body?.occurredAt ? new Date(req.body.occurredAt) : new Date();
+    const notify = req.body?.notify === true && canEmailReporter(req.user);
     const result = await submitIssue({
       userId: req.user.id,
       tenantId: req.user.tenantId,
@@ -47,9 +50,21 @@ router.post('/', denyReplayBot, guestReportLimiter, async (req, res) => {
       occurredAt: Number.isNaN(occurredAt.getTime()) ? new Date() : occurredAt,
       embed: req.body?.embed === true || req.user.embedAgentId != null,
       steps: parseSteps(req.body?.steps),
+      notify,
     });
     logger.warn('[issues] User submitted an issue report', { reportId: result.reportId });
-    return res.status(201).json(result);
+    res.status(201).json(result);
+    if (notify) {
+      sendReportEmail('received', {
+        user: req.user,
+        reportId: result.reportId,
+        description,
+        filedAt: new Date(),
+      }).catch((error) =>
+        logger.error(`[issues] Could not email ${result.reportId} as received`, error),
+      );
+    }
+    return;
   } catch (error) {
     logger.error('[issues] Failed to submit issue report', error);
     return res.status(500).json({ error: 'internal_error' });

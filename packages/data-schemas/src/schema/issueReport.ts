@@ -42,6 +42,8 @@ const issueReportSchema: Schema<IIssueReport> = new Schema<IIssueReport>(
     githubIssueNumber: Number,
     githubIssueUrl: String,
     summary: String,
+    notify: Boolean,
+    fixedAt: Date,
   },
   { timestamps: true },
 );

@@ -13,6 +13,7 @@ const threeSteps: TReportStep[] = [
 const mockReadSteps = jest.fn<TReportStep[], []>();
 const mockMutate = jest.fn();
 const mockReset = jest.fn();
+let mockUser: { email?: string; provider?: string } | undefined;
 
 jest.mock('recoil', () => ({
   ...jest.requireActual('recoil'),
@@ -22,6 +23,7 @@ jest.mock('~/store', () => ({ __esModule: true, default: { embed: 'embed' } }));
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string, opts?: object) =>
     opts ? `${key} ${JSON.stringify(opts)}` : key,
+  useAuthContext: () => ({ user: mockUser }),
 }));
 jest.mock('~/utils/steps', () => ({ readSteps: () => mockReadSteps() }));
 jest.mock('~/data-provider', () => ({
@@ -33,16 +35,21 @@ jest.mock('~/data-provider', () => ({
   }),
 }));
 
-const fileReport = () => {
+const openDialog = () => {
   render(<ReportIssueDialog />);
   fireEvent.click(screen.getByRole('button', { name: 'com_ui_report_issue' }));
   fireEvent.change(screen.getByLabelText('com_ui_report_what_happened'), {
     target: { value: 'The agent editor refused my changes twice.' },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'com_ui_report_submit' }));
+};
+const send = () => fireEvent.click(screen.getByRole('button', { name: 'com_ui_report_submit' }));
+const fileReport = () => {
+  openDialog();
+  send();
 };
 
 beforeEach(() => {
+  mockUser = { email: 'jlee42@illinois.edu', provider: 'openid' };
   mockMutate.mockImplementation(
     (_payload: TSubmitIssueRequest, options: { onSuccess: (data: unknown) => void }) =>
       options.onSuccess({ reportId: 'ISS-1', diagnosis: 'd', confidence: 'low', evidenceCount: 0 }),
@@ -80,5 +87,37 @@ describe('ReportIssueDialog step log', () => {
 
     expect(screen.getByText('com_ui_report_received')).toBeInTheDocument();
     expect(screen.queryByText(/com_ui_report_steps_sent/)).not.toBeInTheDocument();
+  });
+});
+
+describe('ReportIssueDialog email opt-in', () => {
+  beforeEach(() => mockReadSteps.mockReturnValue([]));
+
+  it('is off by default and sends no opt-in', () => {
+    openDialog();
+    const box = screen.getByRole('checkbox', { name: 'com_ui_report_notify_label' });
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(
+      'com_ui_report_notify_hint {"email":"jlee42@illinois.edu"}',
+    );
+    send();
+    expect(mockMutate.mock.calls[0][0].notify).toBeFalsy();
+    expect(screen.queryByText(/com_ui_report_notify_sent/)).not.toBeInTheDocument();
+  });
+
+  it('sends the opt-in when ticked and says where the email goes', () => {
+    openDialog();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'com_ui_report_notify_label' }));
+    send();
+    expect(mockMutate.mock.calls[0][0].notify).toBe(true);
+    expect(
+      screen.getByText('com_ui_report_notify_sent {"email":"jlee42@illinois.edu"}'),
+    ).toBeInTheDocument();
+  });
+
+  it('is not offered to guests or accounts without an email', () => {
+    mockUser = { email: 'g@gieschat.local', provider: 'guest' };
+    openDialog();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 });

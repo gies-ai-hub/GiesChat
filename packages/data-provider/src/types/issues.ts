@@ -16,6 +16,8 @@ export type TSubmitIssueRequest = {
   embed?: boolean;
   /** The reporter's last actions in that tab, oldest first */
   steps?: TReportStep[];
+  /** Email the reporter now and when it's fixed (opt-in) */
+  notify?: boolean;
 };
 
 export type TSubmitIssueResponse = {

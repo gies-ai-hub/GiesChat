@@ -23,6 +23,10 @@ export type IssueReport = {
   githubIssueNumber?: number;
   githubIssueUrl?: string;
   summary?: string;
+  /** The reporter ticked "Email me when this is fixed" */
+  notify?: boolean;
+  /** When the GitHub issue was first closed as completed */
+  fixedAt?: Date;
 };
 
 export type IIssueReport = IssueReport &

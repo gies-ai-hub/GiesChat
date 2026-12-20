@@ -45,10 +45,12 @@ const mcp = require('./mcp');
 const rum = require('./rum');
 const issues = require('./issues');
 const issueSummary = require('./issueSummary');
+const issueWebhook = require('./issueWebhook');
 
 module.exports = {
   issues,
   issueSummary,
+  issueWebhook,
   rum,
   mcp,
   auth,
