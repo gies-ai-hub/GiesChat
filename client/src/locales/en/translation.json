@@ -1300,6 +1300,7 @@
   "com_ui_agent_handoff_prompt_key": "Content parameter name (default: 'instructions')",
   "com_ui_agent_handoff_prompt_key_placeholder": "Label the content passed (default: 'instructions')",
   "com_ui_agent_handoff_prompt_placeholder": "What to generate and pass to the handoff agent",
+  "com_ui_agent_link_no_access": "You can't open the agent in this link. Ask the person who sent it to share it with you. This is a regular chat for now.",
   "com_ui_agent_handoff_remove": "Remove handoff to {{0}}",
   "com_ui_agent_handoffs": "Handoffs",
   "com_ui_agent_handoffs_subtitle": "Transfer the conversation to a specialist agent.",

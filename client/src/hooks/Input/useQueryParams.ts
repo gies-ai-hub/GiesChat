@@ -1,5 +1,6 @@
-import { useEffect, useCallback, useRef } from 'react';
+import { useEffect, useCallback, useRef, useState } from 'react';
 import { useRecoilValue } from 'recoil';
+import { useToastContext } from '@librechat/client';
 import { useSearchParams } from 'react-router-dom';
 import { QueryClient, useQueryClient } from '@tanstack/react-query';
 import { QueryKeys, EModelEndpoint, PermissionBits } from 'librechat-data-provider';
@@ -18,7 +19,13 @@ import {
   getConvoSwitchLogic,
   logger,
 } from '~/utils';
-import { useAuthContext, useAgentsMap, useDefaultConvo, useSubmitMessage } from '~/hooks';
+import {
+  useLocalize,
+  useAgentsMap,
+  useAuthContext,
+  useDefaultConvo,
+  useSubmitMessage,
+} from '~/hooks';
 import { startupConfigKey, useGetAgentByIdQuery } from '~/data-provider';
 import { useChatContext, useChatFormContext } from '~/Providers';
 import store from '~/store';
@@ -72,7 +79,12 @@ export default function useQueryParams({
   const { conversation, newConversation } = useChatContext();
 
   const urlAgentId = searchParams.get('agent_id') || '';
-  const { data: urlAgent } = useGetAgentByIdQuery(urlAgentId);
+  /** The link's agent id outlives the URL cleanup, so a slow 403 is still seen */
+  const [linkAgentId, setLinkAgentId] = useState(urlAgentId);
+  if (urlAgentId && urlAgentId !== linkAgentId) {
+    setLinkAgentId(urlAgentId);
+  }
+  const { data: urlAgent, isError: linkAgentFailed } = useGetAgentByIdQuery(linkAgentId);
 
   const getPreservedSearchParams = useCallback(() => {
     const preservedParams = new URLSearchParams();
@@ -405,4 +417,21 @@ export default function useQueryParams({
       injectAgentIntoAgentsMap(queryClient, urlAgent);
     }
   }, [urlAgent, queryClient, agentsMap]);
+
+  const localize = useLocalize();
+  const { showToast } = useToastContext();
+  const reportedAgentRef = useRef('');
+  const convoAgentId = conversation?.agent_id;
+  useEffect(() => {
+    /** Wait until the link is applied, so it can't overwrite the reset */
+    if (!linkAgentFailed || convoAgentId !== linkAgentId) {
+      return;
+    }
+    if (reportedAgentRef.current === linkAgentId) {
+      return;
+    }
+    reportedAgentRef.current = linkAgentId;
+    showToast({ message: localize('com_ui_agent_link_no_access'), status: 'error' });
+    newConversation();
+  }, [linkAgentFailed, linkAgentId, convoAgentId, showToast, localize, newConversation]);
 }

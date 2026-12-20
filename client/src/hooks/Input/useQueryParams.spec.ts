@@ -37,6 +37,11 @@ jest.mock('@tanstack/react-query', () => ({
   useQuery: jest.fn(),
 }));
 
+jest.mock('@librechat/client', () => ({
+  ...jest.requireActual('@librechat/client'),
+  useToastContext: jest.fn(() => ({ showToast: jest.fn() })),
+}));
+
 jest.mock('~/Providers', () => ({
   useChatContext: jest.fn(),
   useChatFormContext: jest.fn(),
@@ -559,5 +564,65 @@ describe('useQueryParams', () => {
     expect(params).toBeInstanceOf(URLSearchParams);
     expect(params.toString()).toBe('');
     expect(options).toEqual(expect.objectContaining({ replace: true }));
+  });
+
+  describe('chat link to an agent the user cannot open', () => {
+    const textAreaRef = { current: null };
+    const showToast = jest.fn();
+    const newConversation = jest.fn();
+
+    const lookup = (failing: string) =>
+      (jest.requireMock('~/data-provider').useGetAgentByIdQuery as jest.Mock).mockImplementation(
+        (id: string) => ({ data: undefined, isError: id === failing }),
+      );
+
+    beforeEach(() => {
+      const { useToastContext } = jest.requireMock('@librechat/client');
+      (useToastContext as jest.Mock).mockReturnValue({ showToast });
+      (useChatContext as jest.Mock).mockReturnValue({
+        conversation: { endpoint: 'agents', agent_id: 'agent_x' },
+        newConversation,
+      });
+    });
+
+    it('explains once and starts a normal chat, even after the URL is cleaned', () => {
+      lookup('');
+      setUrlParams({ agent_id: 'agent_x' });
+      const { rerender } = renderHook(() => useQueryParams({ textAreaRef }));
+      expect(showToast).not.toHaveBeenCalled();
+
+      lookup('agent_x');
+      setUrlParams({});
+      rerender();
+      rerender();
+
+      expect(showToast).toHaveBeenCalledTimes(1);
+      expect(showToast).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'error', message: expect.stringMatching(/\S/) }),
+      );
+      expect(newConversation).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits until the link has been applied to the conversation', () => {
+      lookup('agent_x');
+      (useChatContext as jest.Mock).mockReturnValue({
+        conversation: { endpoint: 'Azure OpenAI' },
+        newConversation,
+      });
+      setUrlParams({ agent_id: 'agent_x' });
+      renderHook(() => useQueryParams({ textAreaRef }));
+
+      expect(showToast).not.toHaveBeenCalled();
+      expect(newConversation).not.toHaveBeenCalled();
+    });
+
+    it('stays quiet when the agent opens', () => {
+      lookup('');
+      setUrlParams({ agent_id: 'agent_x' });
+      renderHook(() => useQueryParams({ textAreaRef }));
+
+      expect(showToast).not.toHaveBeenCalled();
+      expect(newConversation).not.toHaveBeenCalled();
+    });
   });
 });
