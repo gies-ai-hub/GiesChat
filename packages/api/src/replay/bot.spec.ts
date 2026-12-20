@@ -48,6 +48,13 @@ describe('Replay Bot', () => {
     expect(again.createUser).not.toHaveBeenCalled();
   });
 
+  it('refuses to use an account with a password that took the bot email', async () => {
+    const deps = makeDeps({ _id: botId, password: '$2a$10$hash' } as never);
+    await expect(ensureReplayBot(deps)).rejects.toThrow(/has a password/);
+    expect(deps.findUser).toHaveBeenCalledWith({ email: REPLAY_BOT_EMAIL }, '_id +password');
+    expect(deps.createUser).not.toHaveBeenCalled();
+  });
+
   it('cookies carry the minted refresh token for the app host only', async () => {
     const deps = makeDeps();
     const cookies = await botCookies(deps, botId.toString(), 'https://gieschat.example.edu');

@@ -6,7 +6,10 @@ import { isEnabled } from '~/utils/common';
 
 /** The data methods the replay needs; `require('~/models')` in the server provides them all. */
 export type ReplayDeps = {
-  findUser: (criteria: { email: string }, fields?: string) => Promise<{ _id: unknown } | null>;
+  findUser: (
+    criteria: { email: string },
+    fields?: string,
+  ) => Promise<{ _id: unknown; password?: string } | null>;
   createUser: (data: Record<string, unknown>) => Promise<unknown>;
   createSession: (
     userId: string,
@@ -30,7 +33,13 @@ const SESSION_MS = 900_000;
  * is a session the server mints for a rerun. The .invalid address can never receive mail.
  */
 export async function ensureReplayBot(deps: ReplayDeps): Promise<string> {
-  const existing = await deps.findUser({ email: REPLAY_BOT_EMAIL }, '_id');
+  const existing = await deps.findUser({ email: REPLAY_BOT_EMAIL }, '_id +password');
+  if (existing?.password) {
+    // Someone registered the address with a password; using it would hand them the run.
+    throw new Error(
+      `${REPLAY_BOT_EMAIL} belongs to an account that has a password. Delete that account, then rerun.`,
+    );
+  }
   if (existing) {
     return String(existing._id);
   }
