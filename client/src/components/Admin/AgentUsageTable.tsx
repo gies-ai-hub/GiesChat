@@ -11,12 +11,43 @@ import {
 import type { AdminAgentUsage, AdminAgentDraft, AdminDashboardView } from 'librechat-data-provider';
 import type { AgentPeopleLists } from './Drafts/CollaboratorsDialog';
 import type { AgentActionHandlers } from './AgentActions';
+import type { TranslationKeys } from '~/hooks';
 import { useAdminAgentUsageQuery } from '~/data-provider';
 import { formatLastActivity } from './activity';
 import AgentActions from './AgentActions';
 import { DraftsPanel } from './Drafts';
 import { useLocalize } from '~/hooks';
 import QueryState from './QueryState';
+
+type CallerRole = 'owner' | 'coAdmin' | 'collaborator' | 'editor';
+
+/** Anyone else in the dashboard scope reached it through an Editor share. */
+const roleOf = (agent: AdminAgentUsage): CallerRole => {
+  if (agent.isAuthor) {
+    return 'owner';
+  }
+  if (agent.isCoAdmin) {
+    return 'coAdmin';
+  }
+  return agent.isCollaborator ? 'collaborator' : 'editor';
+};
+
+const NEUTRAL_CHIP = 'border-border-light bg-surface-tertiary text-text-primary';
+
+const ROLE_CHIPS: Record<CallerRole, { label: TranslationKeys; className: string }> = {
+  owner: {
+    label: 'com_ui_admin_role_owner',
+    className:
+      'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200',
+  },
+  coAdmin: {
+    label: 'com_ui_admin_role_coadmin',
+    className:
+      'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950 dark:text-indigo-200',
+  },
+  collaborator: { label: 'com_ui_admin_role_collaborator', className: NEUTRAL_CHIP },
+  editor: { label: 'com_ui_role_editor', className: NEUTRAL_CHIP },
+};
 
 interface AgentUsageTableProps extends AgentActionHandlers {
   groupId: string;
@@ -147,16 +178,11 @@ export default function AgentUsageTable({
                             )}
                           </span>
                         )}
-                        {agent.isCoAdmin && (
-                          <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 text-[11px] font-semibold text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
-                            {localize('com_ui_admin_role_coadmin')}
-                          </span>
-                        )}
-                        {agent.isCollaborator && (
-                          <span className="rounded-full border border-border-light bg-surface-tertiary px-2 text-[11px] font-semibold text-text-primary">
-                            {localize('com_ui_admin_status_collaborator')}
-                          </span>
-                        )}
+                        <span
+                          className={`rounded-full border px-2 text-[11px] font-semibold ${ROLE_CHIPS[roleOf(agent)].className}`}
+                        >
+                          {localize(ROLE_CHIPS[roleOf(agent)].label)}
+                        </span>
                       </span>
                     </TableCell>
                   )}

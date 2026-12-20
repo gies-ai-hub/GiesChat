@@ -684,6 +684,28 @@ describe('AdminDashboard', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('labels every row with the caller role', async () => {
+      const base = { ...agentUsage.agents[0], isAuthor: false };
+      mockGetAdminAgentUsage.mockResolvedValue({
+        agents: [
+          { ...base, agent_id: 'a1', name: 'Owned', isAuthor: true },
+          { ...base, agent_id: 'a2', name: 'Run together', isCoAdmin: true },
+          { ...base, agent_id: 'a3', name: 'Drafting', isCollaborator: true },
+          { ...base, agent_id: 'a4', name: 'Shared' },
+        ],
+      });
+      renderDashboard();
+      const rows = within(await screen.findByRole('table'))
+        .getAllByRole('row')
+        .slice(1);
+      expect(rows.map((row) => within(row).getAllByRole('cell')[2].textContent)).toEqual([
+        expect.stringContaining('Owner'),
+        expect.stringContaining('Co-admin'),
+        expect.stringContaining('Collaborator'),
+        expect.stringContaining('Editor'),
+      ]);
+    });
+
     it('falls back to every source when the selected key is revoked', async () => {
       mockRevokeAdminApiKey.mockResolvedValue({ deleted: true });
       renderDashboard();

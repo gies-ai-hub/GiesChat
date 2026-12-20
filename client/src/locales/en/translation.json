@@ -3161,7 +3161,6 @@
   "com_ui_admin_status_production": "v{{version}} in production",
   "com_ui_admin_status_drafts_one": "1 draft",
   "com_ui_admin_status_drafts_other": "{{count}} drafts",
-  "com_ui_admin_status_collaborator": "Collaborator",
   "com_ui_admin_drafts_toggle": "Drafts of {{name}}",
   "com_ui_admin_drafts_heading": "Drafts of {{name}}",
   "com_ui_admin_drafts_empty": "No open drafts. Collaborators start one from their own dashboard.",
