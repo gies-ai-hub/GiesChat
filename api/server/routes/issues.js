@@ -1,7 +1,13 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { logger } = require('@librechat/data-schemas');
-const { canSubmitIssue, submitIssue, limiterCache, removePorts } = require('@librechat/api');
+const {
+  canSubmitIssue,
+  submitIssue,
+  parseSteps,
+  limiterCache,
+  removePorts,
+} = require('@librechat/api');
 const requireJwtAuth = require('~/server/middleware/requireJwtAuth');
 
 /**
@@ -39,6 +45,7 @@ router.post('/', guestReportLimiter, async (req, res) => {
         typeof req.body?.userAgent === 'string' ? req.body.userAgent.slice(0, 500) : undefined,
       occurredAt: Number.isNaN(occurredAt.getTime()) ? new Date() : occurredAt,
       embed: req.body?.embed === true || req.user.embedAgentId != null,
+      steps: parseSteps(req.body?.steps),
     });
     logger.warn('[issues] User submitted an issue report', { reportId: result.reportId });
     return res.status(201).json(result);

@@ -1,4 +1,5 @@
 import type { Document, Types } from 'mongoose';
+import type { TReportStep } from 'librechat-data-provider';
 
 export type IssueEvidence = {
   timestamp: string;
@@ -16,6 +17,7 @@ export type IssueReport = {
   userAgent?: string;
   occurredAt: Date;
   evidence: IssueEvidence[];
+  steps?: TReportStep[];
   diagnosis: string;
   confidence: 'low' | 'medium' | 'high';
   githubIssueNumber?: number;

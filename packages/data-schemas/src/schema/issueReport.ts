@@ -11,6 +11,21 @@ const issueEvidenceSchema = new Schema(
   { _id: false },
 );
 
+const issueStepSchema = new Schema(
+  {
+    at: { type: String, required: true },
+    kind: { type: String, enum: ['page', 'click', 'api', 'error'], required: true },
+    path: String,
+    role: String,
+    name: String,
+    method: String,
+    status: Number,
+    ms: Number,
+    message: String,
+  },
+  { _id: false },
+);
+
 const issueReportSchema: Schema<IIssueReport> = new Schema<IIssueReport>(
   {
     reportId: { type: String, required: true, unique: true, index: true },
@@ -21,6 +36,7 @@ const issueReportSchema: Schema<IIssueReport> = new Schema<IIssueReport>(
     userAgent: String,
     occurredAt: { type: Date, required: true },
     evidence: { type: [issueEvidenceSchema], default: [] },
+    steps: { type: [issueStepSchema], default: undefined },
     diagnosis: { type: String, required: true },
     confidence: { type: String, enum: ['low', 'medium', 'high'], required: true },
     githubIssueNumber: Number,

@@ -1,6 +1,7 @@
 import mongoose, { Types } from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createModels } from '@librechat/data-schemas';
+import type { TReportStep } from 'librechat-data-provider';
 import { resetIssueTargetCache } from './github';
 import { submitIssue } from './service';
 
@@ -87,5 +88,45 @@ describe('submitIssue with GitHub mirroring', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     const stored = await findReport(result.reportId);
     expect(stored?.githubIssueNumber).toBeUndefined();
+  });
+
+  it('stores the steps on the report and keeps them off the GitHub issue', async () => {
+    const at = '2026-12-20T09:00:00.000Z';
+    const steps: TReportStep[] = [
+      { at, kind: 'click', role: 'button', name: 'Save' },
+      { at, kind: 'api', method: 'PATCH', path: '/api/agents/a1', status: 500, ms: 2140 },
+    ];
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(okResponse({ private: true }))
+      .mockResolvedValueOnce(
+        okResponse({ number: 13, html_url: 'https://github.com/gies-ai-hub/GiesChat/issues/13' }),
+      );
+
+    const result = await submitIssue({
+      userId: new Types.ObjectId().toString(),
+      description: 'The agent editor refused my changes twice.',
+      route: '/admin',
+      steps,
+    });
+
+    const stored = await findReport(result.reportId);
+    expect(stored?.steps).toEqual(steps);
+    const issueBody = JSON.parse(String(fetchSpy.mock.calls[1][1]?.body)).body as string;
+    expect(issueBody).not.toContain('PATCH');
+    expect(issueBody).not.toContain('Save');
+  });
+
+  it('saves a report without steps as before', async () => {
+    jest.spyOn(global, 'fetch').mockRejectedValue(new Error('github is down'));
+
+    const result = await submitIssue({
+      userId: new Types.ObjectId().toString(),
+      description: 'A report from a tab opened before the step log shipped.',
+    });
+
+    const stored = await findReport(result.reportId);
+    expect(stored?.description).toBe('A report from a tab opened before the step log shipped.');
+    expect(stored?.steps ?? []).toEqual([]);
   });
 });

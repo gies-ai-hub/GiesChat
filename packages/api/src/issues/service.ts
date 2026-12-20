@@ -6,6 +6,7 @@ import {
   logger,
   type DiagnosticLogEntry,
 } from '@librechat/data-schemas';
+import type { TReportStep } from 'librechat-data-provider';
 import { fileIssue } from './github';
 
 export type SubmitIssueInput = {
@@ -16,6 +17,7 @@ export type SubmitIssueInput = {
   userAgent?: string;
   occurredAt?: Date;
   embed?: boolean;
+  steps?: TReportStep[];
 };
 
 const submissions = new Map<string, number[]>();
@@ -82,6 +84,7 @@ export async function submitIssue(input: SubmitIssueInput): Promise<{
     userAgent: input.userAgent,
     occurredAt,
     evidence,
+    steps: input.steps,
     diagnosis,
     confidence,
   });
