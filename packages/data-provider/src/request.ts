@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import axios, { AxiosRequestConfig } from 'axios';
+import type { TApiCall } from './types/issues';
 import type * as t from './types';
 import { setTokenHeader } from './headers-helpers';
 import * as endpoints from './api-endpoints';
@@ -113,6 +114,41 @@ const isSharePage = () => SHARE_PAGE_PATH_REGEX.test(stripBasePath(window.locati
 let embedMode = false;
 export const setEmbedMode = (enabled: boolean) => {
   embedMode = enabled;
+};
+
+type ApiCallListener = (call: TApiCall) => void;
+type ObservedError = { config?: AxiosRequestConfig; response?: { status?: number } };
+
+const apiCallListeners = new Set<ApiCallListener>();
+const requestStarts = new WeakMap<AxiosRequestConfig, number>();
+
+/** Lets the client observe every finished request (the bug report's step log). The path
+ *  never carries the query string or origin. Returns the unsubscribe. */
+export const onApiCall = (listener: ApiCallListener): (() => void) => {
+  apiCallListeners.add(listener);
+  return () => {
+    apiCallListeners.delete(listener);
+  };
+};
+
+const reportApiCall = (config: AxiosRequestConfig | undefined, status: number) => {
+  if (!config || apiCallListeners.size === 0) {
+    return;
+  }
+  const started = requestStarts.get(config);
+  const call: TApiCall = {
+    method: (config.method ?? 'get').toUpperCase(),
+    path: getRequestPathname(config.url),
+    status,
+    ms: started == null ? 0 : Date.now() - started,
+  };
+  for (const listener of apiCallListeners) {
+    try {
+      listener(call);
+    } catch {
+      continue;
+    }
+  }
 };
 
 const getRequestPathname = (url?: string) => {
@@ -289,6 +325,22 @@ const shouldRefreshBeforeRequest = (url?: string) => {
 };
 
 if (typeof window !== 'undefined') {
+  axios.interceptors.request.use((config) => {
+    requestStarts.set(config, Date.now());
+    return config;
+  });
+
+  axios.interceptors.response.use(
+    (response) => {
+      reportApiCall(response.config, response.status);
+      return response;
+    },
+    (error: ObservedError) => {
+      reportApiCall(error?.config, error?.response?.status ?? 0);
+      return Promise.reject(error);
+    },
+  );
+
   axios.interceptors.request.use(async (config) => {
     const state = getAuthRecoveryState();
     if (state.refreshPromise && !isAuthRecoveryEndpoint(config.url)) {
