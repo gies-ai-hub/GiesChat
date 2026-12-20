@@ -2595,6 +2595,8 @@
   "com_ui_replay_step_done": "✓ done",
   "com_ui_replay_step_failed_again": "✕ failed again",
   "com_ui_replay_step_passed_now": "✓ passed now",
+  "com_ui_replay_step_now": "Now",
+  "com_ui_replay_step_of": "Step {{index}} of {{total}} · {{kind}} {{step}}",
   "com_ui_replay_step_not_reached": "– not reached",
   "com_ui_replay_step_waiting": "waiting",
   "com_ui_replay_evidence": "Evidence",

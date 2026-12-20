@@ -1,4 +1,9 @@
-import type { TReplayStatus, TReplayStepResult, TReportStep } from 'librechat-data-provider';
+import type {
+  TReplayRun,
+  TReplayStatus,
+  TReplayStepResult,
+  TReportStep,
+} from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 
 export const STATUS_KEY: Record<TReplayStatus, TranslationKeys> = {
@@ -23,6 +28,32 @@ export const STATUS_TONE: Record<TReplayStatus, string> = {
   not_reproduced: 'bg-green-500/10 text-green-700 dark:text-green-300',
   stopped: 'bg-surface-tertiary text-text-secondary',
   failed: 'bg-amber-500/10 text-amber-800 dark:text-amber-300',
+};
+
+/** Circle mark per result; the steps list carries the words. */
+export const STEP_MARK: Record<TReplayStepResult, string> = {
+  done: '✓',
+  passed_now: '✓',
+  failed_again: '✕',
+  not_reached: '–',
+};
+
+const OK_TONE =
+  'border-green-700 bg-green-500/15 text-green-700 dark:border-green-300 dark:text-green-300';
+export const STEP_TONE: Record<TReplayStepResult, string> = {
+  done: OK_TONE,
+  passed_now: OK_TONE,
+  failed_again: 'border-red-700 bg-red-500/15 text-red-700 dark:border-red-300 dark:text-red-300',
+  not_reached: 'border-text-secondary text-text-secondary',
+};
+
+/** The step Claude is on while the run goes: the one after the last step it marked. */
+export const currentStep = (run: TReplayRun | undefined, total: number): number | null => {
+  if (run?.status !== 'running') {
+    return null;
+  }
+  const next = run.steps.reduce((max, step) => Math.max(max, step.index), 0) + 1;
+  return next <= total ? next : null;
 };
 
 export const describeStep = (step: TReportStep): string => {

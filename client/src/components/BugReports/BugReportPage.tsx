@@ -12,7 +12,7 @@ import {
 } from '~/data-provider';
 import { useAuthContext, useLocalize } from '~/hooks';
 import ReplayView, { StepsList } from './ReplayView';
-import { STATUS_KEY, browserOf, formatTime } from './format';
+import { STATUS_KEY, browserOf, currentStep, formatTime } from './format';
 
 /** Why Rerun can't be pressed for this report, or null when it can. */
 const blockedReason = (report: TIssueReportDetail): TranslationKeys | null => {
@@ -31,7 +31,7 @@ const serverMessage = (error: unknown): string | undefined =>
 function Page({ children }: { children: React.ReactNode }) {
   return (
     <main className="h-full w-full overflow-y-auto text-text-primary">
-      <div className="mx-auto w-full max-w-5xl px-4 py-8">{children}</div>
+      <div className="mx-auto w-full max-w-6xl px-4 py-8">{children}</div>
     </main>
   );
 }
@@ -79,6 +79,7 @@ function ReportPage({ reportId }: { reportId: string }) {
   const running = run?.status === 'running';
   const reason = blockedReason(report);
   const earlierRuns = report.runs.filter((item) => item.runId !== run?.runId);
+  const current = currentStep(run, report.steps.length);
   // aria-disabled, not disabled: the button keeps keyboard focus when a press starts a run.
   const unavailable = !!reason || running || start.isLoading;
 
@@ -94,6 +95,18 @@ function ReportPage({ reportId }: { reportId: string }) {
           })}
         </p>
       </header>
+
+      {run && (
+        <div className="mb-8">
+          <ReplayView
+            run={run}
+            steps={report.steps}
+            current={current}
+            onStop={() => stop.mutate(run.runId)}
+            stopping={stop.isLoading}
+          />
+        </div>
+      )}
 
       <div className="grid gap-8 lg:grid-cols-2">
         <div className="flex flex-col gap-6">
@@ -154,8 +167,6 @@ function ReportPage({ reportId }: { reportId: string }) {
             )}
           </div>
 
-          {!run && <StepsList steps={report.steps} />}
-
           {earlierRuns.length > 0 && (
             <section aria-labelledby="replay-history">
               <h2 id="replay-history" className="mb-1 text-sm font-semibold">
@@ -176,14 +187,7 @@ function ReportPage({ reportId }: { reportId: string }) {
           )}
         </div>
 
-        {run && (
-          <ReplayView
-            run={run}
-            steps={report.steps}
-            onStop={() => stop.mutate(run.runId)}
-            stopping={stop.isLoading}
-          />
-        )}
+        <StepsList steps={report.steps} results={run?.steps} running={running} current={current} />
       </div>
     </Page>
   );

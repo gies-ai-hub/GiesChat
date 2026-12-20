@@ -171,6 +171,52 @@ describe('Bug reports', () => {
     expect(mockStop).toHaveBeenCalledWith('r1');
   });
 
+  it('marks the step Claude is on once, and draws the band and circles for sighted users only', () => {
+    mockReport.mockReturnValue(
+      report({
+        runs: [
+          { runId: 'r1', status: 'running', costUsd: 0, startedAt: '2026-12-20T14:30:00.000Z' },
+        ],
+      }),
+    );
+    mockRun.mockReturnValue(run());
+    const { container } = render(<BugReportPage />);
+    const now = container.querySelectorAll('[aria-current="step"]');
+    expect(now).toHaveLength(1);
+    expect(now[0]).toHaveTextContent('PATCH /api/agents/agent_7f3');
+    expect(now[0]).toHaveTextContent('com_ui_replay_step_now');
+    const band = screen.getByText(/com_ui_replay_step_of/);
+    expect(band).toHaveTextContent('"index":2');
+    expect(band.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(container.querySelector('ol[aria-hidden="true"]')?.children).toHaveLength(2);
+  });
+
+  it('marks no step once every step is ticked off or the run has ended', () => {
+    const runs = [
+      {
+        runId: 'r1',
+        status: 'running' as const,
+        costUsd: 0,
+        startedAt: '2026-12-20T14:30:00.000Z',
+      },
+    ];
+    mockReport.mockReturnValue(report({ runs }));
+    mockRun.mockReturnValue(
+      run({
+        steps: [
+          { index: 1, result: 'done', note: '' },
+          { index: 2, result: 'failed_again', note: '' },
+        ],
+      }),
+    );
+    const { container, rerender } = render(<BugReportPage />);
+    expect(container.querySelector('[aria-current="step"]')).toBeNull();
+    mockRun.mockReturnValue(run({ status: 'reproduced', finishedAt: '2026-12-20T14:31:00.000Z' }));
+    rerender(<BugReportPage />);
+    expect(container.querySelector('[aria-current="step"]')).toBeNull();
+    expect(screen.queryByText(/com_ui_replay_step_of/)).not.toBeInTheDocument();
+  });
+
   it('moves focus to the verdict when the run finishes', () => {
     mockReport.mockReturnValue(
       report({
