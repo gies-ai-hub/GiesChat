@@ -163,6 +163,77 @@ describe('step log', () => {
     expect(error.kind === 'error' && error.message).toHaveLength(200);
   });
 
+  it("starts over on the login page, so the next account never gets the last one's steps", () => {
+    const router = makeRouter('/c/new');
+    start(router);
+    steps.recordStep({ at, kind: 'click', role: 'link', name: 'Previous user chat' });
+    router.go('/login');
+    router.go('/c/new');
+
+    expect(steps.readSteps().map((s) => s.kind + (s.kind === 'page' ? ' ' + s.path : ''))).toEqual([
+      'page /login',
+      'page /c/new',
+    ]);
+  });
+
+  it('keeps one copy of a repeated poll or error, so polling cannot push out real actions', () => {
+    const body = mount('<button>Upload</button>');
+    start(makeRouter('/c/new'));
+    const preview = { method: 'GET', path: '/api/files/f1/preview', status: 200, ms: 12 };
+    const jobs = { method: 'GET', path: '/api/agents/chat/active', status: 200, ms: 9 };
+    for (let i = 0; i < 20; i++) {
+      mockApiListener?.(preview);
+      if (i % 2 === 0) {
+        mockApiListener?.(jobs);
+      }
+    }
+    for (let i = 0; i < 5; i++) {
+      window.dispatchEvent(
+        new ErrorEvent('error', { message: 'ResizeObserver loop limit exceeded' }),
+      );
+    }
+    (body.querySelector('button') as HTMLButtonElement).click();
+    mockApiListener?.(preview);
+
+    const label = (s: TReportStep) => {
+      if (s.kind === 'api') {
+        return s.path;
+      }
+      return s.kind === 'click' ? s.name : s.kind;
+    };
+    const summary = steps.readSteps().map(label);
+    expect(summary).toEqual([
+      'page',
+      '/api/agents/chat/active',
+      '/api/files/f1/preview',
+      'error',
+      'Upload',
+      '/api/files/f1/preview',
+    ]);
+  });
+
+  it('never names a control inside a message by its text', () => {
+    const body = mount(`
+      <div class="message-content"><p>
+        <a href="https://zoom.us/j/1?pwd=secret">https://zoom.us/j/1?pwd=secret</a>
+        <button aria-label="Copy code">c</button>
+      </p></div>`);
+    start(makeRouter('/c/abc'));
+
+    expect(steps.controlName(body.querySelector('a'))).toEqual({
+      role: 'link',
+      name: 'link in a message',
+    });
+    expect(steps.controlName(body.querySelector('button'))).toEqual({
+      role: 'button',
+      name: 'Copy code',
+    });
+    (body.querySelector('a') as HTMLAnchorElement).dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true }),
+    );
+    expect(JSON.stringify(steps.readSteps())).not.toContain('secret');
+  });
+
   it('starting twice records each click once', () => {
     const body = mount('<button>Save</button>');
     const router = makeRouter('/admin');

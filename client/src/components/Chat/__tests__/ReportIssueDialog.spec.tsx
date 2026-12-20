@@ -65,6 +65,15 @@ describe('ReportIssueDialog step log', () => {
     expect(screen.getByText('com_ui_report_steps_sent {"count":3}')).toBeInTheDocument();
   });
 
+  it('sends the page path without its query', () => {
+    window.history.pushState({}, '', '/agents?q=my+private+search');
+    mockReadSteps.mockReturnValue([]);
+    fileReport();
+
+    expect(mockMutate.mock.calls[0][0].route).toBe('/agents');
+    window.history.pushState({}, '', '/');
+  });
+
   it('hides the count when no steps were sent', () => {
     mockReadSteps.mockReturnValue([]);
     fileReport();

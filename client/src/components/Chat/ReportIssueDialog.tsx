@@ -48,7 +48,7 @@ export default function ReportIssueDialog({ className }: { className?: string })
     submit.mutate(
       {
         description: description.trim(),
-        route: `${window.location.pathname}${window.location.search}`,
+        route: window.location.pathname,
         userAgent: navigator.userAgent,
         occurredAt: new Date().toISOString(),
         embed: embed != null ? true : undefined,

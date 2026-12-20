@@ -46,8 +46,31 @@ let lastPage: string | undefined;
 /** The reporter's recent actions in this tab, oldest first. */
 export const readSteps = (): TReportStep[] => [...steps];
 
+/** What makes a poll or a repeated error the same step as an earlier one. */
+const repeatKey = (step: TReportStep): string | undefined => {
+  if (step.kind === 'api') {
+    return `api ${step.method} ${step.path} ${step.status}`;
+  }
+  return step.kind === 'error' ? `error ${step.message}` : undefined;
+};
+
+/** Drops an earlier copy of a repeated poll or error recorded since the last page or click,
+ *  so a two-minute wait on a polling screen cannot push the reporter's actions out. */
+const withoutRepeat = (log: TReportStep[], step: TReportStep): TReportStep[] => {
+  const key = repeatKey(step);
+  if (!key) {
+    return log;
+  }
+  for (let i = log.length - 1; i >= 0 && log[i].kind !== 'page' && log[i].kind !== 'click'; i--) {
+    if (repeatKey(log[i]) === key) {
+      return [...log.slice(0, i), ...log.slice(i + 1)];
+    }
+  }
+  return log;
+};
+
 export function recordStep(step: TReportStep): void {
-  steps = [...steps.slice(1 - LIMIT), step];
+  steps = [...withoutRepeat(steps, step).slice(1 - LIMIT), step];
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(steps));
   } catch {
@@ -65,6 +88,10 @@ const labelledBy = (control: Element): string =>
     .join(' ');
 
 const nameOf = (control: Element): string => {
+  if (control.closest('.message-content')) {
+    // Text inside a message is what someone typed or an AI wrote (a pasted link can hold a token).
+    return clean(control.getAttribute('aria-label'), 80) || `${roleOf(control)} in a message`;
+  }
   const own = clean(control.getAttribute('aria-label'), 80) || clean(labelledBy(control), 80);
   if (own) {
     return own;
@@ -108,6 +135,10 @@ const recordPage = ({ pathname }: StepLocation) => {
     return;
   }
   lastPage = path;
+  if (path.startsWith('/login')) {
+    // Signed out or expired: the next account in this tab must not inherit these steps.
+    steps = [];
+  }
   recordStep({ at: now(), kind: 'page', path });
 };
 
