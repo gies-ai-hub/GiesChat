@@ -142,13 +142,13 @@ const reportApiCall = (config: AxiosRequestConfig | undefined, status: number) =
     status,
     ms: started == null ? 0 : Date.now() - started,
   };
-  for (const listener of apiCallListeners) {
+  apiCallListeners.forEach((listener) => {
     try {
       listener(call);
     } catch {
-      continue;
+      return;
     }
-  }
+  });
 };
 
 const getRequestPathname = (url?: string) => {
