@@ -126,6 +126,8 @@ module.exports = {
         'border-heavy': 'var(--border-heavy)',
         'border-xheavy': 'var(--border-xheavy)',
         'border-destructive': 'var(--border-destructive)',
+        /* WCAG 1.4.11: without this key, `border-border-input` produced no CSS and fields fell back to #e3e3e3 (1.28:1) */
+        'border-input': 'var(--border-input)',
         /* These are test styles */
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
