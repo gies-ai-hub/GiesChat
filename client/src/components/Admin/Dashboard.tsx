@@ -494,7 +494,10 @@ export default function AdminDashboard() {
    * everything below the fold is clipped outright.
    */
   return (
-    <main data-testid="admin-scroll" className="h-full w-full overflow-y-auto md:scroll-pt-14">
+    <main
+      data-testid="admin-scroll"
+      className="h-full w-full overflow-y-auto text-text-primary md:scroll-pt-14"
+    >
       <div className="mx-auto w-full max-w-5xl px-4 py-8">
         <header className="mb-6 flex items-start justify-between gap-4">
           <div className="min-w-0">
