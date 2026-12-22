@@ -163,6 +163,7 @@ export default function AgentConfig({
           <button
             type="button"
             onClick={() => setActivePanel(Panel.model)}
+            data-panel-opener={Panel.model}
             title={modelLabel || undefined}
             className={cn(
               'relative flex h-9 w-full min-w-0 items-center overflow-hidden rounded-lg border border-border-light bg-surface-secondary text-sm font-medium text-text-primary transition-colors hover:bg-surface-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring-primary',

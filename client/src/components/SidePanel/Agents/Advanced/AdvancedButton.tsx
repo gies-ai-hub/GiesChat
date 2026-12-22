@@ -14,6 +14,7 @@ const AdvancedButton: React.FC<AdvancedButtonProps> = ({ setActivePanel }) => {
     <button
       type="button"
       onClick={() => setActivePanel(Panel.advanced)}
+      data-panel-opener={Panel.advanced}
       aria-label={localize('com_ui_advanced')}
       className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-border-light bg-transparent px-3 text-sm font-medium text-text-primary transition-colors hover:bg-surface-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring-primary"
     >

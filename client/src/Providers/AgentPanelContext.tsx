@@ -8,6 +8,7 @@ import {
   useGetStartupConfig,
   useMCPToolsQuery,
 } from '~/data-provider';
+import usePanelSwitchFocus from './usePanelSwitchFocus';
 import {
   useLocalize,
   useGetAgentsConfig,
@@ -138,6 +139,8 @@ export function AgentPanelProvider({ children }: { children: React.ReactNode }) 
 
     return serversMap;
   }, [mcpData, localize, mcpServerNames, connectionStatus, availableMCPServersMap]);
+
+  usePanelSwitchFocus(activePanel, localize('com_ui_back_to_builder'));
 
   const value: AgentPanelContextType = {
     mcp,

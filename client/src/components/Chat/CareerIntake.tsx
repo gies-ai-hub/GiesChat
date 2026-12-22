@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Spinner } from '@librechat/client';
+import {
+  Spinner,
+  OGDialog,
+  OGDialogContent,
+  OGDialogTitle,
+  OGDialogDescription,
+} from '@librechat/client';
 import { Constants, EToolResources, isAgentsEndpoint } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 import { useLocalize, useSubmitMessage } from '~/hooks';
 import useFileHandling from '~/hooks/Files/useFileHandling';
+import { mainTextareaId } from '~/common';
 import { useChatContext } from '~/Providers';
 
 const CAREER_AGENT_ID = 'agent_gies_career_prep';
@@ -79,20 +86,29 @@ export default function CareerIntake() {
     'mt-1 w-full rounded-lg border border-border-medium bg-surface-primary px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-ring-primary';
   const labelClass = 'block text-xs font-medium text-text-secondary';
 
+  /**
+   * OGDialog gives the intake a focus trap, Escape (the same as Skip) and a name from its title
+   * (WCAG 2.1.2, 2.4.3, 4.1.2). A click outside still does nothing, so a half-filled form isn't
+   * lost by accident. Nothing opened it, so on close focus goes to the chat box.
+   */
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label={localize('com_ui_career_intake_title')}
-    >
-      <div className="w-[520px] max-w-full rounded-xl bg-surface-dialog p-6 shadow-2xl">
-        <h3 className="text-center text-lg font-bold text-text-primary">
+    <OGDialog open onOpenChange={(open) => !open && setDismissed(true)}>
+      <OGDialogContent
+        showCloseButton={false}
+        overlayClassName="bg-black/40"
+        className="w-11/12 max-w-[520px] gap-0 rounded-xl bg-surface-dialog shadow-2xl"
+        onPointerDownOutside={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          document.getElementById(mainTextareaId)?.focus();
+        }}
+      >
+        <OGDialogTitle className="text-center text-lg font-bold leading-normal text-text-primary">
           {localize('com_ui_career_intake_title')}
-        </h3>
-        <p className="mt-1 text-center text-sm text-text-secondary">
+        </OGDialogTitle>
+        <OGDialogDescription className="mt-1 text-center text-sm text-text-secondary">
           {localize('com_ui_career_intake_desc')}
-        </p>
+        </OGDialogDescription>
         <div className="mt-4 flex flex-col gap-3">
           <label className={labelClass}>
             {localize('com_ui_career_role_label')}
@@ -168,7 +184,7 @@ export default function CareerIntake() {
             {localize('com_ui_career_start')}
           </button>
         </div>
-      </div>
-    </div>
+      </OGDialogContent>
+    </OGDialog>
   );
 }

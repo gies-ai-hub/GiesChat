@@ -189,7 +189,7 @@ export default function ReportIssueDialog({ className }: { className?: string })
                 aria-disabled={cannotSubmit}
                 aria-busy={submit.isLoading}
                 onClick={handleSubmit}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--illini-orange)] px-4 py-2 font-semibold text-white transition-opacity hover:opacity-90 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-surface-submit px-4 py-2 font-semibold text-white transition-colors hover:bg-surface-submit-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
               >
                 {submit.isLoading && (
                   <>
