@@ -13,6 +13,7 @@ const VersionButton = ({ setActivePanel }: VersionButtonProps) => {
     <button
       type="button"
       onClick={() => setActivePanel(Panel.version)}
+      data-panel-opener={Panel.version}
       aria-label={localize('com_ui_agent_version')}
       className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-border-light bg-transparent px-3 text-sm font-medium text-text-primary transition-colors hover:bg-surface-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring-primary"
     >

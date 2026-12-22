@@ -121,3 +121,12 @@ describe('ReportIssueDialog email opt-in', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 });
+
+describe('ReportIssueDialog contrast', () => {
+  it('draws Submit on the deep submit orange, not the bright brand orange (WCAG 1.4.3)', () => {
+    openDialog();
+    const submit = screen.getByRole('button', { name: 'com_ui_report_submit' });
+    expect(submit).toHaveClass('bg-surface-submit');
+    expect(submit.className).not.toContain('--illini-orange)');
+  });
+});
