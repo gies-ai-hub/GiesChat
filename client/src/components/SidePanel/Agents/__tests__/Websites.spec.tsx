@@ -10,6 +10,7 @@ const mockPreview = jest.fn();
 const mockSave = jest.fn();
 const mockAgentFiles = jest.fn();
 const mockSetPending = jest.fn();
+const mockDeleteFiles = jest.fn();
 let mockPending: string[] = [];
 
 jest.mock('librechat-data-provider', () => {
@@ -21,6 +22,7 @@ jest.mock('librechat-data-provider', () => {
       previewAdminWebsite: (url: string) => mockPreview(url),
       saveAdminAgentWebsite: (agentId: string, url: string) => mockSave(agentId, url),
       getAgentFiles: (agentId: string) => mockAgentFiles(agentId),
+      deleteFiles: (body: unknown) => mockDeleteFiles(body),
     },
   };
 });
@@ -67,7 +69,9 @@ function renderWebsites(agentId = 'agent_prod') {
 }
 
 beforeEach(() => {
-  [mockPreview, mockSave, mockAgentFiles, mockSetPending].forEach((mock) => mock.mockReset());
+  [mockPreview, mockSave, mockAgentFiles, mockSetPending, mockDeleteFiles].forEach((mock) =>
+    mock.mockReset(),
+  );
   mockAgentFiles.mockResolvedValue([copy, syllabus]);
   mockPending = [];
 });
@@ -215,6 +219,60 @@ describe('Websites', () => {
         'com_agents_websites_saved_toast {"0":2,"1":"fin300.web.illinois.edu"}',
       ),
     );
+  });
+
+  it("names each row's buttons by its address", async () => {
+    renderWebsites();
+    await screen.findByText('badm350.web.illinois.edu/schedule/');
+    const named = '{"0":"badm350.web.illinois.edu/schedule"}';
+
+    expect(
+      screen.getByRole('button', { name: `com_agents_websites_remove ${named}` }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: `com_agents_websites_refresh ${named}` }),
+    ).toBeInTheDocument();
+  });
+
+  it('moves focus to the next remove button, else the previous, else the address field', async () => {
+    mockPending = ['https://fin300.web.illinois.edu/lectures/', 'https://acct201.illinois.edu/'];
+    mockDeleteFiles.mockResolvedValue({});
+    renderWebsites();
+    await screen.findByText('badm350.web.illinois.edu/schedule/');
+    const removeButton = (host: string) =>
+      screen.getByRole('button', { name: `com_agents_websites_remove {"0":"${host}"}` });
+
+    await userEvent.click(removeButton('badm350.web.illinois.edu/schedule'));
+    expect(removeButton('fin300.web.illinois.edu/lectures')).toHaveFocus();
+    await waitFor(() => expect(mockDeleteFiles).toHaveBeenCalledTimes(1));
+
+    await userEvent.click(removeButton('acct201.illinois.edu'));
+    expect(removeButton('fin300.web.illinois.edu/lectures')).toHaveFocus();
+    expect(mockSetPending).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves focus to the address field when the last website is removed', async () => {
+    mockAgentFiles.mockResolvedValue([]);
+    mockPending = ['https://fin300.web.illinois.edu/lectures/'];
+    renderWebsites('');
+
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'com_agents_websites_remove {"0":"fin300.web.illinois.edu/lectures"}',
+      }),
+    );
+    expect(screen.getByLabelText('com_agents_websites_label')).toHaveFocus();
+  });
+
+  it('ties the address error to the field', async () => {
+    renderWebsites();
+    const input = screen.getByLabelText('com_agents_websites_label');
+    expect(input).not.toHaveAttribute('aria-invalid');
+
+    await userEvent.type(input, 'badm350 schedule');
+    await userEvent.click(screen.getByRole('button', { name: 'com_agents_websites_add' }));
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('com_agents_websites_invalid');
   });
 
   it('stages addresses for an agent that is not created yet', async () => {

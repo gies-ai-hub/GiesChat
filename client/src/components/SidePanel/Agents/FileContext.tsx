@@ -29,6 +29,8 @@ import { isEphemeralAgent } from '~/common';
 import { validateFiles, triggerDownload, cn } from '~/utils';
 import { partitionIncoming } from './canvas';
 import CanvasImport from './CanvasImport';
+import focusAfterRemove from './focusAfterRemove';
+import useUploadAnnouncement from './useUploadAnnouncement';
 
 const addButtonClassName = cn(
   'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-text-secondary transition-colors',
@@ -111,7 +113,7 @@ function FileContext({
    */
   const { pendingContextFiles: pendingFiles, setPendingContextFiles } = useAgentPanelContext();
 
-  const { handleFileChange, handleFiles } = useFileHandlingNoChatContext(
+  const { handleFiles } = useFileHandlingNoChatContext(
     {
       additionalMetadata: { agent_id, tool_resource: EToolResources.context },
       endpointOverride,
@@ -216,6 +218,9 @@ function FileContext({
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [showStatus]);
 
+  /** Uploads to a saved agent say in the status line how many documents were added. */
+  const uploadAndAnnounce = useUploadAnnouncement(agent_id, announce);
+
   const removePendingFile = useCallback(
     (id: string) => {
       setPendingContextFiles((current) => current.filter((pending) => pending.id !== id));
@@ -244,14 +249,12 @@ function FileContext({
     fileInputRef.current?.click();
   };
   const onFileInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (agentExists) {
-      handleFileChange(event);
-      return;
-    }
     event.stopPropagation();
     const selected = event.target.files ? Array.from(event.target.files) : [];
     event.target.value = '';
-    if (selected.length > 0) {
+    if (selected.length > 0 && agentExists) {
+      void uploadAndAnnounce(selected, (picked) => handleFiles(picked));
+    } else if (selected.length > 0) {
       stageFiles(selected);
     }
   };
@@ -514,7 +517,7 @@ function FileContext({
       )}
       {pendingFiles.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" data-pending-documents="">
             {pendingFiles.map((pending) => (
               <div
                 key={pending.id}
@@ -524,7 +527,17 @@ function FileContext({
                 <button
                   type="button"
                   aria-label={`${localize('com_ui_delete')} ${pending.file.name}`}
-                  onClick={() => removePendingFile(pending.id)}
+                  data-remove-document=""
+                  onClick={(event) => {
+                    /** The focused X leaves with its chip: the next X, else the previous, else Add. */
+                    focusAfterRemove(
+                      event.currentTarget,
+                      event.currentTarget.closest('[data-pending-documents]'),
+                      'data-remove-document',
+                      () => addButtonRef.current,
+                    );
+                    removePendingFile(pending.id);
+                  }}
                   className="flex size-4 shrink-0 items-center justify-center rounded text-text-tertiary transition-colors hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring-primary"
                 >
                   <X className="size-3" aria-hidden="true" />
@@ -546,14 +559,13 @@ function FileContext({
           />
         </div>
       )}
-      {canvasImport && (
-        <p
-          role="status"
-          className={cn('text-xs text-text-secondary', importStatus === '' && 'sr-only')}
-        >
-          {importStatus}
-        </p>
-      )}
+      {/* Always present, so uploads to a saved agent are announced as well as Canvas imports. */}
+      <p
+        role="status"
+        className={cn('text-xs text-text-secondary', importStatus === '' && 'sr-only')}
+      >
+        {importStatus}
+      </p>
       <input
         multiple={true}
         type="file"

@@ -198,7 +198,12 @@ export default function IconPicker({
               />
             </label>
           </div>
-          <div className="grid max-h-64 grid-cols-8 gap-1 overflow-y-auto" role="listbox">
+          {/* Columns as wide as the 40px buttons fit, so narrow screens wrap instead of overlapping. */}
+          <div
+            className="grid max-h-64 grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))] gap-1 overflow-y-auto"
+            role="group"
+            aria-label={localize('com_agents_icons')}
+          >
             {AGENT_ICONS.map(({ name, Icon }) => (
               <button
                 key={name}

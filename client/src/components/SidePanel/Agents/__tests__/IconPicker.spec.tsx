@@ -45,6 +45,15 @@ describe('IconPicker', () => {
     expect(applyButton).toBeEnabled();
   });
 
+  it('groups the icon toggles under a name, in columns that fit narrow screens', () => {
+    render(<IconPicker onClose={jest.fn()} onApply={jest.fn()} />);
+
+    const grid = screen.getByRole('group', { name: 'com_agents_icons' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(grid.className).toContain('grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))]');
+    expect(grid.querySelectorAll('button[aria-pressed]').length).toBeGreaterThanOrEqual(40);
+  });
+
   it('calls onClose when Cancel is clicked', async () => {
     const user = userEvent.setup();
     const onClose = jest.fn();
