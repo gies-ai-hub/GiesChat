@@ -78,7 +78,12 @@ export default function TranscriptReader({
             </Button>
           </div>
         )}
-        {isLoading && <Spinner className="mx-auto my-6 size-5" />}
+        {isLoading && (
+          <div role="status" className="my-6 flex justify-center">
+            <Spinner className="size-5" />
+            <span className="sr-only">{localize('com_ui_loading')}</span>
+          </div>
+        )}
         {error != null && (
           <p role="alert" className="text-sm text-text-secondary">
             {localize('com_ui_admin_transcript_error')}
@@ -88,7 +93,7 @@ export default function TranscriptReader({
           <ol
             tabIndex={0}
             aria-label={localize('com_ui_admin_transcript_messages')}
-            className="m-0 max-h-[60vh] list-none space-y-4 overflow-y-auto rounded-lg p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-heavy"
+            className="m-0 max-h-[60vh] list-none space-y-4 overflow-y-auto rounded-lg p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring-primary"
           >
             {data.messages.map((message) => (
               <li key={message.messageId}>
