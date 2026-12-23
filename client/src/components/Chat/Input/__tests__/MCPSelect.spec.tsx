@@ -146,6 +146,32 @@ describe('MCPSelect', () => {
     expect(mockToggleServerSelection).not.toHaveBeenCalled();
   });
 
+  it('marks always-on agent servers as unavailable and says why (WCAG 4.1.2)', async () => {
+    const user = userEvent.setup();
+    mockConversation = { endpoint: 'agents', agent_id: 'agent_1' };
+    mockAgentsMap = { agent_1: { mcp_servers: ['server-a'] } };
+
+    render(<MCPSelect />);
+    await user.click(screen.getByRole('button', { name: /Server A/i }));
+    const menu = screen.getByRole('menu', { name: /com_ui_mcp_servers/i });
+
+    const group = within(menu).getByRole('group', { name: 'com_ui_mcp_used_by_agent' });
+    const agentItem = within(group).getByRole('menuitemcheckbox', { name: /Server A/i });
+    expect(agentItem).toHaveAttribute('aria-disabled', 'true');
+    expect(agentItem).toHaveAccessibleName(/com_ui_mcp_always_on_agent$/);
+    /* Still reachable with the arrow keys, so screen-reader users find it. */
+    await user.keyboard('{ArrowDown}');
+    expect(agentItem).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(agentItem).toHaveAttribute('aria-checked', 'true');
+    expect(mockToggleServerSelection).not.toHaveBeenCalled();
+
+    const otherItem = within(menu).getByRole('menuitemcheckbox', { name: /Server B/i });
+    expect(group).not.toContainElement(otherItem);
+    expect(otherItem).not.toHaveAttribute('aria-disabled');
+    expect(otherItem).not.toHaveAccessibleName(/com_ui_mcp_always_on_agent/);
+  });
+
   it('shows agent-attached servers even when unpinned with no user selection', () => {
     mockMcpServerManager = { ...defaultMcpServerManager, isPinned: false, mcpValues: [] };
     mockConversation = { endpoint: 'agents', agent_id: 'agent_1' };

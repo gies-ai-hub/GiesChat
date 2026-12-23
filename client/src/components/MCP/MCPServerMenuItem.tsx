@@ -20,6 +20,8 @@ interface MCPServerMenuItemProps {
   isInitializing?: (serverName: string) => boolean;
   statusIconProps?: MCPServerStatusIconProps | null;
   onToggle: (serverName: string) => void;
+  /** The active agent always uses this server, so it cannot be toggled here. */
+  alwaysOn?: boolean;
 }
 
 export default function MCPServerMenuItem({
@@ -29,6 +31,7 @@ export default function MCPServerMenuItem({
   isInitializing,
   statusIconProps,
   onToggle,
+  alwaysOn = false,
 }: MCPServerMenuItemProps) {
   const localize = useLocalize();
   const displayName = server.config?.title || server.serverName;
@@ -39,7 +42,9 @@ export default function MCPServerMenuItem({
   const showActionButton = shouldShowActionButton(statusIconProps);
 
   // Include status in aria-label so screen readers announce it
-  const accessibleLabel = `${displayName}, ${statusText}`;
+  const accessibleLabel = alwaysOn
+    ? `${displayName}, ${statusText}, ${localize('com_ui_mcp_always_on_agent')}`
+    : `${displayName}, ${statusText}`;
 
   return (
     <Ariakit.MenuItemCheckbox
@@ -47,10 +52,21 @@ export default function MCPServerMenuItem({
       name="mcp-servers"
       value={server.serverName}
       checked={isSelected}
-      onChange={() => onToggle(server.serverName)}
+      onChange={() => {
+        if (!alwaysOn) {
+          onToggle(server.serverName);
+        }
+      }}
       aria-label={accessibleLabel}
+      /**
+       * `aria-disabled` goes on the rendered element, not the props: Ariakit reads the prop as
+       * `disabled`, which drops the item from arrow-key focus and blocks clicks on the status
+       * action button inside it.
+       */
+      render={alwaysOn ? <div aria-disabled="true" /> : undefined}
       className={cn(
-        'group flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2',
+        'group flex w-full items-center gap-3 rounded-lg px-2.5 py-2',
+        alwaysOn ? 'cursor-default' : 'cursor-pointer',
         'outline-none transition-all duration-150',
         'hover:bg-surface-hover data-[active-item]:bg-surface-hover',
         isSelected && 'bg-surface-active-alt',

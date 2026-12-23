@@ -48,6 +48,7 @@ import EditBadges from './EditBadges';
 import BadgeRow from './BadgeRow';
 import Mention from './Mention';
 import store from '~/store';
+import { TRANSCRIPT_NOTICE_ID, useTranscriptNoticeShown } from '../TranscriptNotice';
 
 interface ChatFormProps {
   index: number;
@@ -96,6 +97,8 @@ const ChatForm = memo(function ChatForm({
   const centerFormOnLanding = useRecoilValue(store.centerFormOnLanding);
   const isTemporary = useRecoilValue(store.isTemporary);
   const embed = useRecoilValue(store.embed);
+  /** A12 (WCAG 3.3.2): the notice renders after the composer, so the textarea points to it. */
+  const transcriptNoticeShown = useTranscriptNoticeShown(conversation);
 
   const [badges, setBadges] = useRecoilState(store.chatBadges);
   const [isEditingBadges, setIsEditingBadges] = useRecoilState(store.isEditingBadges);
@@ -450,9 +453,7 @@ const ChatForm = memo(function ChatForm({
                 ? 'border-violet-800/60 bg-violet-950/10'
                 : cn(
                     'bg-surface-chat',
-                    isTextAreaFocused
-                      ? 'border-[var(--illini-orange)]'
-                      : 'border-[var(--illini-blue-border)]',
+                    isTextAreaFocused ? 'border-[var(--illini-orange)]' : 'border-border-input',
                   ),
             )}
           >
@@ -519,6 +520,7 @@ const ChatForm = memo(function ChatForm({
                     onFocus={handleTextareaFocus}
                     onBlur={handleTextareaBlur}
                     aria-label={localize('com_ui_message_input')}
+                    aria-describedby={transcriptNoticeShown ? TRANSCRIPT_NOTICE_ID : undefined}
                     onClick={handleFocusOrClick}
                     style={{ height: 44, overflowY: 'auto' }}
                     className={cn(
