@@ -1,8 +1,13 @@
 import React from 'react';
 import { useForm, FormProvider } from 'react-hook-form';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { EModelEndpoint, FileSources, mergeFileConfig } from 'librechat-data-provider';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  FileSources,
+  MutationKeys,
+  EModelEndpoint,
+  mergeFileConfig,
+} from 'librechat-data-provider';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { TEndpointsConfig, TFile } from 'librechat-data-provider';
 import type { AgentForm, ExtendedFile } from '~/common';
 import { CANVAS_CHANNEL } from '../canvas';
@@ -165,11 +170,19 @@ afterEach(() => {
   MemoryChannel.open = [];
 });
 
-function Wrapper({ provider, children }: { provider?: string; children: React.ReactNode }) {
+function Wrapper({
+  provider,
+  client,
+  children,
+}: {
+  provider?: string;
+  client?: QueryClient;
+  children: React.ReactNode;
+}) {
   const methods = useForm<AgentForm>({
     defaultValues: { provider: provider as AgentForm['provider'] },
   });
-  const [queryClient] = React.useState(() => new QueryClient());
+  const [queryClient] = React.useState(() => client ?? new QueryClient());
   return (
     <QueryClientProvider client={queryClient}>
       <FormProvider {...methods}>{children}</FormProvider>
@@ -490,6 +503,140 @@ describe('FileContext', () => {
         'aria-label',
         'com_ui_add_documents',
       );
+    });
+  });
+
+  describe('uploading to a saved agent', () => {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const pick = (...names: string[]) => {
+      const files = names.map(
+        (name) =>
+          new File(['x'], name, { type: name.endsWith('.png') ? 'image/png' : 'application/pdf' }),
+      );
+      const { container } = render(
+        <Wrapper client={client}>
+          <FileContext agent_id="agent_1" />
+        </Wrapper>,
+      );
+      fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
+        target: { files },
+      });
+    };
+    /** Runs one upload the way `useFileHandling` does: a fileUpload mutation for this agent. */
+    const upload = (file: File, fails = false) => {
+      const body = new FormData();
+      body.append('agent_id', 'agent_1');
+      body.append('file', file);
+      return new MutationObserver<void, unknown, FormData>(client, {
+        mutationKey: [MutationKeys.fileUpload],
+        mutationFn: () => (fails ? Promise.reject(new Error('upload failed')) : Promise.resolve()),
+      })
+        .mutate(body)
+        .catch(() => undefined);
+    };
+
+    beforeEach(() => {
+      mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+      mockHandleFiles.mockReset();
+      mockPendingFiles = [];
+    });
+
+    it('announces how many documents were added once the uploads settle', async () => {
+      mockHandleFiles.mockImplementation(async (files: File[]) => {
+        for (const file of files) {
+          await upload(file);
+        }
+      });
+      pick('syllabus.pdf', 'week1.pdf');
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('com_agents_documents_added'),
+      );
+      expect(screen.getByRole('status')).not.toHaveTextContent('com_agents_documents_failed');
+      expect(mockHandleFiles).toHaveBeenCalledTimes(1);
+    });
+
+    it('says how many failed when some uploads fail', async () => {
+      mockHandleFiles.mockImplementation(async (files: File[]) => {
+        await upload(files[0]);
+        await upload(files[1], true);
+      });
+      pick('syllabus.pdf', 'week1.pdf');
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent(
+          'com_agents_documents_added_one com_agents_documents_failed',
+        ),
+      );
+    });
+
+    it('says none were added when the upload never starts', async () => {
+      mockHandleFiles.mockResolvedValue(undefined);
+      pick('syllabus.pdf');
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('com_agents_documents_failed'),
+      );
+      expect(screen.getByRole('status')).not.toHaveTextContent('com_agents_documents_added');
+    });
+
+    it('waits for images, whose uploads start after the documents', async () => {
+      let startImage = () => {};
+      mockHandleFiles.mockImplementation(async (files: File[]) => {
+        startImage = () => void upload(files[1]);
+        await upload(files[0]);
+      });
+      pick('syllabus.pdf', 'chart.png');
+      await waitFor(() => expect(mockHandleFiles).toHaveBeenCalled());
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(screen.getByRole('status').textContent).toBe('');
+
+      startImage();
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('com_agents_documents_added'),
+      );
+      expect(screen.getByRole('status')).not.toHaveTextContent('com_agents_documents_failed');
+    });
+  });
+
+  describe('removing a staged document', () => {
+    const staged = (...names: string[]) =>
+      names.map((name) => ({ id: name, file: new File(['x'], name) }));
+    const removeButton = (name: string) =>
+      screen.getByRole('button', { name: `com_ui_delete ${name}` });
+
+    beforeEach(() => {
+      mockFileConfig = mergeFileConfig({ endpoints: { default: { fileLimit: 10 } } });
+      mockSetPendingFiles.mockClear();
+    });
+    afterEach(() => {
+      mockPendingFiles = [];
+    });
+
+    it('moves focus to the next remove button, else the previous one', () => {
+      mockPendingFiles = staged('a.pdf', 'b.pdf', 'c.pdf');
+      render(
+        <Wrapper>
+          <FileContext agent_id="ephemeral" />
+        </Wrapper>,
+      );
+
+      fireEvent.click(removeButton('b.pdf'));
+      expect(removeButton('c.pdf')).toHaveFocus();
+      fireEvent.click(removeButton('c.pdf'));
+      expect(removeButton('b.pdf')).toHaveFocus();
+      expect(mockSetPendingFiles).toHaveBeenCalledTimes(2);
+    });
+
+    it('moves focus to Add when the last one is removed', () => {
+      mockPendingFiles = staged('a.pdf');
+      render(
+        <Wrapper>
+          <FileContext agent_id="ephemeral" />
+        </Wrapper>,
+      );
+
+      fireEvent.click(removeButton('a.pdf'));
+      expect(screen.getByRole('button', { name: 'com_ui_add_documents' })).toHaveFocus();
     });
   });
 
