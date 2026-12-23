@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
+import type { MouseEvent } from 'react';
 import { useRecoilValue } from 'recoil';
 import { X, Mail, ChevronDown } from 'lucide-react';
 import { PrincipalType } from 'librechat-data-provider';
@@ -108,6 +109,8 @@ export default function CollaboratorsDialog({
   const [transferring, setTransferring] = useState(false);
   const transferButtonRef = useRef<HTMLButtonElement>(null);
   const leftRef = useRef(false);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     setMembers(membersFrom(people, meId));
@@ -244,11 +247,25 @@ export default function CollaboratorsDialog({
     </span>
   );
 
-  const removeButton = (name: string, onClick: () => void) => (
+  /** The focused X leaves with its row: focus the next row's X, else the previous, else search. */
+  const removeButton = (name: string, remove: () => void) => (
     <Button
       size="sm"
       variant="ghost"
-      onClick={onClick}
+      data-remove-person=""
+      onClick={(event: MouseEvent<HTMLButtonElement>) => {
+        const buttons = Array.from(
+          listRef.current?.querySelectorAll<HTMLButtonElement>('[data-remove-person]') ?? [],
+        );
+        const index = buttons.indexOf(event.currentTarget);
+        const next = buttons[index + 1] ?? buttons[index - 1];
+        remove();
+        if (next != null) {
+          next.focus();
+        } else {
+          searchRef.current?.querySelector('input')?.focus();
+        }
+      }}
       aria-label={localize('com_ui_admin_collaborators_remove', { name })}
     >
       <X className="size-4" aria-hidden="true" />
@@ -292,12 +309,15 @@ export default function CollaboratorsDialog({
             <p className="text-sm text-text-secondary">
               {localize('com_ui_admin_collaborators_intro')}
             </p>
-            <UnifiedPeopleSearch
-              onAddPeople={add}
-              placeholder={localize('com_ui_admin_collaborators_search')}
-              typeFilter={[PrincipalType.USER]}
-              excludeIds={[meId, ...members.map((member) => member.id)]}
-            />
+            <div ref={searchRef}>
+              <UnifiedPeopleSearch
+                label={localize('com_ui_admin_collaborators_search_label')}
+                onAddPeople={add}
+                placeholder={localize('com_ui_admin_collaborators_search')}
+                typeFilter={[PrincipalType.USER]}
+                excludeIds={[meId, ...members.map((member) => member.id)]}
+              />
+            </div>
             <div className="mt-3">
               <label
                 htmlFor="collaborator-invite"
@@ -334,13 +354,13 @@ export default function CollaboratorsDialog({
                 <p
                   id="collaborator-invite-error"
                   role="alert"
-                  className="mt-1 text-xs text-red-500"
+                  className="mt-1 text-xs text-red-700 dark:text-red-400"
                 >
                   {localize('com_ui_admin_collaborators_invite_domain')}
                 </p>
               )}
             </div>
-            <ul className="mt-2 divide-y divide-border-light">
+            <ul ref={listRef} className="mt-2 divide-y divide-border-light">
               {user != null && iOwn && (
                 <li className="flex items-center gap-3 py-2 text-sm">
                   <span className="min-w-0 flex-1">

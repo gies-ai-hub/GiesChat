@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRecoilValue } from 'recoil';
 import { Mail, X } from 'lucide-react';
 import {
@@ -24,6 +24,7 @@ import store from '~/store';
 /** The server accepts at most this many addresses; the dialog says so before it has to. */
 const MAX_EMAILS = 10;
 const EMAIL_INPUT_ID = 'weekly-digest-email';
+const EMAIL_ERROR_ID = 'weekly-digest-email-error';
 const DAY_ID = 'weekly-digest-day';
 const HOUR_ID = 'weekly-digest-hour';
 const TIMEZONE_ID = 'weekly-digest-timezone';
@@ -90,6 +91,7 @@ export default function WeeklyDigest({ agents }: WeeklyDigestProps) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<TranslationKeys | null>(null);
+  const emailListRef = useRef<HTMLUListElement>(null);
   const [schedule, setSchedule] = useState<Schedule>(DEFAULT_SCHEDULE);
 
   const ownEmail = user?.email?.toLowerCase() ?? '';
@@ -206,7 +208,7 @@ export default function WeeklyDigest({ agents }: WeeklyDigestProps) {
     });
 
   const selectClass =
-    'mt-1 block w-full rounded-lg border border-border-medium bg-surface-primary px-2 py-2 text-sm text-text-primary';
+    'mt-1 block w-full rounded-lg border border-border-input bg-surface-primary px-2 py-2 text-sm text-text-primary';
 
   return (
     <OGDialog open={open} onOpenChange={handleOpenChange}>
@@ -332,17 +334,19 @@ export default function WeeklyDigest({ agents }: WeeklyDigestProps) {
                 addEmail();
               }
             }}
-            className="flex-1 rounded-lg border border-border-medium bg-transparent px-3 py-2 text-sm text-text-primary"
+            aria-invalid={error != null}
+            aria-describedby={error != null ? EMAIL_ERROR_ID : undefined}
+            className="flex-1 rounded-lg border border-border-input bg-transparent px-3 py-2 text-sm text-text-primary"
           />
           <Button type="button" variant="outline" onClick={addEmail}>
             {localize('com_ui_admin_digest_add')}
           </Button>
         </div>
-        <p role="alert" className="mt-1 min-h-5 text-sm text-text-destructive">
+        <p id={EMAIL_ERROR_ID} role="alert" className="mt-1 min-h-5 text-sm text-text-destructive">
           {message != null ? localize(message) : ''}
         </p>
 
-        <ul className="border-t border-border-light">
+        <ul ref={emailListRef} className="border-t border-border-light">
           {emails.length === 0 && (
             <li className="py-2 text-sm text-text-secondary">
               {localize('com_ui_admin_digest_empty')}
@@ -365,7 +369,19 @@ export default function WeeklyDigest({ agents }: WeeklyDigestProps) {
                 type="button"
                 className="rounded p-1 text-text-secondary hover:bg-surface-hover"
                 aria-label={localize('com_ui_admin_digest_remove', { email })}
-                onClick={() => setEmails(emails.filter((entry) => entry !== email))}
+                data-remove-email=""
+                onClick={(event) => {
+                  /** The focused X leaves with its row: the next X, else the previous, else the field. */
+                  const buttons = Array.from(
+                    emailListRef.current?.querySelectorAll<HTMLButtonElement>(
+                      '[data-remove-email]',
+                    ) ?? [],
+                  );
+                  const index = buttons.indexOf(event.currentTarget);
+                  const next = buttons[index + 1] ?? buttons[index - 1];
+                  setEmails(emails.filter((entry) => entry !== email));
+                  (next ?? document.getElementById(EMAIL_INPUT_ID))?.focus();
+                }}
               >
                 <X className="size-4" aria-hidden="true" />
               </button>
