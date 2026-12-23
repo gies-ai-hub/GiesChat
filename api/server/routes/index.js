@@ -36,6 +36,7 @@ const files = require('./files');
 const share = require('./share');
 const embed = require('./embed');
 const rooms = require('./rooms');
+const agentLinks = require('./agentLinks');
 const replit = require('./replit');
 const tags = require('./tags');
 const auth = require('./auth');
@@ -76,6 +77,7 @@ module.exports = {
   share,
   embed,
   rooms,
+  agentLinks,
   replit,
   banner,
   agents,

@@ -1,8 +1,21 @@
-import { useId } from 'react';
+import { useId, useRef, useState } from 'react';
 import copyToClipboard from 'copy-to-clipboard';
 import { Copy, ExternalLink } from 'lucide-react';
-import { useToastContext } from '@librechat/client';
+import {
+  Switch,
+  Button,
+  OGDialog,
+  OGDialogClose,
+  OGDialogTitle,
+  OGDialogHeader,
+  OGDialogFooter,
+  OGDialogContent,
+  OGDialogDescription,
+  useToastContext,
+} from '@librechat/client';
 import type { MouseEvent } from 'react';
+import type { AgentLinkAccess } from '~/data-provider/AgentLinks';
+import { useAgentLinkAccessQuery, useSetAgentLinkAccessMutation } from '~/data-provider/AgentLinks';
 import { NotificationSeverity } from '~/common';
 import { useLocalize } from '~/hooks';
 
@@ -19,6 +32,7 @@ export default function AgentLink({ agentId, name, prepareOpen }: AgentLinkProps
   const localize = useLocalize();
   const { showToast } = useToastContext();
   const url = `${window.location.origin}/c/new?agent_id=${encodeURIComponent(agentId)}`;
+  const { data: access } = useAgentLinkAccessQuery(agentId);
 
   /** `copy-to-clipboard` also works where `navigator.clipboard` is blocked, e.g. inside a frame. */
   const copy = () => {
@@ -94,8 +108,133 @@ export default function AgentLink({ agentId, name, prepareOpen }: AgentLinkProps
         </a>
       </div>
       <p id={`${id}-hint`} className="text-xs text-text-secondary">
-        {localize('com_ui_admin_agent_link_hint')}
+        {localize(
+          access?.enabled === true
+            ? 'com_ui_admin_agent_link_hint_on'
+            : 'com_ui_admin_agent_link_hint',
+        )}
       </p>
+      {access != null && <LinkAccessSwitch agentId={agentId} access={access} />}
+    </div>
+  );
+}
+
+/**
+ * "Anyone with the link can chat". Turning it off removes the students who joined through the
+ * link, so when any have, it asks first and says how many.
+ */
+function LinkAccessSwitch({ agentId, access }: { agentId: string; access: AgentLinkAccess }) {
+  const id = useId();
+  const localize = useLocalize();
+  const { showToast } = useToastContext();
+  const switchRef = useRef<HTMLButtonElement>(null);
+  const [confirming, setConfirming] = useState(false);
+  const setAccess = useSetAgentLinkAccessMutation(agentId);
+
+  const save = (enabled: boolean) =>
+    setAccess.mutate(enabled, {
+      onSuccess: () => setConfirming(false),
+      onError: () =>
+        showToast({
+          message: localize('com_ui_admin_link_access_error'),
+          severity: NotificationSeverity.ERROR,
+        }),
+    });
+
+  /** Stays open until the save ends, so focus can go back to the switch afterwards. */
+  const onConfirmOff = () => {
+    if (!setAccess.isLoading) {
+      save(false);
+    }
+  };
+
+  /** Not `disabled` while saving: a disabled switch drops focus, and the user loses their place. */
+  const onCheckedChange = (enabled: boolean) => {
+    if (setAccess.isLoading) {
+      return;
+    }
+    if (!enabled && access.joinedCount > 0) {
+      setConfirming(true);
+      return;
+    }
+    save(enabled);
+  };
+
+  return (
+    <div className="flex items-start gap-3 border-t border-border-light pt-3">
+      <Switch
+        id={`${id}-switch`}
+        ref={switchRef}
+        checked={access.enabled}
+        onCheckedChange={onCheckedChange}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-help`}
+        aria-disabled={setAccess.isLoading || undefined}
+        className="mt-0.5 aria-disabled:opacity-50"
+      />
+      <div className="min-w-0">
+        <label
+          id={`${id}-label`}
+          htmlFor={`${id}-switch`}
+          className="text-sm font-medium text-text-primary"
+        >
+          {localize('com_ui_admin_link_access_label')}
+        </label>
+        <p id={`${id}-help`} className="text-xs text-text-secondary">
+          {access.enabled
+            ? localize(
+                access.joinedCount === 1
+                  ? 'com_ui_admin_link_access_on_one'
+                  : 'com_ui_admin_link_access_on_other',
+                { count: access.joinedCount },
+              )
+            : localize('com_ui_admin_link_access_off')}
+        </p>
+      </div>
+      {/* Not OGDialogTemplate: its confirm button closes the dialog before the save ends. */}
+      <OGDialog
+        open={confirming}
+        onOpenChange={(open) => !setAccess.isLoading && setConfirming(open)}
+      >
+        <OGDialogContent
+          role="alertdialog"
+          showCloseButton={false}
+          className="w-11/12 max-w-[450px] border-none bg-background text-foreground"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            switchRef.current?.focus();
+          }}
+        >
+          <OGDialogHeader>
+            <OGDialogTitle>{localize('com_ui_admin_link_access_off_title')}</OGDialogTitle>
+            <OGDialogDescription className="text-left text-sm text-text-primary">
+              {localize(
+                access.joinedCount === 1
+                  ? 'com_ui_admin_link_access_off_body_one'
+                  : 'com_ui_admin_link_access_off_body_other',
+                { count: access.joinedCount },
+              )}
+            </OGDialogDescription>
+          </OGDialogHeader>
+          <OGDialogFooter>
+            <OGDialogClose asChild>
+              <Button variant="outline">{localize('com_ui_cancel')}</Button>
+            </OGDialogClose>
+            <button
+              type="button"
+              onClick={() => onConfirmOff()}
+              aria-disabled={setAccess.isLoading || undefined}
+              className="flex h-10 items-center justify-center rounded-lg bg-surface-destructive px-4 py-2 text-sm text-white transition-colors hover:bg-surface-destructive-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-80 max-sm:order-first max-sm:w-full sm:order-none"
+            >
+              {localize(
+                setAccess.isLoading
+                  ? 'com_ui_admin_link_access_turning_off'
+                  : 'com_ui_admin_link_access_turn_off',
+              )}
+            </button>
+          </OGDialogFooter>
+        </OGDialogContent>
+      </OGDialog>
     </div>
   );
 }

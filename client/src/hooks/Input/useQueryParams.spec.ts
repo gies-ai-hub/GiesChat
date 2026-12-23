@@ -116,6 +116,13 @@ jest.mock('~/data-provider', () => {
   };
 });
 
+/** The link's join is refused unless a test says otherwise, so a failed load explains itself. */
+const mockJoinRefused = { value: true };
+jest.mock('./useAgentLinkJoin', () => ({
+  __esModule: true,
+  default: (_agentId: string, loadFailed: boolean) => loadFailed && mockJoinRefused.value,
+}));
+
 // Mock global window.history
 global.window = Object.create(window);
 global.window.history = {
@@ -577,6 +584,7 @@ describe('useQueryParams', () => {
       );
 
     beforeEach(() => {
+      mockJoinRefused.value = true;
       const { useToastContext } = jest.requireMock('@librechat/client');
       (useToastContext as jest.Mock).mockReturnValue({ showToast });
       (useChatContext as jest.Mock).mockReturnValue({
@@ -609,6 +617,16 @@ describe('useQueryParams', () => {
         conversation: { endpoint: 'Azure OpenAI' },
         newConversation,
       });
+      setUrlParams({ agent_id: 'agent_x' });
+      renderHook(() => useQueryParams({ textAreaRef }));
+
+      expect(showToast).not.toHaveBeenCalled();
+      expect(newConversation).not.toHaveBeenCalled();
+    });
+
+    it('stays quiet while the link lets the user join', () => {
+      mockJoinRefused.value = false;
+      lookup('agent_x');
       setUrlParams({ agent_id: 'agent_x' });
       renderHook(() => useQueryParams({ textAreaRef }));
 

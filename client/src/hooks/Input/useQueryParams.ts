@@ -28,6 +28,7 @@ import {
 } from '~/hooks';
 import { startupConfigKey, useGetAgentByIdQuery } from '~/data-provider';
 import { useChatContext, useChatFormContext } from '~/Providers';
+import useAgentLinkJoin from './useAgentLinkJoin';
 import store from '~/store';
 
 const PROJECT_ID_SEARCH_PARAM = 'projectId';
@@ -85,6 +86,7 @@ export default function useQueryParams({
     setLinkAgentId(urlAgentId);
   }
   const { data: urlAgent, isError: linkAgentFailed } = useGetAgentByIdQuery(linkAgentId);
+  const linkJoinRefused = useAgentLinkJoin(linkAgentId, linkAgentFailed);
 
   const getPreservedSearchParams = useCallback(() => {
     const preservedParams = new URLSearchParams();
@@ -424,7 +426,7 @@ export default function useQueryParams({
   const convoAgentId = conversation?.agent_id;
   useEffect(() => {
     /** Wait until the link is applied, so it can't overwrite the reset */
-    if (!linkAgentFailed || convoAgentId !== linkAgentId) {
+    if (!linkJoinRefused || convoAgentId !== linkAgentId) {
       return;
     }
     if (reportedAgentRef.current === linkAgentId) {
@@ -433,5 +435,5 @@ export default function useQueryParams({
     reportedAgentRef.current = linkAgentId;
     showToast({ message: localize('com_ui_agent_link_no_access'), status: 'error' });
     newConversation();
-  }, [linkAgentFailed, linkAgentId, convoAgentId, showToast, localize, newConversation]);
+  }, [linkJoinRefused, linkAgentId, convoAgentId, showToast, localize, newConversation]);
 }
