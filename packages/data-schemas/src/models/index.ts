@@ -45,7 +45,11 @@ import { createKeyModel } from './key';
 import { createIssueReportModel } from './issueReport';
 import { createReplayRunModel } from './replayRun';
 import { createReplyReviewModel } from './replyReview';
-import { createPendingUpdateModel, createUpdateSendModel } from './update';
+import {
+  createMailingMemberModel,
+  createPendingUpdateModel,
+  createUpdateSendModel,
+} from './update';
 
 /**
  * Creates all database models for all collections
@@ -98,6 +102,7 @@ export function createModels(mongoose: typeof import('mongoose')): {
   ReplyReview: ReturnType<typeof createReplyReviewModel>;
   PendingUpdate: ReturnType<typeof createPendingUpdateModel>;
   UpdateSend: ReturnType<typeof createUpdateSendModel>;
+  MailingMember: ReturnType<typeof createMailingMemberModel>;
 } {
   return {
     User: createUserModel(mongoose),
@@ -147,5 +152,6 @@ export function createModels(mongoose: typeof import('mongoose')): {
     ReplyReview: createReplyReviewModel(mongoose),
     PendingUpdate: createPendingUpdateModel(mongoose),
     UpdateSend: createUpdateSendModel(mongoose),
+    MailingMember: createMailingMemberModel(mongoose),
   };
 }

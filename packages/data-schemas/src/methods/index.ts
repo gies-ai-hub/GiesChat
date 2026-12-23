@@ -53,6 +53,7 @@ import { createConversationMethods, type ConversationMethods } from './conversat
 import { createChatProjectMethods, type ChatProjectMethods } from './chatProject';
 import { createUsageMethods, type UsageMethods } from './usage';
 import { createReplyReviewMethods, type ReplyReviewMethods } from './replyReview';
+import { createMailingMethods, type MailingMethods } from './mailing';
 export type {
   AgentUsageRow,
   AgentUsageScope,
@@ -131,6 +132,7 @@ export {
 };
 export { AUDIT_SCHEMA_VERSION, MAX_AUDIT_EXPORT_ROWS, MAX_AUDIT_LOG_LIMIT, MAX_AUDIT_VERIFY_ROWS };
 export { MAX_TOOL_FAVORITES };
+export { createMailingMethods };
 
 export type AllMethods = UserMethods &
   SessionMethods &
@@ -164,6 +166,7 @@ export type AllMethods = UserMethods &
   ChatProjectMethods &
   UsageMethods &
   ReplyReviewMethods &
+  MailingMethods &
   TxMethods &
   TransactionMethods &
   SpendTokensMethods &
@@ -299,6 +302,7 @@ export function createMethods(
     ...createChatProjectMethods(mongoose),
     ...createUsageMethods(mongoose),
     ...createReplyReviewMethods(mongoose),
+    ...createMailingMethods(mongoose),
     /* Tier 3 */
     ...txMethods,
     ...transactionMethods,
@@ -346,6 +350,7 @@ export type {
   ConversationMethods,
   ChatProjectMethods,
   UsageMethods,
+  MailingMethods,
   TxMethods,
   TransactionMethods,
   SpendTokensMethods,

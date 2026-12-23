@@ -15,6 +15,8 @@ export { createReviewHandlers, turnsFor, searchesOf } from './testing';
 export type { ReviewDeps } from './testing';
 export type { AdminApiKeyDeps, AdminApiKeyHandlers } from './apiKeys';
 export { notifyOutdatedDrafts, startDraftNotify } from './notify';
+export { refreshMailingList, startMailingList } from './mailing';
+export type { MailingListDeps } from './mailing';
 export {
   startWeeklyDigest,
   sendWeeklyDigests,

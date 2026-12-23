@@ -1,5 +1,5 @@
 import { Schema } from 'mongoose';
-import type { IPendingUpdate, IUpdateSend } from '~/types';
+import type { IMailingMember, IPendingUpdate, IUpdateSend } from '~/types';
 
 export const pendingUpdateSchema: Schema<IPendingUpdate> = new Schema<IPendingUpdate>(
   {
@@ -22,3 +22,13 @@ export const updateSendSchema: Schema<IUpdateSend> = new Schema<IUpdateSend>({
 });
 
 updateSendSchema.index({ updateId: 1, email: 1 }, { unique: true });
+
+export const mailingMemberSchema: Schema<IMailingMember> = new Schema<IMailingMember>({
+  user: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
+  email: { type: String, required: true },
+  name: String,
+  joinedAt: Date,
+  dashboard: { type: Boolean, default: false },
+  lastUpdate: { type: { id: String, at: Date }, _id: false },
+  syncedAt: { type: Date, required: true },
+});

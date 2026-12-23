@@ -3,13 +3,14 @@ const os = require('os');
 const path = require('path');
 const handlebars = require('handlebars');
 const { execFile } = require('child_process');
-const { Types } = require('mongoose');
+const mongoose = require('mongoose');
+const { createModels, createMailingMethods } = require('@librechat/data-schemas');
+
+const mailing = createMailingMethods(mongoose);
 
 const TEMPLATE = 'platformUpdate.handlebars';
 const TEMPLATE_PATH = path.resolve(__dirname, '..', 'api', 'server', 'utils', 'emails', TEMPLATE);
 const AUDIENCES = ['faculty', 'all'];
-/** Sign-in is Illinois SSO, so any other address is a test or local account. */
-const ILLINOIS = /@illinois\.edu$/i;
 /** The clip travels inside the email, so Outlook shows it without "download pictures". */
 const CLIP_CID = 'update-clip.gif';
 const DOCS = path.resolve(__dirname, '..', 'docs', 'site');
@@ -30,45 +31,10 @@ const USAGE = `Usage:
       [--retry-failed]   after a finished send: send again only to the people it failed for
   A stopped send resumes by running it again: everyone the send log marks as sent is skipped.`;
 
-/**
- * Who an update reaches. Faculty are the dashboard's people: anyone who holds `access:admin`
- * (directly, the production pattern, or through their role) plus the owners, co-admins and
- * collaborators of dashboard agents. Guests and non-Illinois accounts never are.
- */
-async function findRecipients({ User, SystemGrant, Agent }, audience) {
-  const base = { email: ILLINOIS, provider: { $ne: 'guest' } };
-  if (audience === 'all') {
-    return User.find(base, 'email name').lean();
-  }
-  const grants = await SystemGrant.find(
-    { capability: 'access:admin', tenantId: { $exists: false } },
-    'principalType principalId',
-  ).lean();
-  const userIds = grants
-    .filter(
-      (grant) =>
-        grant.principalType === 'user' && Types.ObjectId.isValid(String(grant.principalId)),
-    )
-    .map((grant) => new Types.ObjectId(String(grant.principalId)));
-  const roles = grants
-    .filter((grant) => grant.principalType === 'role')
-    .map((grant) => String(grant.principalId));
-  const agents = await Agent.find(
-    { createdVia: 'dashboard' },
-    'author coOwners coAdmins collaborators',
-  ).lean();
-  for (const agent of agents) {
-    userIds.push(
-      agent.author,
-      ...(agent.coOwners ?? []),
-      ...(agent.coAdmins ?? []),
-      ...(agent.collaborators ?? []),
-    );
-  }
-  return User.find(
-    { ...base, $or: [{ _id: { $in: userIds } }, { role: { $in: roles } }] },
-    'email name',
-  ).lean();
+/** Who an update reaches, dashboard users first. Faculty are the dashboard's people. */
+async function findRecipients(audience) {
+  const people = await mailing.findMailingPeople();
+  return audience === 'all' ? people : people.filter((person) => person.dashboard);
 }
 
 /**
@@ -241,7 +207,7 @@ const key = (email) => email.toLowerCase();
 
 /**
  * Sends one update to one audience, one person at a time, and records each attempt in
- * `updatesends`. Anyone it marks as sent is skipped, so running a stopped send again resumes
+ * `updatesends`, ticking the person on the mailing list too. Anyone it marks as sent is skipped, so running a stopped send again resumes
  * it; `retry` sends only to the people it failed for. Once someone has the email, the
  * waiting items it announced (`pendingIds`) are deleted.
  */
@@ -251,7 +217,8 @@ async function deliver(
   { audience, already = [], retry = false, send, gap = SEND_GAP_MS, log = console.log },
 ) {
   const { UpdateSend, PendingUpdate } = models;
-  const people = await findRecipients(models, audience);
+  await mailing.syncMailingList();
+  const people = await findRecipients(audience);
   const logged = await UpdateSend.find({ updateId: update.id }, 'email status').lean();
   const had = new Set(already.map(key));
   const failedBefore = new Set();
@@ -266,6 +233,15 @@ async function deliver(
       ? `  Retrying ${recipients.length} the send failed for`
       : `  Skipping ${people.length - recipients.length} who already have it`,
   );
+
+  const tick = (person) =>
+    mailing
+      .tickMailingMember(person._id, update.id)
+      .catch((dbError) =>
+        log(`  Could not tick ${person.email} on the mailing list (${dbError.message})`),
+      );
+  const early = new Set(already.map(key));
+  await Promise.all(people.filter((person) => early.has(key(person.email))).map(tick));
 
   const record = (person, status, error) => {
     const fields = { user: person._id, audience, status, sentAt: new Date() };
@@ -284,6 +260,7 @@ async function deliver(
       await send(person);
       had.add(key(person.email));
       await record(person, 'sent');
+      await tick(person);
       log(`  ${index + 1}/${recipients.length} sent`);
     } catch (error) {
       failed.push(person.email);
@@ -326,14 +303,13 @@ async function main(argv) {
     throw new Error('DOMAIN_CLIENT is not set; links and the clip would have no address');
   }
 
-  const mongoose = require('mongoose');
-  const models = require('@librechat/data-schemas').createModels(mongoose);
+  const models = createModels(mongoose);
   const connect = require('./connect');
   await connect();
 
   const counts = {};
   for (const audience of AUDIENCES) {
-    counts[audience] = (await findRecipients(models, audience)).length;
+    counts[audience] = (await findRecipients(audience)).length;
   }
   console.log(`Platform update "${update.id}" (${update.edition})`);
   console.log(`  Covers   ${update.commits}`);

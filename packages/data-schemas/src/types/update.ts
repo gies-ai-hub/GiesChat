@@ -24,3 +24,18 @@ export type UpdateSend = {
 };
 
 export type IUpdateSend = UpdateSend & Document & { _id: Types.ObjectId };
+
+/** One person on the update-email mailing list, refreshed weekly and before every send. */
+export type MailingMember = {
+  user: Types.ObjectId;
+  email: string;
+  name?: string;
+  joinedAt?: Date;
+  /** Uses the agent dashboard, so update emails reach them first. */
+  dashboard: boolean;
+  /** The newest update email they got; missing until their first one. */
+  lastUpdate?: { id: string; at: Date };
+  syncedAt: Date;
+};
+
+export type IMailingMember = MailingMember & Document & { _id: Types.ObjectId };

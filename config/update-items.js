@@ -8,6 +8,7 @@ const USAGE = `Usage:
   npm run update-items -- list
   npm run update-items -- remove <item id>
   npm run update-items -- sends <update id>     who an update reached, and who it failed for
+  npm run update-items -- members               the mailing list: who is new, and who has had no update yet
   npm run update-items -- draft <update id>     e.g. 2027-01-14: writes config/updates/<id>.json from every waiting item`;
 
 function parseArgs(argv) {
@@ -110,6 +111,28 @@ async function run(models, args, log = console.log) {
     log(`${args.target}: ${rows.length - failed.length} sent, ${failed.length} failed`);
     for (const row of failed) {
       log(`  ${row.email}  ${row.sentAt.toISOString()}  ${row.error ?? ''}`);
+    }
+    return;
+  }
+  if (args.command === 'members') {
+    const rows = await models.MailingMember.find().sort({ dashboard: -1, joinedAt: 1 }).lean();
+    if (rows.length === 0) {
+      log('The mailing list is empty; the server fills it within an hour of starting.');
+      return;
+    }
+    const day = (date) => date?.toISOString().slice(0, 10) ?? 'unknown';
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const joined = rows.filter((row) => row.joinedAt?.getTime() >= weekAgo).length;
+    const waiting = rows.filter((row) => !row.lastUpdate).length;
+    const dashboard = rows.filter((row) => row.dashboard).length;
+    log(
+      `${rows.length} members (${dashboard} on the dashboard), ${joined} joined in the last 7 days, ${waiting} with no update yet. List updated ${day(rows[0].syncedAt)}.`,
+    );
+    for (const row of rows) {
+      const got = row.lastUpdate ? `got ${row.lastUpdate.id}` : 'no update yet';
+      log(
+        `  ${row.email}  joined ${day(row.joinedAt)}  ${row.dashboard ? 'dashboard, ' : ''}${got}`,
+      );
     }
     return;
   }

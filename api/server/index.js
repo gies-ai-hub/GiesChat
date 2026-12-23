@@ -28,12 +28,15 @@ const {
   maybeInjectQueryDevtoolsBootstrap,
   preAuthTenantMiddleware,
   setupGracefulShutdown,
+  startMailingList,
   updateInterfacePermissions,
 } = require('@librechat/api');
 const { connectDb, indexSync } = require('~/db');
 const {
   updateAccessPermissions,
   sweepOrphanedPreviews,
+  getMailingSyncedAt,
+  syncMailingList,
   getRoleByName,
   seedDatabase,
 } = require('~/models');
@@ -145,6 +148,7 @@ const startServer = async () => {
   startWebsiteRefresh();
   startDraftEmails();
   startWeeklyDigestEmails();
+  startMailingList({ getMailingSyncedAt, syncMailingList });
   // Register any programmatic tool-approval policy hooks declared in
   // `endpoints.agents.toolApproval.hooks`. Honor the `enabled` kill switch: when tool
   // approval is off we pass no hooks, so a disabled endpoint imports/runs nothing (and any

@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const { createModels } = require('@librechat/data-schemas');
+const { createModels, createMailingMethods } = require('@librechat/data-schemas');
 const {
   findRecipients,
   buildPayload,
@@ -78,7 +78,7 @@ afterAll(async () => {
 
 describe('findRecipients', () => {
   it('reaches faculty by grant, by role, or on a dashboard agent, and never guests or non-Illinois accounts', async () => {
-    const faculty = await findRecipients(models, 'faculty');
+    const faculty = await findRecipients('faculty');
     expect(faculty.map((user) => user.email).sort()).toEqual([
       'admin@illinois.edu',
       'apark@illinois.edu',
@@ -90,7 +90,7 @@ describe('findRecipients', () => {
   });
 
   it('reaches every Illinois account for "all"', async () => {
-    const all = await findRecipients(models, 'all');
+    const all = await findRecipients('all');
     expect(all.map((user) => user.email).sort()).toEqual([
       'admin@illinois.edu',
       'apark@illinois.edu',
@@ -395,5 +395,39 @@ describe('deliver', () => {
       'sortiz2@illinois.edu',
     ]);
     expect(result).toMatchObject({ count: 6, removed: 0 });
+  });
+
+  it('mails dashboard users first, ticks who got it, and keeps ticks when the list updates', async () => {
+    const { MailingMember, User } = models;
+    await MailingMember.deleteMany({});
+    const send = jest.fn(async (person) => {
+      if (person.email === 'jlee@illinois.edu') {
+        throw new Error('429 throttled');
+      }
+    });
+    await deliver(models, { ...update, id: 'deliver-3' }, { audience: 'all', send, ...quiet });
+    const order = send.mock.calls.map(([person]) => person.email);
+    expect(order).toHaveLength(7);
+    expect(order[6]).toBe('rkim@illinois.edu');
+
+    const newcomer = await User.create({
+      email: 'new1@illinois.edu',
+      name: 'New Person',
+      provider: 'openid',
+      role: 'USER',
+    });
+    const mailing = createMailingMethods(mongoose);
+    expect(await mailing.syncMailingList()).toEqual({ added: 1, total: 8 });
+    const unticked = await MailingMember.find({ lastUpdate: { $exists: false } }).lean();
+    expect(unticked.map((row) => row.email).sort()).toEqual([
+      'jlee@illinois.edu',
+      'new1@illinois.edu',
+    ]);
+    const ray = await MailingMember.findOne({ email: 'rkim@illinois.edu' }).lean();
+    expect(ray).toMatchObject({ dashboard: false, lastUpdate: { id: 'deliver-3' } });
+
+    await User.deleteOne({ _id: newcomer._id });
+    expect(await mailing.syncMailingList()).toEqual({ added: 0, total: 7 });
+    expect(await MailingMember.countDocuments()).toBe(7);
   });
 });

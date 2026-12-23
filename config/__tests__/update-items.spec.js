@@ -86,4 +86,32 @@ describe('update-items', () => {
     expect(JSON.stringify(draft)).toContain('TODO');
     expect(editionFor('2027-january')).toBe('TODO');
   });
+
+  it('lists members, dashboard users first, with who is new and who has had no update', async () => {
+    const lines = [];
+    await run(models, parseArgs(['members']), (line) => lines.push(line));
+    expect(lines[0]).toContain('mailing list is empty');
+
+    const row = (email, fields) => ({
+      user: new mongoose.Types.ObjectId(),
+      email,
+      syncedAt: new Date(),
+      joinedAt: new Date('2026-08-01T12:00:00Z'),
+      ...fields,
+    });
+    await models.MailingMember.create([
+      row('rkim@illinois.edu', { joinedAt: new Date() }),
+      row('mchen@illinois.edu', {
+        dashboard: true,
+        lastUpdate: { id: '2026-12-17', at: new Date() },
+      }),
+    ]);
+    lines.length = 0;
+    await run(models, parseArgs(['members']), (line) => lines.push(line));
+    expect(lines[0]).toContain(
+      '2 members (1 on the dashboard), 1 joined in the last 7 days, 1 with no update yet',
+    );
+    expect(lines[1]).toBe('  mchen@illinois.edu  joined 2026-08-01  dashboard, got 2026-12-17');
+    expect(lines[2]).toMatch(/^ {2}rkim@illinois\.edu .*no update yet$/);
+  });
 });
