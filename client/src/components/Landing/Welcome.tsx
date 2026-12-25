@@ -128,119 +128,121 @@ export default function Welcome() {
         </div>
       </nav>
 
-      <header className="lp-hero" style={{ '--lp-photo': `url(${bif})` } as CSSProperties}>
-        <span className="lp-photo-credit">{localize('com_ui_landing_bif_label')}</span>
-        <a href={LATEST_POST} className="lp-news">
-          <b>
-            {localize('com_ui_landing_news_tag')}
-            <span className="sr-only">:</span>
-          </b>
-          {localize('com_ui_landing_news')}
-          <span aria-hidden="true">→</span>
-        </a>
-        <h1 className="lp-title">
-          {localize('com_ui_landing_title_lead')}{' '}
-          <span>{localize('com_ui_landing_title_accent')}</span>{' '}
-          {localize('com_ui_landing_title_tail')}
-        </h1>
-        <p className="lp-sub">{localize('com_ui_landing_subline')}</p>
-        <div className="lp-ctas">
-          <SignIn large label={signIn} />
-          <a href={`${DOCS}index.html`} className="lp-btn lp-btn-lg lp-ghost">
-            {localize('com_ui_landing_read_docs')}
+      <main>
+        <header className="lp-hero" style={{ '--lp-photo': `url(${bif})` } as CSSProperties}>
+          <span className="lp-photo-credit">{localize('com_ui_landing_bif_label')}</span>
+          <a href={LATEST_POST} className="lp-news">
+            <b>
+              {localize('com_ui_landing_news_tag')}
+              <span className="sr-only">:</span>
+            </b>
+            {localize('com_ui_landing_news')}
+            <span aria-hidden="true">→</span>
           </a>
-        </div>
-        <p className="lp-fine">{localize('com_ui_landing_audience')}</p>
-        <Reel />
-      </header>
-
-      <section
-        className="lp-section lp-soft"
-        id="features"
-        style={{ '--lp-section-photo': `url(${gies})` } as CSSProperties}
-      >
-        <div className="lp-section-head">
-          <div className="lp-tag">{localize('com_ui_landing_students_tag')}</div>
-          <h2>{localize('com_ui_landing_students_title')}</h2>
-          <p>{localize('com_ui_landing_students_body')}</p>
-        </div>
-        <div className="lp-bento">
-          <a href={`${DOCS}use-tools.html`} className="lp-card lp-lead lp-focus">
-            <span className="lp-icon">
-              <GraduationCap className="size-[18px]" aria-hidden="true" />
-            </span>
-            <h3>{localize('com_ui_landing_tutors_title')}</h3>
-            <p>{localize('com_ui_landing_tutors_body')}</p>
-            <div className="lp-mini" aria-hidden="true">
-              <div className="lp-msg-user">{localize('com_ui_landing_tutors_q')}</div>
-              <div className="lp-who">{localize('com_ui_landing_tutors_name')}</div>
-              <div>{localize('com_ui_landing_tutors_a')}</div>
-              <div className="lp-msg-user">{localize('com_ui_landing_tutors_q2')}</div>
-            </div>
-            <div className="lp-pills">
-              {SUBJECTS.map((subject) => (
-                <span key={subject}>{localize(subject)}</span>
-              ))}
-            </div>
-            <span className="lp-more">{localize('com_ui_landing_learn_more')} →</span>
-          </a>
-          {TOOLS.map(({ icon: Icon, title, body, doc }) => (
-            <a key={body} href={`${DOCS}${doc}`} className="lp-card lp-focus">
-              <span className="lp-icon">
-                <Icon className="size-[18px]" aria-hidden="true" />
-              </span>
-              <h3>{localize(title)}</h3>
-              <p>{localize(body)}</p>
-              <span className="lp-more">{localize('com_ui_landing_learn_more')} →</span>
-            </a>
-          ))}
-        </div>
-      </section>
-
-      <section
-        className="lp-section lp-band"
-        id="faculty"
-        style={{ '--lp-section-photo': `url(${bifNight})` } as CSSProperties}
-      >
-        <div className="lp-section-head lp-start">
-          <div className="lp-tag">{localize('com_ui_landing_nav_faculty')}</div>
-          <h2>{localize('com_ui_landing_tour_title')}</h2>
-          <p>{localize('com_ui_landing_tour_body')}</p>
-        </div>
-        <Faculty>
-          <SignIn label={signIn} />
-          <a href={`${DOCS}use-agents.html`} className="lp-btn lp-ghost">
-            {localize('com_ui_landing_agents_cta')} →
-          </a>
-        </Faculty>
-      </section>
-
-      <section className="lp-section">
-        <div className="lp-section-head">
-          <h2>{localize('com_ui_landing_faq_title')}</h2>
-        </div>
-        <div className="lp-faq">
-          {FAQS.map(([question, answer]) => (
-            <details key={question}>
-              <summary>{localize(question)}</summary>
-              <p>{localize(answer)}</p>
-            </details>
-          ))}
-        </div>
-      </section>
-
-      <section className="lp-section" style={{ paddingTop: 0 }}>
-        <div className="lp-cta" style={{ '--lp-cta-photo': `url(${gies})` } as CSSProperties}>
-          <h2>{localize('com_ui_landing_outro_title')}</h2>
-          <p>{localize('com_ui_landing_outro_body')}</p>
+          <h1 className="lp-title">
+            {localize('com_ui_landing_title_lead')}{' '}
+            <span>{localize('com_ui_landing_title_accent')}</span>{' '}
+            {localize('com_ui_landing_title_tail')}
+          </h1>
+          <p className="lp-sub">{localize('com_ui_landing_subline')}</p>
           <div className="lp-ctas">
             <SignIn large label={signIn} />
-            <a href={`${DOCS}use-start.html`} className="lp-btn lp-btn-lg lp-ghost">
-              {localize('com_ui_landing_getting_started')}
+            <a href={`${DOCS}index.html`} className="lp-btn lp-btn-lg lp-ghost">
+              {localize('com_ui_landing_read_docs')}
             </a>
           </div>
-        </div>
-      </section>
+          <p className="lp-fine">{localize('com_ui_landing_audience')}</p>
+          <Reel />
+        </header>
+
+        <section
+          className="lp-section lp-soft"
+          id="features"
+          style={{ '--lp-section-photo': `url(${gies})` } as CSSProperties}
+        >
+          <div className="lp-section-head">
+            <div className="lp-tag">{localize('com_ui_landing_students_tag')}</div>
+            <h2>{localize('com_ui_landing_students_title')}</h2>
+            <p>{localize('com_ui_landing_students_body')}</p>
+          </div>
+          <div className="lp-bento">
+            <a href={`${DOCS}use-tools.html`} className="lp-card lp-lead lp-focus">
+              <span className="lp-icon">
+                <GraduationCap className="size-[18px]" aria-hidden="true" />
+              </span>
+              <h3>{localize('com_ui_landing_tutors_title')}</h3>
+              <p>{localize('com_ui_landing_tutors_body')}</p>
+              <div className="lp-mini" aria-hidden="true">
+                <div className="lp-msg-user">{localize('com_ui_landing_tutors_q')}</div>
+                <div className="lp-who">{localize('com_ui_landing_tutors_name')}</div>
+                <div>{localize('com_ui_landing_tutors_a')}</div>
+                <div className="lp-msg-user">{localize('com_ui_landing_tutors_q2')}</div>
+              </div>
+              <div className="lp-pills">
+                {SUBJECTS.map((subject) => (
+                  <span key={subject}>{localize(subject)}</span>
+                ))}
+              </div>
+              <span className="lp-more">{localize('com_ui_landing_learn_more')} →</span>
+            </a>
+            {TOOLS.map(({ icon: Icon, title, body, doc }) => (
+              <a key={body} href={`${DOCS}${doc}`} className="lp-card lp-focus">
+                <span className="lp-icon">
+                  <Icon className="size-[18px]" aria-hidden="true" />
+                </span>
+                <h3>{localize(title)}</h3>
+                <p>{localize(body)}</p>
+                <span className="lp-more">{localize('com_ui_landing_learn_more')} →</span>
+              </a>
+            ))}
+          </div>
+        </section>
+
+        <section
+          className="lp-section lp-band"
+          id="faculty"
+          style={{ '--lp-section-photo': `url(${bifNight})` } as CSSProperties}
+        >
+          <div className="lp-section-head lp-start">
+            <div className="lp-tag">{localize('com_ui_landing_nav_faculty')}</div>
+            <h2>{localize('com_ui_landing_tour_title')}</h2>
+            <p>{localize('com_ui_landing_tour_body')}</p>
+          </div>
+          <Faculty>
+            <SignIn label={signIn} />
+            <a href={`${DOCS}use-agents.html`} className="lp-btn lp-ghost">
+              {localize('com_ui_landing_agents_cta')} →
+            </a>
+          </Faculty>
+        </section>
+
+        <section className="lp-section">
+          <div className="lp-section-head">
+            <h2>{localize('com_ui_landing_faq_title')}</h2>
+          </div>
+          <div className="lp-faq">
+            {FAQS.map(([question, answer]) => (
+              <details key={question}>
+                <summary>{localize(question)}</summary>
+                <p>{localize(answer)}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        <section className="lp-section" style={{ paddingTop: 0 }}>
+          <div className="lp-cta" style={{ '--lp-cta-photo': `url(${gies})` } as CSSProperties}>
+            <h2>{localize('com_ui_landing_outro_title')}</h2>
+            <p>{localize('com_ui_landing_outro_body')}</p>
+            <div className="lp-ctas">
+              <SignIn large label={signIn} />
+              <a href={`${DOCS}use-start.html`} className="lp-btn lp-btn-lg lp-ghost">
+                {localize('com_ui_landing_getting_started')}
+              </a>
+            </div>
+          </div>
+        </section>
+      </main>
 
       <footer className="lp-foot">
         <div>

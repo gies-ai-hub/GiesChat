@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useRef, useState, useEffect, useMemo } from 'react';
 import {
   Button,
   OGDialog,
@@ -12,6 +12,7 @@ import {
   useRevokeAdminAgentEmbedMutation,
 } from '~/data-provider';
 import { NotificationSeverity } from '~/common';
+import { useLiveAnnouncer } from '~/Providers';
 import { useLocalize } from '~/hooks';
 
 interface EmbedDialogProps {
@@ -33,6 +34,7 @@ const snippetFor = (key: string, name: string) =>
 export default function EmbedDialog({ agent, onOpenChange }: EmbedDialogProps) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
+  const { announcePolite } = useLiveAnnouncer();
   const update = useUpdateAdminAgentEmbedMutation();
   const revoke = useRevokeAdminAgentEmbedMutation();
 
@@ -41,6 +43,10 @@ export default function EmbedDialog({ agent, onOpenChange }: EmbedDialogProps) {
   const [editing, setEditing] = useState(live == null);
   const [audience, setAudience] = useState<AgentEmbedAudience>(live?.audience ?? 'public');
   const [theme, setTheme] = useState<AgentEmbedTheme>(live?.theme ?? 'light');
+  const settingsRef = useRef<HTMLFieldSetElement>(null);
+  const copyRef = useRef<HTMLButtonElement>(null);
+  /** Set when an action swaps the view, so focus moves into the new one, not the dialog. */
+  const focusView = useRef(false);
 
   useEffect(() => {
     if (agent == null) {
@@ -52,6 +58,23 @@ export default function EmbedDialog({ agent, onOpenChange }: EmbedDialogProps) {
     setAudience(current?.audience ?? 'public');
     setTheme(current?.theme ?? 'light');
   }, [agent]);
+
+  useEffect(() => {
+    if (!focusView.current) {
+      return;
+    }
+    focusView.current = false;
+    if (editing || live == null) {
+      settingsRef.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
+    } else {
+      copyRef.current?.focus();
+    }
+  }, [editing, live]);
+
+  const showView = (edit: boolean) => {
+    focusView.current = true;
+    setEditing(edit);
+  };
 
   const snippet = useMemo(
     () => (live ? snippetFor(live.key, agent?.name ?? 'GiesChat') : ''),
@@ -76,8 +99,12 @@ export default function EmbedDialog({ agent, onOpenChange }: EmbedDialogProps) {
       },
       {
         onSuccess: (data) => {
+          announcePolite({
+            message: localize(live == null ? 'com_ui_admin_embed_on' : 'com_ui_admin_embed_saved'),
+            isStatus: true,
+          });
           setLive(data.embed);
-          setEditing(false);
+          showView(false);
         },
         onError: fail,
       },
@@ -90,8 +117,9 @@ export default function EmbedDialog({ agent, onOpenChange }: EmbedDialogProps) {
     }
     revoke.mutate(agent.agent_id, {
       onSuccess: () => {
+        announcePolite({ message: localize('com_ui_admin_embed_revoked'), isStatus: true });
         setLive(null);
-        setEditing(true);
+        showView(true);
       },
       onError: fail,
     });
@@ -124,7 +152,7 @@ export default function EmbedDialog({ agent, onOpenChange }: EmbedDialogProps) {
         {editing || live == null ? (
           <div className="flex flex-col gap-4 text-sm text-text-primary">
             <p className="text-text-secondary">{localize('com_ui_admin_embed_intro')}</p>
-            <fieldset className="rounded-lg border border-border-light p-3">
+            <fieldset ref={settingsRef} className="rounded-lg border border-border-light p-3">
               <legend className="px-1 text-xs font-semibold">
                 {localize('com_ui_admin_embed_audience')}
               </legend>
@@ -184,7 +212,7 @@ export default function EmbedDialog({ agent, onOpenChange }: EmbedDialogProps) {
             </fieldset>
             <div className="flex justify-end gap-2">
               {live != null && (
-                <Button variant="outline" onClick={() => setEditing(false)} disabled={busy}>
+                <Button variant="outline" onClick={() => showView(false)} disabled={busy}>
                   {localize('com_ui_cancel')}
                 </Button>
               )}
@@ -197,7 +225,7 @@ export default function EmbedDialog({ agent, onOpenChange }: EmbedDialogProps) {
           <div className="flex flex-col gap-3 text-sm text-text-primary">
             <p className="text-text-secondary">
               {localize('com_ui_admin_embed_snippet_intro')} <span>{summary}.</span>{' '}
-              <button type="button" className="underline" onClick={() => setEditing(true)}>
+              <button type="button" className="underline" onClick={() => showView(true)}>
                 {localize('com_ui_admin_embed_edit_settings')}
               </button>
             </p>
@@ -216,7 +244,9 @@ export default function EmbedDialog({ agent, onOpenChange }: EmbedDialogProps) {
               >
                 {localize('com_ui_admin_embed_revoke')}
               </Button>
-              <Button onClick={copy}>{localize('com_ui_admin_embed_copy')}</Button>
+              <Button ref={copyRef} onClick={copy}>
+                {localize('com_ui_admin_embed_copy')}
+              </Button>
             </div>
           </div>
         )}

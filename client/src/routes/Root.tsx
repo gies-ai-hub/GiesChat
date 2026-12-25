@@ -22,6 +22,8 @@ import { useUserTermsQuery, useGetStartupConfig } from '~/data-provider';
 import useKeyboardShortcuts from '~/hooks/useKeyboardShortcuts';
 import { UnifiedSidebar } from '~/components/UnifiedSidebar';
 import { TermsAndConditionsModal, TopRightControls } from '~/components/ui';
+import useDrawerFocusReturn from '~/hooks/Nav/useDrawerFocusReturn';
+import SkipToMain from '~/components/Nav/SkipToMain';
 import { useHealthCheck } from '~/data-provider';
 import { Banner } from '~/components/Banners';
 import store from '~/store';
@@ -43,6 +45,7 @@ export default function Root() {
   const sidebarExpanded = useRecoilValue(store.sidebarExpanded);
   const embed = useRecoilValue(store.embed);
   const isSmallScreen = useMediaQuery('(max-width: 768px)');
+  useDrawerFocusReturn(isSmallScreen, sidebarExpanded);
 
   const { isAuthenticated, logout } = useAuthContext();
 
@@ -84,6 +87,7 @@ export default function Root() {
         <AssistantsMapContext.Provider value={assistantsMap}>
           <AgentsMapContext.Provider value={agentsMap}>
             <PromptGroupsProvider>
+              {embed == null && <SkipToMain />}
               {embed == null && <Banner onHeightChange={setBannerHeight} />}
               {embed == null && <TopRightControls />}
               {/* `data-embed` lets styles differ inside an embedded chat (e.g. bold, style.css). */}

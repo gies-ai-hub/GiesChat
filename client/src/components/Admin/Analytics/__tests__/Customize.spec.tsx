@@ -102,6 +102,10 @@ describe('Customize', () => {
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_admin_customize_reset' }));
 
     expect(screen.getByRole('checkbox', { name: 'com_ui_admin_panel_reach' })).toBeChecked();
+    expect(mockAnnounce).toHaveBeenCalledWith({
+      message: 'com_ui_admin_customize_reset_done',
+      isStatus: true,
+    });
   });
 
   it('disables Move up on the first panel and Move down on the last', () => {

@@ -104,6 +104,17 @@ describe('ActivityPanel', () => {
     expect(screen.queryByTestId('chart-tooltip')).not.toBeInTheDocument();
   });
 
+  it('hides the tooltip on Escape without the pointer moving', () => {
+    const { container } = render(<ActivityPanel data={data} />);
+    const surface = container.querySelector('[data-hover-surface]') as SVGRectElement;
+
+    fireEvent.pointerMove(surface, { clientX: 0 });
+    expect(screen.getByTestId('chart-tooltip')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('chart-tooltip')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-hover-marker]')).not.toBeInTheDocument();
+  });
+
   it('marks the hovered point on the line', () => {
     const { container } = render(<ActivityPanel data={data} />);
     const surface = container.querySelector('[data-hover-surface]') as SVGRectElement;
@@ -183,6 +194,15 @@ describe('DepthPanel', () => {
     expect(tooltip).toHaveTextContent('22%');
 
     fireEvent.pointerLeave(targets[0]);
+    expect(screen.queryByTestId('chart-tooltip')).not.toBeInTheDocument();
+  });
+
+  it('hides a bucket tooltip on Escape', () => {
+    const { container } = render(<DepthPanel data={data} />);
+
+    fireEvent.pointerEnter(container.querySelectorAll('[data-hover-bar]')[0]);
+    expect(screen.getByTestId('chart-tooltip')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('chart-tooltip')).not.toBeInTheDocument();
   });
 

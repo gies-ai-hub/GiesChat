@@ -194,3 +194,28 @@ describe('the Gies course model', () => {
     expect(screen.queryByText('com_ui_model_admin_only_badge')).not.toBeInTheDocument();
   });
 });
+
+describe('ModelCards errors', () => {
+  it('is described by its error and marked invalid only while invalid', () => {
+    const errorId = 'agent-model-error';
+    const { rerender } = render(
+      <ModelCards provider="Azure OpenAI" models={models} value="" onChange={jest.fn()} />,
+    );
+    const group = screen.getByRole('group', { name: 'com_ui_model' });
+    expect(group).toHaveAttribute('aria-describedby', 'model-cards-hint');
+    expect(group).not.toHaveAttribute('aria-invalid');
+
+    rerender(
+      <ModelCards
+        provider="Azure OpenAI"
+        models={models}
+        value=""
+        onChange={jest.fn()}
+        invalid={true}
+        errorId={errorId}
+      />,
+    );
+    expect(group).toHaveAttribute('aria-describedby', `model-cards-hint ${errorId}`);
+    expect(group).toHaveAttribute('aria-invalid', 'true');
+  });
+});

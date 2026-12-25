@@ -14,8 +14,11 @@ export default function ReportIssueDialog({ className }: { className?: string })
   const { user } = useAuthContext();
   const notifyEmail = user?.provider !== 'guest' ? user?.email : undefined;
   const receivedRef = useRef<HTMLParagraphElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const [open, setOpen] = useState(false);
   const [description, setDescription] = useState('');
+  /** Set when Submit is pressed with too short a description; cleared once it is long enough. */
+  const [triedShort, setTriedShort] = useState(false);
   const [result, setResult] = useState<{
     reportId: string;
     diagnosis: string;
@@ -30,6 +33,7 @@ export default function ReportIssueDialog({ className }: { className?: string })
   useEffect(() => {
     if (!open) {
       setDescription('');
+      setTriedShort(false);
       setResult(null);
       setStepsSent(0);
       setNotify(false);
@@ -44,9 +48,16 @@ export default function ReportIssueDialog({ className }: { className?: string })
     }
   }, [result]);
 
-  const cannotSubmit = description.trim().length < 10 || submit.isLoading;
+  const tooShort = description.trim().length < 10;
+  const cannotSubmit = tooShort || submit.isLoading;
+  const showTooShort = triedShort && tooShort;
 
   const handleSubmit = () => {
+    if (tooShort && !submit.isLoading) {
+      setTriedShort(true);
+      descriptionRef.current?.focus();
+      return;
+    }
     if (cannotSubmit) {
       return;
     }
@@ -137,15 +148,29 @@ export default function ReportIssueDialog({ className }: { className?: string })
                   {localize('com_ui_report_what_happened')}
                 </label>
                 <textarea
+                  ref={descriptionRef}
                   id="issue-description"
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
                   maxLength={2000}
                   rows={6}
                   placeholder={localize('com_ui_report_placeholder')}
-                  aria-describedby="issue-description-hint"
+                  aria-invalid={showTooShort || undefined}
+                  aria-describedby={
+                    showTooShort
+                      ? 'issue-description-error issue-description-hint'
+                      : 'issue-description-hint'
+                  }
                   className="mt-2 w-full resize-y rounded-xl border border-border-medium bg-surface-primary p-3 text-sm text-text-primary outline-none placeholder:text-text-tertiary focus:border-[var(--illini-orange)] focus:ring-1 focus:ring-[var(--illini-orange)]"
                 />
+                {showTooShort && (
+                  <p
+                    id="issue-description-error"
+                    className="mt-1 text-xs font-semibold text-red-700 dark:text-red-400"
+                  >
+                    {localize('com_ui_report_too_short')}
+                  </p>
+                )}
                 <div className="mt-1 flex justify-between gap-3 text-xs text-text-tertiary">
                   <span id="issue-description-hint">
                     {localize('com_ui_report_min_length')} {localize('com_ui_report_activity_note')}
@@ -180,7 +205,10 @@ export default function ReportIssueDialog({ className }: { className?: string })
                 </div>
               )}
               {submit.isError && (
-                <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">
+                <p
+                  role="alert"
+                  className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-400"
+                >
                   {localize('com_ui_report_error')}
                 </p>
               )}

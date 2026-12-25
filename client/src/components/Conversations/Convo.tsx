@@ -50,6 +50,8 @@ function Conversation({
     localize('com_ui_conversation_label', { title: title || localize('com_ui_untitled') }),
     agentName != null ? localize('com_ui_conversation_agent', { name: agentName }) : undefined,
     apiTag,
+    /** C15 (WCAG 1.3.1): the label replaces the row's content, so it carries the pin too. */
+    conversation.pinned === true ? localize('com_ui_pinned') : undefined,
   ]
     .filter(Boolean)
     .join(', ');
