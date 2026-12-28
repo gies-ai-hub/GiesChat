@@ -190,7 +190,7 @@ export default function ModelPanel({
           <label
             id="provider-label"
             className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-text-secondary"
-            htmlFor="provider"
+            htmlFor="agent-provider-select"
           >
             {localize('com_ui_provider')} <span className="text-red-700 dark:text-red-400">*</span>
           </label>
@@ -244,7 +244,7 @@ export default function ModelPanel({
               'mb-1 block text-[11px] font-medium uppercase tracking-wide text-text-secondary',
               !provider && 'opacity-60',
             )}
-            htmlFor="model"
+            htmlFor={modelCards && provider ? undefined : 'agent-model-select'}
           >
             {localize('com_ui_model')} <span className="text-red-700 dark:text-red-400">*</span>
           </label>
