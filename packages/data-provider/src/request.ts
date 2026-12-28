@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import axios, { AxiosRequestConfig } from 'axios';
+import type { AxiosResponse } from 'axios';
 import type { TApiCall } from './types/issues';
 import type * as t from './types';
 import { setTokenHeader } from './headers-helpers';
@@ -10,8 +11,11 @@ async function _get<T>(url: string, options?: AxiosRequestConfig): Promise<T> {
   return response.data;
 }
 
-async function _getResponse<T>(url: string, options?: AxiosRequestConfig): Promise<T> {
-  return await axios.get(url, { ...options });
+async function _getResponse<T = unknown>(
+  url: string,
+  options?: AxiosRequestConfig,
+): Promise<AxiosResponse<T>> {
+  return await axios.get<T>(url, { ...options });
 }
 
 async function _post(url: string, data?: any) {
