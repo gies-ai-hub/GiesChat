@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useEffect, useCallback } from 'react';
 
 /**
  * Both hues were run through the data-viz palette validator against the light and
@@ -53,6 +53,22 @@ function Tooltip({
       {children}
     </div>
   );
+}
+
+/** WCAG 1.4.13: Escape hides a hover tooltip without moving the pointer away. */
+function useDismissOnEscape(shown: boolean, dismiss: () => void) {
+  useEffect(() => {
+    if (!shown) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        dismiss();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [shown, dismiss]);
 }
 
 export interface AreaPoint {
@@ -113,6 +129,7 @@ export function AreaChart({ points }: AreaChartProps) {
 
   const clear = useCallback(() => setHovered(null), []);
   const active = hovered === null ? null : points[hovered];
+  useDismissOnEscape(hovered !== null, clear);
 
   return (
     <div className="relative">
@@ -198,6 +215,8 @@ export function ColumnChart({ buckets, emphasizeIndex }: ColumnChartProps) {
   const barWidth =
     buckets.length === 0 ? 0 : (COLUMN_WIDTH - COLUMN_GAP * (buckets.length - 1)) / buckets.length;
   const active = hovered === null ? null : buckets[hovered];
+  const clear = useCallback(() => setHovered(null), []);
+  useDismissOnEscape(hovered !== null, clear);
 
   return (
     <div className="relative">
@@ -245,7 +264,7 @@ export function ColumnChart({ buckets, emphasizeIndex }: ColumnChartProps) {
                 height={COLUMN_HEIGHT}
                 fill="transparent"
                 onPointerEnter={() => setHovered(index)}
-                onPointerLeave={() => setHovered(null)}
+                onPointerLeave={clear}
               />
             </g>
           );

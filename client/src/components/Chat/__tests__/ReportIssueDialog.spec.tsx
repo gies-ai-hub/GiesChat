@@ -14,6 +14,7 @@ const mockReadSteps = jest.fn<TReportStep[], []>();
 const mockMutate = jest.fn();
 const mockReset = jest.fn();
 let mockUser: { email?: string; provider?: string } | undefined;
+let mockIsError = false;
 
 jest.mock('recoil', () => ({
   ...jest.requireActual('recoil'),
@@ -31,7 +32,7 @@ jest.mock('~/data-provider', () => ({
     mutate: mockMutate,
     reset: mockReset,
     isLoading: false,
-    isError: false,
+    isError: mockIsError,
   }),
 }));
 
@@ -49,6 +50,7 @@ const fileReport = () => {
 };
 
 beforeEach(() => {
+  mockIsError = false;
   mockUser = { email: 'jlee42@illinois.edu', provider: 'openid' };
   mockMutate.mockImplementation(
     (_payload: TSubmitIssueRequest, options: { onSuccess: (data: unknown) => void }) =>
@@ -128,5 +130,63 @@ describe('ReportIssueDialog contrast', () => {
     const submit = screen.getByRole('button', { name: 'com_ui_report_submit' });
     expect(submit).toHaveClass('bg-surface-submit');
     expect(submit.className).not.toContain('--illini-orange)');
+  });
+
+  it('draws the submit error in a red that passes on the dark dialog too', () => {
+    mockIsError = true;
+    openDialog();
+    expect(screen.getByRole('alert')).toHaveClass('text-red-600', 'dark:text-red-400');
+  });
+});
+
+describe('ReportIssueDialog too-short description (WCAG 3.3.1)', () => {
+  const SHORT = 'Broken';
+
+  const openWithShortText = () => {
+    render(<ReportIssueDialog />);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_report_issue' }));
+    fireEvent.change(screen.getByLabelText('com_ui_report_what_happened'), {
+      target: { value: SHORT },
+    });
+  };
+
+  it('shows no error before Submit is pressed', () => {
+    openWithShortText();
+    const field = screen.getByLabelText('com_ui_report_what_happened');
+    expect(field).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText('com_ui_report_too_short')).not.toBeInTheDocument();
+  });
+
+  it('says why on Submit, ties the error to the field and focuses it', () => {
+    openWithShortText();
+    send();
+
+    expect(mockMutate).not.toHaveBeenCalled();
+    const field = screen.getByLabelText('com_ui_report_what_happened');
+    expect(field).toHaveFocus();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    const describedBy = field.getAttribute('aria-describedby')?.split(' ') ?? [];
+    expect(describedBy).toEqual(['issue-description-error', 'issue-description-hint']);
+    expect(document.getElementById('issue-description-error')).toHaveTextContent(
+      'com_ui_report_too_short',
+    );
+  });
+
+  it('clears the error once the description is long enough', () => {
+    openWithShortText();
+    send();
+    const field = screen.getByLabelText('com_ui_report_what_happened');
+    fireEvent.change(field, { target: { value: 'The agent editor refused my changes.' } });
+
+    expect(field).not.toHaveAttribute('aria-invalid');
+    expect(field).toHaveAttribute('aria-describedby', 'issue-description-hint');
+    expect(screen.queryByText('com_ui_report_too_short')).not.toBeInTheDocument();
+  });
+
+  it('draws the error in a red that passes on light and dark dialogs (WCAG 1.4.3)', () => {
+    openWithShortText();
+    send();
+    const error = document.getElementById('issue-description-error');
+    expect(error).toHaveClass('text-red-700', 'dark:text-red-400');
   });
 });

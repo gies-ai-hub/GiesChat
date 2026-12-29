@@ -582,6 +582,7 @@ describe('AdminDashboard', () => {
 
   it('renders agent usage once the data resolves', async () => {
     renderDashboard();
+    expect(document.title).toBe('Agent dashboard | GiesChat');
 
     expect(await screen.findByRole('table')).toBeInTheDocument();
     expect(
@@ -604,6 +605,20 @@ describe('AdminDashboard', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(mockDeleteAgent).toHaveBeenCalledWith({ agent_id: 'agent_1' }));
     await waitFor(() => expect(mockGetAdminAgentUsage.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it('moves focus to the agents heading once the deleted agent leaves the list', async () => {
+    const other = { ...agentUsage.agents[0], agent_id: 'agent_2', name: 'Exam Prep Tutor' };
+    mockGetAdminAgentUsage.mockResolvedValue({ agents: [agentUsage.agents[0], other] });
+    renderDashboard();
+    await userEvent.click(await screen.findByRole('button', { name: /Delete Case Study Coach/ }));
+    mockGetAdminAgentUsage.mockResolvedValue({ agents: [other] });
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete$/ }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /Delete Case Study Coach/ })).toBeNull(),
+    );
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Your agents' })).toHaveFocus());
   });
 
   it('hides the delete control for an agent the caller cannot delete', async () => {

@@ -123,6 +123,23 @@ it('refuses an address outside Illinois', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Add' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Use an @illinois.edu address.');
   expect(screen.queryByText('x@gmail.com')).not.toBeInTheDocument();
+  const field = screen.getByLabelText('Send it to');
+  expect(field).toHaveAttribute('aria-invalid', 'true');
+  expect(field).toHaveAccessibleDescription('Use an @illinois.edu address.');
+});
+
+it('keeps focus in the list as addresses are removed', async () => {
+  renderDigest();
+  await openDialog();
+  await userEvent.type(screen.getByLabelText('Send it to'), 'jkim42@illinois.edu');
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+  const removeButton = (email: string) =>
+    screen.getByRole('button', { name: new RegExp(`Remove ${email}`) });
+
+  await userEvent.click(removeButton('dwhitfield@illinois.edu'));
+  expect(removeButton('jkim42@illinois.edu')).toHaveFocus();
+  await userEvent.click(removeButton('jkim42@illinois.edu'));
+  expect(screen.getByLabelText('Send it to')).toHaveFocus();
 });
 
 it('saves the picked agents and every address', async () => {

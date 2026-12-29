@@ -1,6 +1,9 @@
-import { render, screen } from '@testing-library/react';
-import type { Agent } from 'librechat-data-provider';
-import TranscriptNotice from '../TranscriptNotice';
+import { render, renderHook, screen } from '@testing-library/react';
+import type { Agent, TConversation } from 'librechat-data-provider';
+import TranscriptNotice, {
+  TRANSCRIPT_NOTICE_ID,
+  useTranscriptNoticeShown,
+} from '../TranscriptNotice';
 
 const mockEnglish = jest.requireActual('~/locales/en/translation.json') as Record<string, string>;
 const mockAgents: Record<string, Partial<Agent>> = {};
@@ -32,5 +35,27 @@ describe('TranscriptNotice', () => {
     mockAgents.agent_t = { id: 'agent_t', model: 'gpt-6-luna' };
     const { container } = render(<TranscriptNotice />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('TranscriptNotice and the chat text box (WCAG 3.3.2)', () => {
+  const conversation = { endpoint: 'agents', agent_id: 'agent_t' } as TConversation;
+
+  it('carries the id the text box points to', () => {
+    mockAgents.agent_t = { id: 'agent_t', model: 'gpt-6-luna', transcripts: { enabled: true } };
+    render(<TranscriptNotice />);
+    expect(screen.getByText(NOTICE)).toHaveAttribute('id', TRANSCRIPT_NOTICE_ID);
+  });
+
+  it('tells the text box when the notice shows', () => {
+    mockAgents.agent_t = { id: 'agent_t', model: 'gpt-6-luna', transcripts: { enabled: true } };
+    const { result } = renderHook(() => useTranscriptNoticeShown(conversation));
+    expect(result.current).toBe(true);
+  });
+
+  it('tells the text box when it does not', () => {
+    mockAgents.agent_t = { id: 'agent_t', model: 'gpt-6-luna' };
+    const { result } = renderHook(() => useTranscriptNoticeShown(conversation));
+    expect(result.current).toBe(false);
   });
 });

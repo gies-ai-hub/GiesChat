@@ -18,6 +18,10 @@ interface DeleteAgentButtonProps {
   agentName: string;
   confirmText: string;
   onDeleted?: () => void;
+  /** Accessible name; defaults to "Delete {agentName}". */
+  label?: string;
+  /** Tooltip and confirm-dialog title; defaults to "Delete Agent". */
+  title?: string;
   variant?: ButtonProps['variant'];
   size?: ButtonProps['size'];
 }
@@ -36,11 +40,14 @@ export default function DeleteAgentButton({
   agentName,
   confirmText,
   onDeleted,
+  label,
+  title,
   variant = 'ghost',
   size = 'sm',
 }: DeleteAgentButtonProps) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
+  const heading = title ?? localize('com_ui_delete_agent');
 
   const deleteAgent = useDeleteAgentMutation({
     onSuccess: () => {
@@ -61,14 +68,14 @@ export default function DeleteAgentButton({
     <OGDialog>
       <OGDialogTrigger asChild>
         <TooltipAnchor
-          description={localize('com_ui_delete_agent')}
+          description={heading}
           render={
             <Button
               size={size}
               variant={variant}
               type="button"
               disabled={deleteAgent.isLoading}
-              aria-label={localize('com_ui_delete_agent_named', { name: agentName })}
+              aria-label={label ?? localize('com_ui_delete_agent_named', { name: agentName })}
             >
               <TrashIcon className="size-4 text-red-500" />
             </Button>
@@ -76,7 +83,7 @@ export default function DeleteAgentButton({
         />
       </OGDialogTrigger>
       <OGDialogTemplate
-        title={localize('com_ui_delete_agent')}
+        title={heading}
         className="max-w-[450px]"
         main={
           <div className="grid w-full items-center gap-2">

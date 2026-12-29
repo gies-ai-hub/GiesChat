@@ -476,7 +476,12 @@ export default function Reel() {
       onFocus={hold(true)}
       onBlur={hold(false)}
     >
-      <div className="lp-tabs" ref={tabsRef} aria-label={localize('com_ui_landing_reel_label')}>
+      <div
+        className="lp-tabs"
+        ref={tabsRef}
+        role="group"
+        aria-label={localize('com_ui_landing_reel_label')}
+      >
         {TABS.map((tab, i) => (
           <button
             key={tab}

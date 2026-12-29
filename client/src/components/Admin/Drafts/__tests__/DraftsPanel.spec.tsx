@@ -182,4 +182,18 @@ describe('DraftsPanel (author)', () => {
     expect(screen.queryByRole('button', { name: /com_ui_admin_collaborators_count/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'com_ui_admin_start_draft' })).toBeNull();
   });
+
+  it('names discarding your own draft differently from deleting the agent', async () => {
+    mockGetDrafts.mockResolvedValue({
+      ...drafts,
+      drafts: [{ ...drafts.drafts[0], draft_id: 'agent_prod_me', mine: true }],
+    });
+    renderPanel(row({ isAuthor: false, isCollaborator: true }));
+    expect(
+      await screen.findByRole('button', {
+        name: 'com_ui_admin_discard_draft_named {"name":"Case Coach"}',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /com_ui_delete_agent_named/ })).toBeNull();
+  });
 });

@@ -26,9 +26,9 @@ jest.mock('librechat-data-provider', () => {
 
 jest.mock('~/components/Sharing/PeoplePicker/UnifiedPeopleSearch', () => ({
   __esModule: true,
-  default: ({ onAddPeople }: { onAddPeople: (p: TPrincipal[]) => void }) => {
+  default: ({ onAddPeople, label }: { onAddPeople: (p: TPrincipal[]) => void; label?: string }) => {
     addPeople = onAddPeople;
-    return <div data-testid="people-search" />;
+    return <input data-testid="people-search" aria-label={label} />;
   },
 }));
 
@@ -330,5 +330,34 @@ describe('CollaboratorsDialog', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('agent_prod', saved()));
+  });
+
+  it('labels the people search', () => {
+    renderDialog();
+    expect(
+      screen.getByRole('textbox', { name: 'com_ui_admin_collaborators_search_label' }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps focus in the list as people and invites are removed', async () => {
+    const raj = { id: 'u2', name: 'Raj Mehta', email: 'r@illinois.edu' };
+    renderDialog({
+      ...people({ pending: ['waiting@illinois.edu'] }),
+      collaborators: [priya, raj],
+    });
+    const removeName = (name: string) => ({
+      name: `com_ui_admin_collaborators_remove ${JSON.stringify({ name })}`,
+    });
+
+    await userEvent.click(screen.getByRole('button', removeName('Raj Mehta')));
+    expect(screen.getByRole('button', removeName('waiting@illinois.edu'))).toHaveFocus();
+
+    await userEvent.click(screen.getByRole('button', removeName('waiting@illinois.edu')));
+    expect(screen.getByRole('button', removeName('Priya Natarajan'))).toHaveFocus();
+
+    await userEvent.click(screen.getByRole('button', removeName('Priya Natarajan')));
+    expect(
+      screen.getByRole('textbox', { name: 'com_ui_admin_collaborators_search_label' }),
+    ).toHaveFocus();
   });
 });

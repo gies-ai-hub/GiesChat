@@ -90,6 +90,8 @@ type ModelCardsProps = {
   onChange: (model: string) => void;
   defaultModel?: AgentModelDefault;
   invalid?: boolean;
+  /** The id of the error shown below the cards while `invalid`. */
+  errorId?: string;
   /** Offers the Auto card when set: true while the agent picks its model per message. */
   auto?: boolean;
   onAutoChange?: (auto: boolean) => void;
@@ -155,6 +157,7 @@ export default function ModelCards({
   onChange,
   defaultModel,
   invalid = false,
+  errorId,
   auto = false,
   onAutoChange,
 }: ModelCardsProps) {
@@ -164,7 +167,8 @@ export default function ModelCards({
   return (
     <fieldset
       className={cn('flex flex-col gap-1.5 rounded-xl', invalid && 'ring-2 ring-red-500')}
-      aria-describedby="model-cards-hint"
+      aria-describedby={cn('model-cards-hint', invalid && errorId)}
+      aria-invalid={invalid || undefined}
     >
       <legend className="sr-only">{localize('com_ui_model')}</legend>
       <p id="model-cards-hint" className="mb-1 text-xs text-text-secondary">

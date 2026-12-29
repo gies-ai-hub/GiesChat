@@ -39,7 +39,7 @@ import {
   useOpenAdminAgentDraftMutation,
   useUpdateAdminAgentTranscriptsMutation,
 } from '~/data-provider';
-import { useHasAccess, useLocalize } from '~/hooks';
+import { useDocumentTitle, useHasAccess, useLocalize } from '~/hooks';
 import Views, { VIEW_PANEL_ID, viewTabId } from './Views';
 import Testing from './Testing';
 import StudentProgressTable from './StudentProgressTable';
@@ -92,6 +92,7 @@ interface PendingDiscard {
 
 export default function AdminDashboard() {
   const localize = useLocalize();
+  useDocumentTitle(`${localize('com_ui_admin_dashboard')} | GiesChat`);
   useTourOnReplay(ADMIN_TOUR_STEPS, ADMIN_TOUR_OPTIONS);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -216,6 +217,22 @@ export default function AdminDashboard() {
     const row = Array.from(buttons).find((button) => button.getAttribute('aria-label') === label);
     (row ?? agentsHeadingRef.current)?.focus();
   }, [shownAgentId, localize]);
+
+  /**
+   * A deleted agent's row leaves with the refetched list, taking the focused delete button (the
+   * confirm dialog hands focus back to it) with it. Then focus the list's heading.
+   */
+  const focusAfterDelete = useRef(false);
+  useEffect(() => {
+    if (!focusAfterDelete.current) {
+      return;
+    }
+    focusAfterDelete.current = false;
+    const active = document.activeElement;
+    if (active == null || active === document.body) {
+      agentsHeadingRef.current?.focus();
+    }
+  }, [usageData]);
 
   const classOptions = useMemo<Option[]>(() => {
     const groups = groupData?.groups ?? [];
@@ -463,10 +480,10 @@ export default function AdminDashboard() {
     [selectedAgent, handleBack],
   );
 
-  const handleAgentDeleted = useCallback(
-    () => queryClient.invalidateQueries([QueryKeys.adminAgentUsage]),
-    [queryClient],
-  );
+  const handleAgentDeleted = useCallback(() => {
+    focusAfterDelete.current = true;
+    return queryClient.invalidateQueries([QueryKeys.adminAgentUsage]);
+  }, [queryClient]);
 
   /** The same icon row sits on each agent card and each table row. */
   const agentActions: AgentActionHandlers = {

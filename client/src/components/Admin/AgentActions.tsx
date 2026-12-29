@@ -87,10 +87,20 @@ export default function AgentActions({
             type="button"
             data-tour="admin-embed"
             onClick={() => onEmbedAgent(agent)}
-            aria-label={localize('com_ui_admin_embed_agent', { name: agent.name })}
-            className={agent.embed ? 'text-[#d94f04] dark:text-[#ff5f05]' : undefined}
+            aria-label={localize(
+              agent.embed ? 'com_ui_admin_embed_agent_on' : 'com_ui_admin_embed_agent',
+              { name: agent.name },
+            )}
+            className={cn('relative', agent.embed && 'text-[#d94f04] dark:text-[#ff5f05]')}
           >
             <Code className="size-4" aria-hidden="true" />
+            {/* A dot as well as the colour, so "on" doesn't rest on colour alone. */}
+            {agent.embed && (
+              <span
+                aria-hidden="true"
+                className="absolute right-1 top-1 size-2 rounded-full bg-[#d94f04] dark:bg-[#ff5f05]"
+              />
+            )}
           </Button>
         }
       />

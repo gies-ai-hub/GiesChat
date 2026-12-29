@@ -209,7 +209,7 @@ export default function Testers() {
               aria-invalid={emailError !== '' || undefined}
               aria-describedby={`${HINT_ID} ${ERROR_ID}`}
               onChange={(event) => setEmail(event.target.value)}
-              className="flex-1 rounded-lg border border-border-medium bg-transparent px-3 py-2 text-sm text-text-primary"
+              className="flex-1 rounded-lg border border-border-input bg-transparent px-3 py-2 text-sm text-text-primary"
             />
             <Button type="submit" variant="submit" aria-disabled={add.isLoading || undefined}>
               {localize('com_ui_admin_testers_add')}

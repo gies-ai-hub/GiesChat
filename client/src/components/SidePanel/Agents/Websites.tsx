@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Globe, RefreshCw, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Spinner } from '@librechat/client';
@@ -16,6 +16,7 @@ import {
   useSaveAdminAgentWebsiteMutation,
 } from '~/data-provider';
 import { useAgentPanelContext } from '~/Providers';
+import focusAfterRemove from './focusAfterRemove';
 import WebsitePreview from './WebsitePreview';
 import { isEphemeralAgent } from '~/common';
 import { useLocalize } from '~/hooks';
@@ -32,6 +33,14 @@ export const isWebsiteFile = (file: TFile): boolean => Boolean(file.metadata?.so
 const selectWebsites = (files: TFile[]) => files.filter(isWebsiteFile);
 const shortUrl = (url: string) => url.replace(/^https?:\/\//, '');
 const hostOf = (url = '') => shortUrl(url).split('/')[0];
+/** Host and path, cut short, so each row's buttons have their own brief name. */
+const labelUrl = (url: string) => {
+  const text = shortUrl(url).split(/[?#]/)[0].replace(/\/$/, '');
+  return text.length > 40 ? `${text.slice(0, 39)}…` : text;
+};
+const URL_INPUT_ID = 'agent-website-url';
+const URL_ERROR_ID = 'agent-website-url-error';
+const REMOVE_ATTRIBUTE = 'data-remove-website';
 const rowClass =
   'flex items-center gap-2.5 rounded-lg border border-border-light px-2.5 py-2 text-xs';
 const iconButtonClass =
@@ -69,6 +78,11 @@ export default function Websites({ agent_id }: { agent_id: string }) {
   const [preview, setPreview] = useState<AdminWebsitePreviewResponse | null>(null);
   /** Last result for the status line; while a request runs the line shows its progress instead. */
   const [result, setResult] = useState('');
+  const listRef = useRef<HTMLUListElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  /** The focused remove button leaves with its row: the next one, else the previous, else the field. */
+  const moveFocusFrom = (button: HTMLElement) =>
+    focusAfterRemove(button, listRef.current, REMOVE_ATTRIBUTE, () => inputRef.current);
   const isNew = isEphemeralAgent(agent_id);
   const { data: copies = [] } = useGetAgentFiles(agent_id, { select: selectWebsites });
   const test = usePreviewAdminWebsiteMutation();
@@ -170,7 +184,7 @@ export default function Websites({ agent_id }: { agent_id: string }) {
     /* `contain: inline-size` keeps this section's long text from widening the host dialog. */
     <div className="flex min-w-0 flex-col gap-2 [contain:inline-size]">
       <label
-        htmlFor="agent-website-url"
+        htmlFor={URL_INPUT_ID}
         className="text-[11px] font-medium uppercase tracking-wide text-text-secondary"
       >
         {localize('com_agents_websites_label')}
@@ -180,8 +194,11 @@ export default function Websites({ agent_id }: { agent_id: string }) {
       </p>
       <div className="flex gap-2">
         <input
-          id="agent-website-url"
+          ref={inputRef}
+          id={URL_INPUT_ID}
           type="url"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? URL_ERROR_ID : undefined}
           value={input}
           placeholder="https://…"
           onChange={(event) => setInput(event.target.value)}
@@ -217,7 +234,7 @@ export default function Websites({ agent_id }: { agent_id: string }) {
         {status}
       </p>
       {error && (
-        <p role="alert" className="text-xs text-red-500">
+        <p id={URL_ERROR_ID} role="alert" className="text-xs text-red-700 dark:text-red-400">
           {localize(error)}
         </p>
       )}
@@ -232,7 +249,7 @@ export default function Websites({ agent_id }: { agent_id: string }) {
           }}
         />
       )}
-      <ul className="flex flex-col gap-1.5">
+      <ul ref={listRef} className="flex flex-col gap-1.5">
         {copies.map((file) => {
           const url = file.metadata?.sourceUrl ?? '';
           const busy = refreshing === url;
@@ -258,8 +275,8 @@ export default function Websites({ agent_id }: { agent_id: string }) {
                 type="button"
                 aria-disabled={save.isLoading}
                 onClick={() => refresh(url)}
-                title={localize('com_agents_websites_refresh')}
-                aria-label={localize('com_agents_websites_refresh')}
+                title={localize('com_agents_websites_refresh', { 0: labelUrl(url) })}
+                aria-label={localize('com_agents_websites_refresh', { 0: labelUrl(url) })}
                 className={iconButtonClass}
               >
                 {busy ? (
@@ -268,10 +285,16 @@ export default function Websites({ agent_id }: { agent_id: string }) {
                   <RefreshCw className="size-3.5" aria-hidden="true" />
                 )}
               </button>
+              {/* `aria-disabled`, not `disabled`: a disabled button drops the focus moved to it. */}
               <button
                 type="button"
-                disabled={remove.isLoading}
-                onClick={() =>
+                aria-disabled={remove.isLoading}
+                data-remove-website=""
+                onClick={(event) => {
+                  if (remove.isLoading) {
+                    return;
+                  }
+                  moveFocusFrom(event.currentTarget);
                   remove.mutate({
                     files: [
                       {
@@ -283,9 +306,9 @@ export default function Websites({ agent_id }: { agent_id: string }) {
                     ],
                     agent_id,
                     tool_resource: EToolResources.context,
-                  })
-                }
-                aria-label={localize('com_agents_websites_remove')}
+                  });
+                }}
+                aria-label={localize('com_agents_websites_remove', { 0: labelUrl(url) })}
                 className={iconButtonClass}
               >
                 <X className="size-3.5" aria-hidden="true" />
@@ -302,10 +325,12 @@ export default function Websites({ agent_id }: { agent_id: string }) {
             </span>
             <button
               type="button"
-              onClick={() =>
-                setPendingWebsites((current) => current.filter((item) => item !== url))
-              }
-              aria-label={localize('com_agents_websites_remove')}
+              data-remove-website=""
+              onClick={(event) => {
+                moveFocusFrom(event.currentTarget);
+                setPendingWebsites((current) => current.filter((item) => item !== url));
+              }}
+              aria-label={localize('com_agents_websites_remove', { 0: labelUrl(url) })}
               className={iconButtonClass}
             >
               <X className="size-3.5" aria-hidden="true" />

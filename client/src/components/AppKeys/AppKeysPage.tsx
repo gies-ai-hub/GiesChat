@@ -28,7 +28,7 @@ import { GUIDE_PATH, formatTokens } from './format';
 import { NotificationSeverity } from '~/common';
 import AppKeyDetail from './AppKeyDetail';
 import AppKeyTable from './AppKeyTable';
-import { useLocalize } from '~/hooks';
+import { useDocumentTitle, useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
 type Window = NonNullable<AppKeysParams['days']>;
@@ -80,7 +80,7 @@ function ViewTabs({ view, onChange }: { view: View; onChange: (view: View) => vo
               onChange(tabs[next].view);
             }}
             className={cn(
-              '-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-heavy',
+              '-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary',
               selected
                 ? 'border-[#d94f04] text-text-primary dark:border-[#ff5f05]'
                 : 'border-transparent text-text-secondary hover:text-text-primary',
@@ -101,6 +101,7 @@ function ViewTabs({ view, onChange }: { view: View; onChange: (view: View) => vo
  */
 export default function AppKeysPage() {
   const localize = useLocalize();
+  useDocumentTitle(`${localize('com_ui_app_keys')} | GiesChat`);
   const { showToast } = useToastContext();
   const [days, setDays] = useState<Window>(30);
   const [view, setView] = useState<View>(undefined);

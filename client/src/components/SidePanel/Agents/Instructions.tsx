@@ -135,12 +135,13 @@ export default function Instructions({ promptBuilder = false }: { promptBuilder?
               placeholder={localize('com_agents_instructions_placeholder')}
               rows={3}
               aria-label={localize('com_ui_instructions')}
-              aria-required="true"
               aria-invalid={error ? 'true' : 'false'}
+              aria-describedby={error ? 'instructions-error' : undefined}
             />
             {error && (
               <span
-                className="mt-1 text-xs text-red-500 transition duration-300 ease-in-out"
+                id="instructions-error"
+                className="mt-1 text-xs text-red-700 transition duration-300 ease-in-out dark:text-red-400"
                 role="alert"
               >
                 {localize('com_ui_field_required')}

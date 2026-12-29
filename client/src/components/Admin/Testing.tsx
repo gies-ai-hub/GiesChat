@@ -61,7 +61,7 @@ type Notice = { text: string; undoable: boolean };
 
 const pillClass = (on: boolean) =>
   cn(
-    'inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-sm focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-border-heavy',
+    'inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-sm focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring-primary',
     on
       ? 'border-text-primary bg-surface-active-alt font-medium text-text-primary'
       : 'border-border-medium bg-surface-primary text-text-primary hover:bg-surface-hover',
@@ -93,7 +93,7 @@ function NewTabLink({ href, children }: { href: string; children: ReactNode }) {
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="underline decoration-1 underline-offset-2 hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-heavy"
+      className="underline decoration-1 underline-offset-2 hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring-primary"
     >
       {children}
       <span className="sr-only"> {localize('com_ui_canvas_new_tab')}</span>
@@ -150,7 +150,7 @@ function Documents({ documents }: { documents: ReviewDocument[] }) {
                 setDoc(file);
                 setOpen(true);
               }}
-              className="inline-flex max-w-xs items-center gap-1.5 rounded-lg border border-border-medium px-2.5 py-1 text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-heavy"
+              className="inline-flex max-w-xs items-center gap-1.5 rounded-lg border border-border-medium px-2.5 py-1 text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring-primary"
             >
               <FileText className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">{file.name}</span>
@@ -419,7 +419,7 @@ function ReviewForm({
         id={QUESTION_ID}
         ref={headingRef}
         tabIndex={-1}
-        className="my-3 text-lg font-semibold text-text-primary focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-heavy"
+        className="my-3 text-lg font-semibold text-text-primary focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring-primary"
       >
         {card.question}
       </h2>
@@ -439,7 +439,7 @@ function ReviewForm({
               key={side}
               onClick={() => choose(side, false)}
               className={cn(
-                'min-w-0 cursor-pointer rounded-xl border-2 p-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-border-heavy',
+                'min-w-0 cursor-pointer rounded-xl border-2 p-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring-primary',
                 pick === side
                   ? 'border-text-primary bg-surface-active-alt'
                   : 'border-border-medium hover:bg-surface-hover',
@@ -518,7 +518,7 @@ function ReviewForm({
                 setError(null);
                 setWhy(event.target.value);
               }}
-              className="resize-y rounded-lg border border-border-heavy bg-surface-primary px-2 py-1.5 font-normal text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-heavy"
+              className="resize-y rounded-lg border border-border-input bg-surface-primary px-2 py-1.5 font-normal text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring-primary"
             />
           </label>
         </div>
@@ -748,7 +748,7 @@ export default function Testing() {
           <button
             type="button"
             onClick={handleUndo}
-            className="rounded px-1 font-medium text-text-primary underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-heavy"
+            className="rounded px-1 font-medium text-text-primary underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring-primary"
           >
             {localize('com_ui_review_undo')}
           </button>

@@ -22,6 +22,7 @@ import { componentMapping } from '~/components/SidePanel/Parameters/components';
 import { useAdminAccess, useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import ModelCards, { getModelLabel } from './ModelCards';
 import ModelTest from './ModelTest';
+import FieldError from './FieldError';
 import { useLiveAnnouncer } from '~/Providers';
 import { useLocalize } from '~/hooks';
 import { Panel } from '~/common';
@@ -189,9 +190,9 @@ export default function ModelPanel({
           <label
             id="provider-label"
             className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-text-secondary"
-            htmlFor="provider"
+            htmlFor="agent-provider-select"
           >
-            {localize('com_ui_provider')} <span className="text-red-500">*</span>
+            {localize('com_ui_provider')} <span className="text-red-700 dark:text-red-400">*</span>
           </label>
           <Controller
             name="provider"
@@ -221,13 +222,14 @@ export default function ModelPanel({
                     }))}
                     className={cn(error ? 'border-2 border-red-500' : '')}
                     ariaLabel={localize('com_ui_provider')}
+                    selectId="agent-provider-select"
                     isCollapsed={false}
                     showCarat={true}
                   />
                   {error && (
-                    <span className="mt-1 text-xs text-red-500" role="alert">
+                    <FieldError id="agent-provider-error" fieldId="agent-provider-select">
                       {localize('com_ui_field_required')}
-                    </span>
+                    </FieldError>
                   )}
                 </>
               );
@@ -242,9 +244,9 @@ export default function ModelPanel({
               'mb-1 block text-[11px] font-medium uppercase tracking-wide text-text-secondary',
               !provider && 'opacity-60',
             )}
-            htmlFor="model"
+            htmlFor={modelCards && provider ? undefined : 'agent-model-select'}
           >
-            {localize('com_ui_model')} <span className="text-red-500">*</span>
+            {localize('com_ui_model')} <span className="text-red-700 dark:text-red-400">*</span>
           </label>
           {modelCards && (
             <div className="mb-2 flex justify-end">
@@ -289,6 +291,7 @@ export default function ModelPanel({
                       onChange={field.onChange}
                       defaultModel={defaultModel}
                       invalid={error != null}
+                      errorId="agent-model-error"
                       {...(offersAuto
                         ? {
                             auto: autoModel === true,
@@ -298,7 +301,11 @@ export default function ModelPanel({
                         : {})}
                     />
                     {error && (
-                      <span className="mt-1 text-xs text-red-500" role="alert">
+                      <span
+                        id="agent-model-error"
+                        className="mt-1 text-xs text-red-700 dark:text-red-400"
+                        role="alert"
+                      >
                         {localize('com_ui_field_required')}
                       </span>
                     )}
@@ -324,13 +331,14 @@ export default function ModelPanel({
                     disabled={!provider}
                     className={cn('disabled:opacity-50', error ? 'border-2 border-red-500' : '')}
                     ariaLabel={localize('com_ui_model')}
+                    selectId="agent-model-select"
                     isCollapsed={false}
                     showCarat={true}
                   />
                   {provider && error && (
-                    <span className="mt-1 text-xs text-red-500" role="alert">
+                    <FieldError id="agent-model-error" fieldId="agent-model-select">
                       {localize('com_ui_field_required')}
-                    </span>
+                    </FieldError>
                   )}
                 </>
               );

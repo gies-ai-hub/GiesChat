@@ -74,7 +74,7 @@ export default function Views({
             onClick={() => onChange(tab.view)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
-              '-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-heavy',
+              '-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary',
               selected
                 ? 'border-[#d94f04] text-text-primary dark:border-[#ff5f05]'
                 : 'border-transparent text-text-secondary hover:text-text-primary',

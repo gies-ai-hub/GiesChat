@@ -180,7 +180,10 @@ export default function Customize({ layout }: { layout: AdminDashboardPanel[] })
     [draft, handleMove, announcePolite, localize],
   );
 
-  const handleReset = useCallback(() => setDraft(defaultLayout), [defaultLayout]);
+  const handleReset = useCallback(() => {
+    setDraft(defaultLayout);
+    announcePolite({ message: localize('com_ui_admin_customize_reset_done'), isStatus: true });
+  }, [defaultLayout, announcePolite, localize]);
 
   /**
    * Closing is the save. `signature` guards the two ways that can fire twice — an

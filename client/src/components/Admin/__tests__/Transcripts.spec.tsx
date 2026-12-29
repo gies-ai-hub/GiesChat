@@ -118,6 +118,21 @@ describe('TranscriptsSetting', () => {
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('agent_t', false));
   });
 
+  it('keeps focus on the switch while turning off saves', async () => {
+    mockUpdate.mockReturnValue(new Promise(() => undefined));
+    renderWith(<TranscriptsSetting agent={agent()} labelClass="" />);
+    const toggle = screen.getByRole('switch', { name: LABEL });
+    await userEvent.click(toggle);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Turn off transcripts?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }));
+
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-disabled', 'true'));
+    await waitFor(() => expect(toggle).toHaveFocus());
+    await userEvent.click(toggle);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('is not offered to a collaborator', () => {
     renderWith(
       <TranscriptsSetting agent={agent({ isAuthor: false, isCollaborator: true })} labelClass="" />,
@@ -214,6 +229,45 @@ describe('TranscriptsSection', () => {
     await waitFor(() => expect(mockList).toHaveBeenCalledWith('agent_t', { userId: 'u1' }));
     await userEvent.click(screen.getByRole('button', { name: 'Show everyone' }));
     expect(onClear).toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'Transcripts' })).toHaveFocus();
+  });
+
+  it('moves focus to the first older conversation once it loads', async () => {
+    const older = {
+      ...conversation,
+      conversationId: 'c2',
+      student: { userId: 'u2', name: 'Older Student', email: 'o@example.edu' },
+    };
+    mockList
+      .mockResolvedValueOnce({ conversations: [conversation], nextCursor: 'next' })
+      .mockResolvedValueOnce({ conversations: [older], nextCursor: null });
+    renderWith(<TranscriptsSection agent={agent()} student={null} onClearStudent={jest.fn()} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Show older conversations' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Read Older Student/ })).toHaveFocus(),
+    );
+    expect(screen.queryByRole('button', { name: 'Show older conversations' })).toBeNull();
+  });
+
+  it('focuses the heading when the last page of older conversations is empty', async () => {
+    mockList
+      .mockResolvedValueOnce({ conversations: [conversation], nextCursor: 'next' })
+      .mockResolvedValueOnce({ conversations: [], nextCursor: null });
+    renderWith(<TranscriptsSection agent={agent()} student={null} onClearStudent={jest.fn()} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Show older conversations' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Transcripts' })).toHaveFocus());
+  });
+
+  it('says it is loading while a conversation opens', async () => {
+    mockGet.mockReturnValue(new Promise(() => undefined));
+    renderWith(<TranscriptsSection agent={agent()} student={null} onClearStudent={jest.fn()} />);
+    await userEvent.click(await screen.findByRole('button', { name: /Read Sample Student/ }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Sample Student with Case interview',
+    });
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Loading...');
   });
 });
 
@@ -246,5 +300,6 @@ describe('StudentProgressTable with transcripts on', () => {
       await screen.findByRole('button', { name: "Read Sample Student's conversations" }),
     );
     expect(onRead).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1' }));
+    expect(screen.getByRole('rowheader', { name: 'Sample Student' })).toBeInTheDocument();
   });
 });

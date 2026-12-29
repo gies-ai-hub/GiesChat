@@ -102,7 +102,7 @@ export default function AgentConfig({
               <div className="flex flex-col">
                 <label htmlFor="name" className={labelClass}>
                   {localize('com_ui_name')}{' '}
-                  <span className="text-red-500" aria-hidden="true">
+                  <span className="text-red-700 dark:text-red-400" aria-hidden="true">
                     *
                   </span>
                 </label>
@@ -139,16 +139,21 @@ export default function AgentConfig({
             name="description"
             control={control}
             render={({ field }) => (
-              <Input
-                {...field}
-                value={field.value ?? ''}
-                maxLength={512}
-                className={fieldClass}
-                id="description"
-                type="text"
-                placeholder={localize('com_agents_description_placeholder')}
-                aria-label={localize('com_ui_agent_description')}
-              />
+              <div className="flex flex-col">
+                <label htmlFor="description" className={labelClass}>
+                  {localize('com_ui_description')}
+                </label>
+                <Input
+                  {...field}
+                  value={field.value ?? ''}
+                  maxLength={512}
+                  className={fieldClass}
+                  id="description"
+                  type="text"
+                  placeholder={localize('com_agents_description_placeholder')}
+                  aria-label={localize('com_ui_agent_description')}
+                />
+              </div>
             )}
           />
         </div>
@@ -157,11 +162,16 @@ export default function AgentConfig({
       {/* MODEL + CATEGORY — balanced 2-column grid */}
       <div className="mb-3 grid grid-cols-2 gap-2">
         <div className="flex min-w-0 flex-col">
-          <label className={labelClass} htmlFor="provider">
-            {localize('com_ui_model')} <span className="text-red-500">*</span>
+          <label className={labelClass} id="agent-model-label">
+            {localize('com_ui_model')}{' '}
+            <span className="text-red-700 dark:text-red-400" aria-hidden="true">
+              *
+            </span>
           </label>
+          {/* Named "Model, <model>": the label above has no form control of its own. */}
           <button
             type="button"
+            aria-labelledby="agent-model-label agent-model-value"
             onClick={() => setActivePanel(Panel.model)}
             data-panel-opener={Panel.model}
             title={modelLabel || undefined}
@@ -181,13 +191,15 @@ export default function AgentConfig({
                   />
                 </div>
               )}
-              <span className="truncate">{modelLabel || localize('com_ui_select_model')}</span>
+              <span id="agent-model-value" className="truncate">
+                {modelLabel || localize('com_ui_select_model')}
+              </span>
             </div>
           </button>
         </div>
         <div className="flex flex-col">
           <label className={labelClass} htmlFor="category-selector">
-            {localize('com_ui_category')} <span className="text-red-500">*</span>
+            {localize('com_ui_category')} <span className="text-red-700 dark:text-red-400">*</span>
           </label>
           <AgentCategorySelector className="w-full rounded-lg" />
         </div>

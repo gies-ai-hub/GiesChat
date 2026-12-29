@@ -41,3 +41,21 @@ it('labels the agent name as required instead of calling it optional', () => {
   expect(document.querySelector('label[for="name"]')).toHaveTextContent('com_ui_name *');
   expect(screen.getByText('com_agents_required_note')).toBeInTheDocument();
 });
+
+it('names the Model button by its visible label and the chosen model', () => {
+  render(<Harness />);
+  expect(
+    screen.getByRole('button', { name: 'com_ui_model com_ui_select_model' }),
+  ).toBeInTheDocument();
+});
+
+it('shows a visible label for the description', () => {
+  render(<Harness />);
+  expect(document.querySelector('label[for="description"]')).toHaveTextContent(
+    'com_ui_description',
+  );
+  expect(screen.getByRole('textbox', { name: 'com_ui_agent_description' })).toHaveAttribute(
+    'id',
+    'description',
+  );
+});

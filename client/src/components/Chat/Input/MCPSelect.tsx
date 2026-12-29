@@ -135,20 +135,23 @@ function MCPSelectContent() {
           <div className="flex max-h-[320px] flex-col gap-1 overflow-y-auto">
             {agentServers.length > 0 && (
               <>
-                <div className="px-2.5 pb-1 pt-1.5 text-xs font-medium text-text-secondary">
-                  {localize('com_ui_mcp_used_by_agent')}
-                </div>
-                {agentServers.map((server) => (
-                  <MCPServerMenuItem
-                    key={`agent-${server.serverName}`}
-                    server={server}
-                    isSelected={true}
-                    connectionStatus={connectionStatus}
-                    isInitializing={isInitializing}
-                    statusIconProps={getServerStatusIconProps(server.serverName)}
-                    onToggle={() => {}}
-                  />
-                ))}
+                <Ariakit.MenuGroup className="flex flex-col gap-1">
+                  <Ariakit.MenuGroupLabel className="px-2.5 pb-1 pt-1.5 text-xs font-medium text-text-secondary">
+                    {localize('com_ui_mcp_used_by_agent')}
+                  </Ariakit.MenuGroupLabel>
+                  {agentServers.map((server) => (
+                    <MCPServerMenuItem
+                      key={`agent-${server.serverName}`}
+                      server={server}
+                      isSelected={true}
+                      connectionStatus={connectionStatus}
+                      isInitializing={isInitializing}
+                      statusIconProps={getServerStatusIconProps(server.serverName)}
+                      onToggle={() => {}}
+                      alwaysOn
+                    />
+                  ))}
+                </Ariakit.MenuGroup>
                 <div className="my-1 h-px bg-border-light" aria-hidden="true" />
               </>
             )}

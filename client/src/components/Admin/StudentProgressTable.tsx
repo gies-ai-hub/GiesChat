@@ -8,6 +8,7 @@ import {
   TableHead,
   TableHeader,
   TableCaption,
+  TableRowHeader,
 } from '@librechat/client';
 import type { AdminStudentUsage } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
@@ -142,7 +143,7 @@ export default function StudentProgressTable({
               >
                 <button
                   type="button"
-                  className="rounded font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-heavy"
+                  className="rounded font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary"
                   onClick={() => toggleSort(key)}
                 >
                   {localize(labelKey)}
@@ -164,7 +165,7 @@ export default function StudentProgressTable({
                 key={student.userId}
                 className={cn(inactive && 'bg-amber-50 dark:bg-amber-500/10')}
               >
-                <TableCell className="font-medium text-text-primary">
+                <TableRowHeader className="font-medium text-text-primary">
                   <span className="flex items-center gap-2">
                     {student.name}
                     {inactive && (
@@ -173,7 +174,7 @@ export default function StudentProgressTable({
                       </span>
                     )}
                   </span>
-                </TableCell>
+                </TableRowHeader>
                 <TableCell className="text-right tabular-nums">
                   {student.conversationCount}
                 </TableCell>

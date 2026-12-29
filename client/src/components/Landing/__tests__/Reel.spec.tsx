@@ -53,6 +53,12 @@ describe('Reel', () => {
     expect(pressedTab()).toBe(1);
   });
 
+  it('names the feature buttons as a group (WCAG 1.3.1)', () => {
+    render(<Reel />);
+    const group = screen.getByRole('group', { name: 'com_ui_landing_reel_label' });
+    expect(group).toContainElement(screen.getByText('com_ui_landing_tab_dashboard'));
+  });
+
   it('stays on the first feature when the visitor prefers reduced motion', () => {
     window.matchMedia = jest.fn().mockReturnValue({ matches: true });
     render(<Reel />);

@@ -171,6 +171,8 @@ export default function DraftsPanel({
                     <DeleteAgentButton
                       agentId={draft.draft_id}
                       agentName={agent.name}
+                      label={localize('com_ui_admin_discard_draft_named', { name: agent.name })}
+                      title={localize('com_ui_admin_discard_draft')}
                       confirmText={localize('com_ui_admin_discard_draft_confirm', {
                         name: agent.name,
                       })}

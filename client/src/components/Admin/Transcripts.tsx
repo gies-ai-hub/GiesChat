@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   Table,
   Button,
@@ -82,6 +82,10 @@ export function TranscriptsSetting(props: TranscriptsSettingProps) {
   }
 
   const onCheckedChange = (next: boolean) => {
+    /** `aria-disabled`, not `disabled`, so the switch keeps focus while it saves. */
+    if (update.isLoading) {
+      return;
+    }
     if (agent == null) {
       props.onPendingChange(next);
       return;
@@ -104,7 +108,8 @@ export function TranscriptsSetting(props: TranscriptsSettingProps) {
             aria-labelledby={`${id}-label`}
             aria-describedby={`${id}-state`}
             checked={on}
-            disabled={update.isLoading}
+            aria-disabled={update.isLoading}
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             onCheckedChange={onCheckedChange}
           />
           <label id={`${id}-label`} htmlFor={id} className="text-sm text-text-primary">
@@ -169,6 +174,38 @@ export function TranscriptsSection({
   const query = useAdminAgentConversationsQuery(agent.agent_id, student?.userId, on);
   const [reading, setReading] = useState<AdminTranscriptConversation | null>(null);
   const rows = query.data?.pages.flatMap((page) => page.conversations) ?? [];
+  const ownHeadingRef = useRef<HTMLHeadingElement>(null);
+  const heading = headingRef ?? ownHeadingRef;
+  const readRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  /** The row count when Older conversations was pressed; its first new row takes focus. */
+  const olderFrom = useRef<number | null>(null);
+  const { isFetchingNextPage, hasNextPage } = query;
+
+  useEffect(() => {
+    if (olderFrom.current == null || isFetchingNextPage) {
+      return;
+    }
+    const firstNew = readRefs.current[olderFrom.current];
+    olderFrom.current = null;
+    if (firstNew != null) {
+      firstNew.focus();
+    } else if (hasNextPage !== true) {
+      heading.current?.focus();
+    }
+  }, [isFetchingNextPage, hasNextPage, rows.length, heading]);
+
+  const loadOlder = () => {
+    if (isFetchingNextPage) {
+      return;
+    }
+    olderFrom.current = rows.length;
+    void query.fetchNextPage();
+  };
+
+  const showAll = () => {
+    onClearStudent();
+    heading.current?.focus();
+  };
 
   const sourceLabel = (conversation: AdminTranscriptConversation) => {
     if (conversation.source === 'api') {
@@ -191,7 +228,7 @@ export function TranscriptsSection({
     <section aria-labelledby="admin-transcripts-heading" className="mt-8">
       <h2
         id="admin-transcripts-heading"
-        ref={headingRef}
+        ref={heading}
         tabIndex={-1}
         className="mb-3 text-lg font-medium text-text-primary"
       >
@@ -216,7 +253,7 @@ export function TranscriptsSection({
           {student != null && (
             <p className="mb-3 flex flex-wrap items-center gap-2 text-sm text-text-primary">
               {localize('com_ui_admin_transcripts_showing', { name: student.name })}
-              <Button variant="outline" size="sm" onClick={onClearStudent}>
+              <Button variant="outline" size="sm" onClick={showAll}>
                 {localize('com_ui_admin_transcripts_show_all')}
               </Button>
             </p>
@@ -245,7 +282,7 @@ export function TranscriptsSection({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((conversation) => {
+                {rows.map((conversation, index) => {
                   const name =
                     conversation.student.name || localize('com_ui_admin_transcript_student');
                   const started = formatMessageTime(conversation.createdAt);
@@ -263,6 +300,9 @@ export function TranscriptsSection({
                       </TableCell>
                       <TableCell>
                         <Button
+                          ref={(node: HTMLButtonElement | null) => {
+                            readRefs.current[index] = node;
+                          }}
                           variant="outline"
                           size="sm"
                           onClick={() => setReading(conversation)}
@@ -279,12 +319,12 @@ export function TranscriptsSection({
                 })}
               </TableBody>
             </Table>
-            {query.hasNextPage === true && (
+            {hasNextPage === true && (
               <Button
                 variant="outline"
-                className="mt-3"
-                disabled={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
+                className="mt-3 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                aria-disabled={isFetchingNextPage}
+                onClick={loadOlder}
               >
                 {localize('com_ui_admin_transcripts_older')}
               </Button>

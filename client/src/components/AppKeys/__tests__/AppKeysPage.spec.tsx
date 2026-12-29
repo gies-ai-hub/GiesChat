@@ -107,6 +107,7 @@ beforeEach(() => {
 it('shows usage tiles and one table row per key with its daily cap', async () => {
   renderPage();
   expect(await screen.findByRole('heading', { name: 'API keys', level: 1 })).toBeInTheDocument();
+  expect(document.title).toBe('API keys | GiesChat');
   const table = await screen.findByRole('table', { name: 'Your app keys' });
   const row = within(table).getByRole('row', { name: /FIN 300 Study Hub/ });
   expect(within(row).getByText('Anyone')).toBeInTheDocument();
