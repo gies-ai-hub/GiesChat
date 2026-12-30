@@ -3,6 +3,15 @@ const esModules = [
   '@langchain/langgraph-checkpoint',
   '@langchain/langgraph-sdk',
   '@mistralai/mistralai',
+  // sanitize-html 2.18+ uses htmlparser2 12 and its DOM helpers, which ship ES modules only.
+  'css-what',
+  'domelementtype',
+  'domhandler',
+  'dom-serializer',
+  'domutils',
+  'entities',
+  'htmlparser2',
+  'sanitize-html',
   'uuid',
 ].join('|');
 
@@ -31,7 +40,8 @@ export default {
       },
     ],
   },
-  transformIgnorePatterns: [`/node_modules/(?!(${esModules})/).*/`],
+  /** Checks the last node_modules segment, so nested copies (sanitize-html's own htmlparser2) count. */
+  transformIgnorePatterns: [`/node_modules/(?!.*/node_modules/)(?!(${esModules})/).*/`],
   moduleNameMapper: {
     '^@src/(.*)$': '<rootDir>/src/$1',
     '~/(.*)': '<rootDir>/src/$1',
