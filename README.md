@@ -32,6 +32,14 @@ emails, drafted in `config/updates/`.
 
 **December 2026**
 
+- **One link for the class:** turn on "Anyone with the link can chat" and any
+  signed-in student who opens an agent's link can use it.
+- **Agent icons:** GiesChat draws four from the agent's name and description.
+- **More model choices:** Auto picks GPT-6 Luna or GPT-6.2 Sol for each
+  message, and agents can run on Grok 4.7.
+- **Bug report emails:** tick "Email me when this is fixed" when you report a
+  problem.
+- **Unreadable documents are marked** in the agent builder.
 - **Transcripts:** turn on "Let instructors read students' conversations"
   for an agent, then read its conversations under Student progress. Students
   see a line in the chat saying their instructor can read it.

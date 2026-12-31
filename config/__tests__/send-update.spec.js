@@ -185,6 +185,33 @@ describe('change pictures', () => {
 });
 
 describe('renderUpdate', () => {
+  it('shows number tiles only when the update has them, and promises a clip only when there is one', () => {
+    const plain = renderUpdate(buildPayload(update, 'faculty', 'https://x.test'));
+    expect(plain).not.toContain('class="stat"');
+    expect(plain).toContain('quick clip');
+    const stats = [{ value: '65', label: 'people have signed in' }];
+    const html = renderUpdate(
+      buildPayload({ ...update, clip: undefined, stats }, 'faculty', 'https://x.test'),
+    );
+    expect(html).toContain('people have signed in');
+    expect(html).not.toContain('quick clip');
+  });
+
+  it('shows the request box, with its address as a link, only when the update has one', () => {
+    expect(renderUpdate(buildPayload(update, 'faculty', 'https://x.test'))).not.toContain(
+      'mailto:',
+    );
+    const items = [
+      { title: 'Try our model?', body: 'Tell us.' },
+      { title: 'Know a professor?', body: 'Ask them to write.' },
+    ];
+    const ask = { items, email: 'team@x.test' };
+    const html = renderUpdate(buildPayload({ ...update, ask }, 'faculty', 'https://x.test'));
+    expect(html).toContain('Try our model?');
+    expect(html).toContain('Know a professor?');
+    expect(html).toContain('href="mailto:team@x.test"');
+  });
+
   it('escapes every value, so update text cannot inject markup', () => {
     const payload = buildPayload(
       { ...update, headline: '<script>alert(1)</script>' },

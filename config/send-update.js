@@ -56,6 +56,8 @@ function buildPayload(update, audience, baseUrl, { inline = false } = {}) {
     headline: update.headline,
     opening: update.opening,
     intro: everyone ? update.intro.all : update.intro.faculty,
+    /** Optional number tiles, `[{ value, label }]`, shown above the clip. */
+    stats: update.stats ?? null,
     clip: update.clip
       ? {
           gifUrl: inline ? `cid:${CLIP_CID}` : asset(update.clip.gif),
@@ -87,6 +89,8 @@ function buildPayload(update, audience, baseUrl, { inline = false } = {}) {
             url: asset(update.post ?? ANNOUNCEMENTS),
           }
         : null,
+    /** Optional requests to the reader, `{ items: [{ title, body }], email }`, above the buttons. */
+    ask: update.ask ?? null,
     appUrl: root,
     docsUrl: `${root}/docs/`,
     /** `post` is the update's blog page under docs/site, e.g. `blog/2027-01-14.html`. */

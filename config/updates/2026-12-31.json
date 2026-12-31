@@ -1,0 +1,95 @@
+{
+  "id": "2026-12-31",
+  "edition": "December 31, 2026",
+  "commits": "ff4612eba..240b677ab (Dec 17 to Dec 28)",
+  "subject": "What's new in GiesChat: 2026 in numbers",
+  "preheader": "37 new features since September, 65 people and 1,397 questions, plus one link to share an agent with your whole class.",
+  "headline": "GiesChat's 2026 in numbers",
+  "intro": {
+    "faculty": "GiesChat went public in September. Questions have doubled in two months, from 273 in October to 544 in December. Five Spring 2027 courses already have an agent. Here are the year's numbers, then what's new since our last email on December 17.",
+    "all": "GiesChat went public in September. Questions have doubled in two months, from 273 in October to 544 in December. Five Spring 2027 courses already have an agent. Here are the year's numbers, then what's new this month. Items marked Faculty are for people who build agents for their classes."
+  },
+  "post": "blog/2026-12-31.html",
+  "stats": [
+    {
+      "value": "65",
+      "label": "people have signed in with an Illinois account"
+    },
+    {
+      "value": "1,397",
+      "label": "questions asked, and December was the busiest month"
+    },
+    {
+      "value": "37",
+      "label": "agents created on the Agent dashboard"
+    },
+    {
+      "value": "37",
+      "label": "new features since we went public in September"
+    }
+  ],
+  "clip": {
+    "gif": "updates/2026-12-31/main.gif",
+    "mp4": "updates/2026-12-31/main.mp4",
+    "alt": "Before and after: a student who opened an agent's link used to see \"You can't open the agent in this link\" until you added them; now the same link opens the agent. Then, step by step: in the Edit agent window, the Agent link box; the switch Anyone with the link can chat turned on; Copy link; the student opening the link to BADM 350 Study Coach and getting an answer; and the box showing that 1 student has joined.",
+    "caption": "Before: the link failed for students you had not added. After: turn on one switch, and any signed-in student with the link can chat."
+  },
+  "changes": [
+    {
+      "title": "Share one link with your whole class",
+      "body": "You no longer have to add students one by one. On the Agent dashboard, click the pencil on your agent's row. In the Agent link box, turn on Anyone with the link can chat, then put the link in your syllabus or an email. Students sign in to GiesChat, open the link and start chatting. They can't edit the agent. If you turn the switch off, students who joined through the link lose access.",
+      "faculty": true
+    },
+    {
+      "title": "Pick an icon for your agent",
+      "body": "When you build an agent, open the picture menu and choose Generate icons. GiesChat draws four from the agent's name and description. Pick one, or ask for four more. A new agent without a picture gets an icon on its own a few seconds after you create it.",
+      "faculty": true
+    },
+    {
+      "title": "Let GiesChat pick the model",
+      "body": "In the agent builder, choose OpenAI as the provider and Auto as the model. GiesChat then picks a model for each student message: GPT-6 Luna for quick questions, and GPT-6.2 Sol for calculations, case analysis and essay feedback.",
+      "faculty": true
+    },
+    {
+      "title": "Share or hand over an agent",
+      "body": "An agent can now have several owners. Open People on the agent's row and choose Owner for a colleague. To hand a course over, choose Transfer on your own row. Students, the chat link, documents and history stay as they are.",
+      "faculty": true
+    },
+    {
+      "title": "Get an email when your bug is fixed",
+      "body": "When you report a problem with the bug button, tick Email me when this is fixed. You get one email right away to confirm, and one when it's fixed."
+    },
+    {
+      "title": "Grok 4.7 in the agent builder",
+      "body": "You can now run an agent on Grok 4.7, xAI's newest model. On the Agent dashboard, open Build agent or the pencil on an agent's row, choose xAI as the provider and Grok 4.7 as the model. Test models lets you ask Grok and another model the same questions and compare the answers side by side before you switch.",
+      "faculty": true
+    },
+    {
+      "title": "See which documents your agent can't read",
+      "body": "The agent builder now marks a document No readable text when the agent can't use it. These are usually Canvas pages printed to PDF. Remove the document and upload it again, and GiesChat will read it properly.",
+      "faculty": true
+    },
+    {
+      "title": "Easier to use with a keyboard or screen reader",
+      "body": "Keyboard focus now stays in the right place when you remove something or close a window. Text, borders and focus outlines are easier to see in dark mode."
+    }
+  ],
+  "pendingIds": [
+    "6b28447fbb4814c1c8fe9f38",
+    "6b2844809e2e7eda2160f70c"
+  ],
+  "opening": "Happy New Year! Hope you're having a good time with friends and family, and enjoying a warmer than usual Midwest, or a cooler than usual West Coast if that's where you are.",
+  "ask": {
+    "items": [
+      {
+        "title": "Want to try our own AI model?",
+        "body": "We trained our own AI model for course agents. It's in limited preview, so only a few people can use it today. If you'd like to try it and tell us how it does, let us know."
+      },
+      {
+        "title": "Know a Gies professor who could use an agent?",
+        "body": "If you know a professor at Gies with a use for an agent, in a class or in their research, please ask them to reach out to us. If that's you, we'd love to hear from you too. We'd really appreciate it."
+      }
+    ],
+    "email": "ashleyn4@illinois.edu"
+  }
+}
