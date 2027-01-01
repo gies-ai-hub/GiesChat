@@ -359,6 +359,22 @@ describe('five changes per email', () => {
 describe('deliver', () => {
   const quiet = { gap: 0, log: () => {} };
 
+  it('leaves people passed as already sent out of a retry', async () => {
+    const id = 'deliver-retry-skip';
+    const options = { audience: 'faculty', ...quiet };
+    const down = jest.fn().mockRejectedValue(new Error('write EPIPE'));
+    const { failed } = await deliver(models, { ...update, id }, { ...options, send: down });
+    expect(failed.length).toBeGreaterThan(1);
+
+    const send = jest.fn();
+    await deliver(
+      models,
+      { ...update, id },
+      { ...options, send, retry: true, already: [failed[0]] },
+    );
+    expect(send.mock.calls.map(([person]) => person.email)).toEqual(failed.slice(1));
+  });
+
   it('logs each person, resumes past the sent, retries only the failures, and clears the announced items', async () => {
     const { PendingUpdate, UpdateSend } = models;
     const [grok, icons] = await PendingUpdate.create([

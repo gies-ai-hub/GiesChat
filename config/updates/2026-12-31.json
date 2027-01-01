@@ -78,7 +78,7 @@
     "6b28447fbb4814c1c8fe9f38",
     "6b2844809e2e7eda2160f70c"
   ],
-  "opening": "Happy New Year! Hope you're having a good time with friends and family, and enjoying a warmer than usual Midwest, or a cooler than usual West Coast if that's where you are.",
+  "opening": "Happy New Year! Hope you're having a good time with friends and family, and enjoying a warmer than usual Midwest, a cooler than usual West Coast, or whatever weather Mother Nature has in store for you elsewhere! 😊",
   "ask": {
     "items": [
       {
@@ -91,5 +91,11 @@
       }
     ],
     "email": "ashleyn4@illinois.edu"
+  },
+  "sent": {
+    "at": "2027-01-01T19:01:44.939Z",
+    "audience": "all",
+    "count": 66,
+    "failed": 0
   }
 }

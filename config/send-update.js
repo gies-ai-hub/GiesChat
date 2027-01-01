@@ -229,8 +229,8 @@ async function deliver(
   for (const row of logged) {
     (row.status === 'sent' ? had : failedBefore).add(key(row.email));
   }
-  const recipients = people.filter((person) =>
-    retry ? failedBefore.has(key(person.email)) : !had.has(key(person.email)),
+  const recipients = people.filter(
+    ({ email }) => !had.has(key(email)) && (!retry || failedBefore.has(key(email))),
   );
   log(
     retry
