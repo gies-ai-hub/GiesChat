@@ -1437,7 +1437,14 @@ export class MCPConnection extends EventEmitter {
           requestIds: getJSONRPCRequestIds(currentInit?.body),
         };
 
-        if (!isMethodPreservingRedirect || redirects >= MAX_REDIRECTS) {
+        /**
+         * Fail at the limit instead of handing the 307/308 back: MCP SDK 1.32+ follows a
+         * returned redirect itself, through this fetch, which would restart the count.
+         */
+        if (isMethodPreservingRedirect && redirects >= MAX_REDIRECTS) {
+          throw new Error(`[MCP] Stopped after ${MAX_REDIRECTS} redirects`);
+        }
+        if (!isMethodPreservingRedirect) {
           return guardStreamableHTTPResponses
             ? guardMCPStreamableHTTPResponse(response, responseContext)
             : response;
