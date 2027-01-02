@@ -63,8 +63,9 @@ agent_id = agent["id"]                         # starts with agent_
 ```
 
 Allowed fields: `name`, `description`, `instructions` (the prompt), `model` (required to
-create), `model_parameters` (e.g. `{"temperature": 0.3}`; not `web_search`),
-`conversation_starters`. Anything else answers `400 unsupported_field` with `param` naming
+create), `model_parameters` (e.g. `{"temperature": 0.3}`; not `web_search` or `model`),
+`conversation_starters`. Set `model` to `auto` to let GiesChat pick GPT-6 Luna or
+GPT-6.2 Sol for each message. Anything else answers `400 unsupported_field` with `param` naming
 the field.
 
 - `GET /agents` lists this key's agents; `GET /agents/{id}` reads one with its documents.

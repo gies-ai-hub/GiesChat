@@ -70,8 +70,8 @@
       <tr><td><code>name</code></td><td>The agent's name.</td></tr>
       <tr><td><code>description</code></td><td>A short description.</td></tr>
       <tr><td><code>instructions</code></td><td>The agent's prompt: what it does and how it answers.</td></tr>
-      <tr><td><code>model</code></td><td>Required when creating. One of the models from <code>GET /models</code>.</td></tr>
-      <tr><td><code>model_parameters</code></td><td>Model settings, for example <code>{"temperature": 0.3}</code>.</td></tr>
+      <tr><td><code>model</code></td><td>Required when creating. One of the models from <code>GET /models</code>, or <code>auto</code>: GiesChat then picks GPT-6 Luna or GPT-6.2 Sol for each message.</td></tr>
+      <tr><td><code>model_parameters</code></td><td>Model settings, for example <code>{"temperature": 0.3}</code>. It can't hold <code>model</code> or <code>web_search</code>.</td></tr>
       <tr><td><code>conversation_starters</code></td><td>Suggested questions.</td></tr>
     </tbody>
   </table>

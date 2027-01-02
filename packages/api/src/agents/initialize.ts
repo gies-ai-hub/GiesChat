@@ -411,6 +411,8 @@ export interface InitializeAgentParams {
   isInitialAgent?: boolean;
   /** The student's message when the request body has no `text` (Agent API calls); routes Auto agents */
   userText?: string;
+  /** The student's message before it, when the caller holds the history (Agent API calls) */
+  previousUserText?: string;
   /** Accessible skill IDs for this user (pre-computed by the caller via ACL query) */
   accessibleSkillIds?: import('mongoose').Types.ObjectId[];
   /** Whether skill file authoring should be exposed even before a user has viewable skills. */
@@ -614,6 +616,7 @@ export async function initializeAgent(
     allowedProviders,
     isInitialAgent = false,
     userText,
+    previousUserText,
   } = params;
   const requestFileOwnerId = req.user?.id;
   const requestFileOwnerScope: FileOwnerScope | undefined = requestFileOwnerId
@@ -639,14 +642,17 @@ export async function initializeAgent(
   if (isInitialAgent && agent.autoModel === true && agent.provider === AUTO_PROVIDER) {
     const latest = userText ?? req.body?.text ?? '';
     const hasThread =
-      conversationId != null && parentMessageId && parentMessageId !== Constants.NO_PARENT;
+      previousUserText == null &&
+      conversationId != null &&
+      parentMessageId &&
+      parentMessageId !== Constants.NO_PARENT;
     const thread =
       hasThread && db.getMessages
         ? await db.getMessages({ conversationId }, 'messageId parentMessageId isCreatedByUser text')
         : null;
     const picked = await pickAutoModel(
       latest,
-      previousStudentText(thread ?? [], parentMessageId ?? undefined),
+      previousUserText ?? previousStudentText(thread ?? [], parentMessageId ?? undefined),
     );
     if (picked != null) {
       agent.model = picked;

@@ -528,6 +528,7 @@ const createResponse = async (req, res) => {
         allowedProviders,
         isInitialAgent: true,
         userText: apiUserMessage ? contentText(apiUserMessage.content) : undefined,
+        previousUserText: lastUserMessage(apiConversation?.history ?? [])?.content,
         accessibleSkillIds: primaryScopedSkillIds,
         skillAuthoringAvailable: canAuthorSkillFiles({
           agent,

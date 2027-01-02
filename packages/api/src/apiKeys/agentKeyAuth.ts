@@ -8,6 +8,7 @@ import {
 import type { AgentApiKeyValidation, AppConfig, IUser } from '@librechat/data-schemas';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { JwtPayload } from 'jsonwebtoken';
+import { AUTO_MODELS, AUTO_PROVIDER } from '../agents/auto';
 import { getOpenIdEmail } from '../auth/openid';
 
 /** The student's Illinois ID token, issued to the caller site's own Entra app. */
@@ -16,6 +17,8 @@ const DASHBOARD_ORIGIN = 'dashboard';
 const AGENT_ID_PREFIX = 'agent_';
 /** OpenAI's name for the caller's own id for its end user. */
 const USER_MAX = 128;
+/** What an app sends as `model` to put an agent on Auto. */
+export const AUTO_MODEL_ID = 'auto';
 export const DEFAULT_DAILY_TOKEN_CAP = 1_000_000;
 const CAP_TIME_ZONE = 'America/Chicago';
 
@@ -549,6 +552,12 @@ export function resolveAllowedModels(
   return allowed;
 }
 
+/** Auto is offered only when every model it may pick is. */
+export const autoAvailable = (allowed: AllowedModel[]): boolean =>
+  Object.values(AUTO_MODELS).every((model) =>
+    allowed.some((entry) => entry.model === model && entry.provider === AUTO_PROVIDER),
+  );
+
 /** Runs after `configMiddleware`, which the models config needs. */
 export function createAgentKeyModel(deps: {
   getModelsConfig: (req: Request) => Promise<Record<string, string[] | undefined>>;
@@ -617,7 +626,12 @@ export function agentKeyModelList(agentKey: AgentKeyContext): {
       object: 'list',
       data: [
         ...agentKey.agents.map(toAgentEntry),
-        ...agentKey.allowedModels.map((entry) => ({
+        ...[
+          ...(autoAvailable(agentKey.allowedModels)
+            ? [{ model: AUTO_MODEL_ID, provider: AUTO_PROVIDER }]
+            : []),
+          ...agentKey.allowedModels,
+        ].map((entry) => ({
           ...toModelEntry(entry),
           type: 'model' as const,
         })),

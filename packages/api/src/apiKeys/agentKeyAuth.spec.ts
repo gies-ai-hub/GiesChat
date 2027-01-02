@@ -530,6 +530,20 @@ describe('createAgentKeyAuth: app keys', () => {
     ]);
   });
 
+  it('lists "auto" for app keys only, when both of its models are available', () => {
+    const allowedModels = ['gpt-6-luna', 'gpt-6.2-sol'].map((model) => ({
+      model,
+      provider: 'Azure OpenAI',
+    }));
+    const ids = (kind: 'app' | 'agent', models = allowedModels) =>
+      agentKeyModelList({ kind, agents: [], allowedModels: models } as never).data.map(
+        (entry) => entry.id,
+      );
+    expect(ids('app')).toEqual(['auto', 'gpt-6-luna', 'gpt-6.2-sol']);
+    expect(ids('app', allowedModels.slice(0, 1))).toEqual(['gpt-6-luna']);
+    expect(ids('agent')).toEqual(['gpt-6-luna', 'gpt-6.2-sol']);
+  });
+
   it('Illinois app key lists models with the key alone', async () => {
     const deps = withOwner(appDeps({ audience: AUDIENCE }));
     const req = getReq('/models');

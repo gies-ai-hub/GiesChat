@@ -2,7 +2,8 @@ import { logger } from '@librechat/data-schemas';
 import type { IUser } from '@librechat/data-schemas';
 import type { NextFunction, Request, Response } from 'express';
 import type { AllowedModel } from './agentKeyAuth';
-import { resolveAllowedModels } from './agentKeyAuth';
+import { AUTO_MODEL_ID, autoAvailable, resolveAllowedModels } from './agentKeyAuth';
+import { AUTO_MODELS, AUTO_PROVIDER } from '../agents/auto';
 
 const DASHBOARD_ORIGIN = 'dashboard';
 const CONTEXT = 'context';
@@ -102,6 +103,10 @@ export function pickAgentFields(body: unknown): { fields: Row } | { error: strin
     if ('web_search' in params) {
       return { error: 'model_parameters.web_search' };
     }
+    /** A model here would win over `model` at chat time, past the allowed-model check. */
+    if ('model' in params) {
+      return { error: 'model_parameters.model' };
+    }
   }
   return { fields: { ...body } };
 }
@@ -153,7 +158,7 @@ function publicAgent(agent: Row, documents?: FileRow[]): Row {
     name: agent.name ?? null,
     description: agent.description ?? null,
     instructions: agent.instructions ?? null,
-    model: agent.model,
+    model: agent.autoModel === true ? AUTO_MODEL_ID : agent.model,
     model_parameters: agent.model_parameters ?? {},
     conversation_starters: agent.conversation_starters ?? [],
     created_at: seconds(agent.createdAt),
@@ -220,6 +225,9 @@ export function createAppAgentHandlers(
   async function allowedModel(req: AppKeyRequest, model: unknown): Promise<AllowedModel | null> {
     const providers = (req.config?.endpoints?.agents?.allowedProviders ?? []) as string[];
     const allowed = resolveAllowedModels(await deps.getModelsConfig(req), providers);
+    if (model === AUTO_MODEL_ID) {
+      return autoAvailable(allowed) ? { model: AUTO_MODELS.fast, provider: AUTO_PROVIDER } : null;
+    }
     return allowed.find((entry) => entry.model === model) ?? null;
   }
 
@@ -249,6 +257,9 @@ export function createAppAgentHandlers(
         );
         return null;
       }
+      /** Naming a model turns Auto off; `auto` keeps the fast model as its fallback. */
+      body.autoModel = body.model === AUTO_MODEL_ID;
+      body.model = match.model;
       body.provider = match.provider;
     }
     return body;

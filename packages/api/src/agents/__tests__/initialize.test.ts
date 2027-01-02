@@ -2242,7 +2242,7 @@ describe('initializeAgent — Auto model', () => {
   const decide = (choice: string) =>
     new Response(JSON.stringify({ answers: { model: { type: 'choice', choice } } }));
 
-  async function run(autoModel: boolean) {
+  async function run(autoModel: boolean, api?: { userText: string; previousUserText?: string }) {
     const { agent, req, res, loadTools, db } = createMocks({
       provider: 'Azure OpenAI',
       overrideProvider: Providers.OPENAI,
@@ -2261,10 +2261,11 @@ describe('initializeAgent — Auto model', () => {
         agent,
         loadTools,
         conversationId: 'convo-1',
-        parentMessageId: 'a1',
+        parentMessageId: api ? null : 'a1',
         endpointOption: { endpoint: EModelEndpoint.agents },
         allowedProviders: new Set(['Azure OpenAI']),
         isInitialAgent: true,
+        ...api,
       },
       db,
     );
@@ -2280,6 +2281,14 @@ describe('initializeAgent — Auto model', () => {
     );
     expect(JSON.parse(fetchSpy.mock.calls[0][1].body).state).toBe(
       'Previous student message: Compute the NPV at 9%\nLatest student message: now do it at 7%',
+    );
+  });
+
+  it('gives the router the previous message an Agent API call passes in', async () => {
+    fetchSpy.mockResolvedValueOnce(decide('deep'));
+    await run(true, { userText: 'do the second one', previousUserText: 'Solve both cases' });
+    expect(JSON.parse(fetchSpy.mock.calls[0][1].body).state).toBe(
+      'Previous student message: Solve both cases\nLatest student message: do the second one',
     );
   });
 

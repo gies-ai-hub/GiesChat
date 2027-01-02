@@ -131,6 +131,9 @@ describe('pickAgentFields', () => {
     expect(pickAgentFields({ model_parameters: { web_search: true } })).toEqual({
       error: 'model_parameters.web_search',
     });
+    expect(pickAgentFields({ model_parameters: { model: 'gpt-2' } })).toEqual({
+      error: 'model_parameters.model',
+    });
     expect(pickAgentFields(['name'])).toEqual({ error: 'body' });
     expect(
       pickAgentFields({
@@ -199,6 +202,7 @@ describe('createAppAgentHandlers', () => {
       model: 'claude-sonnet-5-5',
       instructions: 'Be brief.',
       provider: 'anthropic',
+      autoModel: false,
       createdVia: 'dashboard',
     });
     expect(builderReq.user.id).toBe('prof');
@@ -252,11 +256,58 @@ describe('createAppAgentHandlers', () => {
     );
     const builderReq = (deps.builder.update as jest.Mock).mock.calls[0][0];
     expect(builderReq.params).toEqual({ id: 'agent_x' });
-    expect(builderReq.body).toEqual({ model: 'claude-sonnet-5-5', provider: 'anthropic' });
+    expect(builderReq.body).toEqual({
+      model: 'claude-sonnet-5-5',
+      provider: 'anthropic',
+      autoModel: false,
+    });
     expect(sent(res)).toMatchObject({
       status: 200,
       body: { id: 'agent_x', model: 'claude-sonnet-5-5' },
     });
+  });
+
+  it('model "auto" turns Auto on over its fallback model, and reads back as "auto"', async () => {
+    const deps = makeDeps({
+      getModelsConfig: jest.fn(async () => ({ 'Azure OpenAI': ['gpt-6-luna', 'gpt-6.2-sol'] })),
+    });
+    const handlers = createAppAgentHandlers(deps);
+    const saved = { model: 'gpt-6-luna', provider: 'Azure OpenAI', autoModel: true };
+
+    const created = makeRes();
+    await handlers.createAgent(makeReq({ body: { name: 'Coach', model: 'auto' } }), created);
+    expect((deps.builder.create as jest.Mock).mock.calls[0][0].body).toMatchObject(saved);
+    expect(sent(created)).toMatchObject({ status: 201, body: { model: 'auto' } });
+
+    const updated = makeRes();
+    await handlers.updateAgent(
+      makeReq({ params: { id: 'agent_x' }, body: { model: 'auto' } }),
+      updated,
+    );
+    expect((deps.builder.update as jest.Mock).mock.calls[0][0].body).toEqual(saved);
+    expect(sent(updated)).toMatchObject({ status: 200, body: { model: 'auto' } });
+  });
+
+  it('an update without a model leaves Auto as it was', async () => {
+    const deps = makeDeps();
+    await createAppAgentHandlers(deps).updateAgent(
+      makeReq({ params: { id: 'agent_x' }, body: { name: 'Renamed' } }),
+      makeRes(),
+    );
+    expect((deps.builder.update as jest.Mock).mock.calls[0][0].body).toEqual({ name: 'Renamed' });
+  });
+
+  it('refuses "auto" when a model it picks between is not available', async () => {
+    const deps = makeDeps({
+      getModelsConfig: jest.fn(async () => ({ 'Azure OpenAI': ['gpt-6-luna'] })),
+    });
+    const res = makeRes();
+    await createAppAgentHandlers(deps).createAgent(
+      makeReq({ body: { name: 'Coach', model: 'auto' } }),
+      res,
+    );
+    expect(sent(res).body.error.code).toBe('model_not_allowed');
+    expect(deps.builder.create).not.toHaveBeenCalled();
   });
 
   it('deleteAgent deletes through the builder and drops it from the key', async () => {
