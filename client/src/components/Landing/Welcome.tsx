@@ -15,7 +15,7 @@ import './landing.css';
 /** Served by the API from `docs/site` (see `api/server/index.js`). */
 const DOCS = '/docs/';
 /** The newest blog post, which the hero's New pill opens; its title is `com_ui_landing_news`. */
-const LATEST_POST = `${DOCS}blog/faster-answers.html`;
+const LATEST_POST = `${DOCS}blog/training-our-model.html`;
 
 /** The student tools that sit beside the course-tutor card. */
 const TOOLS: Array<{
